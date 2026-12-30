@@ -1,0 +1,106 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/events.py	41	Handle.__init__	FAITHFUL	yes	yes	yes	copy_context() only for None or a context left out, the six stores in order, then get_debug() and extract_stack(_getframe(1)) or None; the law fixes every call and store.
+Lib/asyncio/events.py	56	Handle._repr_info	FAITHFUL	yes	yes	yes	Class name, 'cancelled', callback text with debug=, and [0] and [1] of the last frame are fixed in order, in a new list.
+Lib/asyncio/events.py	69	Handle.__repr__	FAITHFUL	yes	yes	yes	_repr is compared with None and read again, else the members joined with a blank; an object as a member is NOT THE SHAPE, which only a strange override can reach (note).
+Lib/asyncio/events.py	75	Handle.get_context	FAITHFUL	yes	yes	yes	One attribute, given as it is; its AttributeError goes on.
+Lib/asyncio/events.py	78	Handle.cancel	FAITHFUL	yes	yes	yes	Guard, _cancelled = True before repr(self), _repr only in debug mode, then _callback and _args = None, all in order.
+Lib/asyncio/events.py	89	Handle.cancelled	FAITHFUL	yes	yes	yes	One attribute, given as it is and not as a bool.
+Lib/asyncio/events.py	92	Handle._run	FAITHFUL	yes	yes	yes	Only SystemExit and KeyboardInterrupt go on; the exact new dict, the handled exception in the log, both reads of _source_traceback and a failing *_args are fixed.
+Lib/asyncio/events.py	118	_ThreadSafeHandle.__init__	FAITHFUL	yes	yes	yes	The law of Handle.__init__ with the context passed on, then RLock() stored in _lock.
+Lib/asyncio/events.py	122	_ThreadSafeHandle.cancel	FAITHFUL	yes	yes	yes	The law of Handle.cancel between enter and exit of the lock, exit also after an exception.
+Lib/asyncio/events.py	126	_ThreadSafeHandle.cancelled	FAITHFUL	yes	yes	yes	_cancelled is read with the lock held and given as it is.
+Lib/asyncio/events.py	130	_ThreadSafeHandle._run	FAITHFUL	yes	yes	yes	_cancelled is looked at behind the lock, and Handle._run runs inside of it; the wrong functions without the second look or the lock fail.
+Lib/asyncio/events.py	146	TimerHandle.__init__	FAITHFUL	yes	yes	yes	The law of Handle.__init__, del of the last frame when the traceback is true, then _when and _scheduled = False.
+Lib/asyncio/events.py	153	TimerHandle._repr_info	FAITHFUL	yes	yes	yes	Handle's list with 'when=' at place 2 or 1 by a second read of _cancelled; an int over 4300 digits is a ValueError.
+Lib/asyncio/events.py	159	TimerHandle.__hash__	FAITHFUL	yes	yes	yes	hash(self._when), with the TypeError for a list, a dict, or a tuple with one in it.
+Lib/asyncio/events.py	162	TimerHandle.__lt__	FAITHFUL	yes	yes	yes	NotImplemented for another type, else the answer of < on the two times, nan and mixed types included.
+Lib/asyncio/events.py	167	TimerHandle.__le__	FAITHFUL	yes	yes	yes	The answer of < when it is true, else what self.__eq__(other) gives; it is not <= of the times.
+Lib/asyncio/events.py	172	TimerHandle.__gt__	FAITHFUL	yes	yes	yes	NotImplemented for another type, else the answer of > on the two times, nan and mixed types included.
+Lib/asyncio/events.py	177	TimerHandle.__ge__	FAITHFUL	yes	yes	yes	The answer of > when it is true, else what self.__eq__(other) gives.
+Lib/asyncio/events.py	182	TimerHandle.__eq__	FAITHFUL	yes	yes	yes	All four fields in order, the first answer that is not true is given, and members of tuples by identity or ==; two lists or dicts by value are left out in writing.
+Lib/asyncio/events.py	190	TimerHandle.cancel	FAITHFUL	yes	yes	yes	The loop is told with self before _cancelled is set and only when it was false, then Handle.cancel with its own read; None.
+Lib/asyncio/events.py	195	TimerHandle.when	FAITHFUL	yes	yes	yes	One attribute, given as it is.
+Lib/asyncio/events.py	207	AbstractServer.close	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	211	AbstractServer.close_clients	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	215	AbstractServer.abort_clients	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	219	AbstractServer.get_loop	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	223	AbstractServer.is_serving	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	227	AbstractServer.start_serving	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	235	AbstractServer.serve_forever	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	242	AbstractServer.wait_closed	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	246	AbstractServer.__aenter__	FAITHFUL	yes	yes	yes	The call gives a coroutine and the await gives self; nothing is asked.
+Lib/asyncio/events.py	249	AbstractServer.__aexit__	FAITHFUL	yes	yes	yes	close(), wait_closed(), await in order, then None; no awaitable is a TypeError and StopIteration a RuntimeError, as run on 3.15.2.
+Lib/asyncio/events.py	259	AbstractEventLoop.run_forever	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	263	AbstractEventLoop.run_until_complete	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	270	AbstractEventLoop.stop	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	278	AbstractEventLoop.is_running	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	282	AbstractEventLoop.is_closed	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	286	AbstractEventLoop.close	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	297	AbstractEventLoop.shutdown_asyncgens	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	301	AbstractEventLoop.shutdown_default_executor	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	307	AbstractEventLoop._timer_handle_cancelled	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	311	AbstractEventLoop.call_soon	FAITHFUL	yes	yes	yes	self.call_later(0, callback, *args, context=context) with its answer, and context=None passed for the short call.
+Lib/asyncio/events.py	314	AbstractEventLoop.call_later	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	317	AbstractEventLoop.call_at	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	320	AbstractEventLoop.time	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	323	AbstractEventLoop.create_future	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	328	AbstractEventLoop.create_task	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	333	AbstractEventLoop.call_soon_threadsafe	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	336	AbstractEventLoop.run_in_executor	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	339	AbstractEventLoop.set_default_executor	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	344	AbstractEventLoop.getaddrinfo	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	348	AbstractEventLoop.getnameinfo	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	351	AbstractEventLoop.create_connection	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	361	AbstractEventLoop.create_server	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	424	AbstractEventLoop.sendfile	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	432	AbstractEventLoop.start_tls	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	444	AbstractEventLoop.create_unix_connection	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	452	AbstractEventLoop.create_unix_server	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	489	AbstractEventLoop.connect_accepted_socket	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	504	AbstractEventLoop.create_datagram_endpoint	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	541	AbstractEventLoop.connect_read_pipe	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	554	AbstractEventLoop.connect_write_pipe	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	568	AbstractEventLoop.subprocess_shell	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	575	AbstractEventLoop.subprocess_exec	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	587	AbstractEventLoop.add_reader	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	590	AbstractEventLoop.remove_reader	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	593	AbstractEventLoop.add_writer	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	596	AbstractEventLoop.remove_writer	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	601	AbstractEventLoop.sock_recv	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	604	AbstractEventLoop.sock_recv_into	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	607	AbstractEventLoop.sock_recvfrom	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	610	AbstractEventLoop.sock_recvfrom_into	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	613	AbstractEventLoop.sock_sendall	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	616	AbstractEventLoop.sock_sendto	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	619	AbstractEventLoop.sock_connect	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	622	AbstractEventLoop.sock_accept	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	625	AbstractEventLoop.sock_sendfile	FAITHFUL	yes	yes	yes	Constant body: a coroutine at the call and NotImplementedError without a text at the await, for all arguments; its parameters agree with the source.
+Lib/asyncio/events.py	631	AbstractEventLoop.add_signal_handler	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	634	AbstractEventLoop.remove_signal_handler	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	639	AbstractEventLoop.set_task_factory	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	642	AbstractEventLoop.get_task_factory	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	647	AbstractEventLoop.get_exception_handler	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	650	AbstractEventLoop.set_exception_handler	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	653	AbstractEventLoop.default_exception_handler	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	656	AbstractEventLoop.call_exception_handler	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	661	AbstractEventLoop.get_debug	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	664	AbstractEventLoop.set_debug	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	671	_AbstractEventLoopPolicy.get_event_loop	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	681	_AbstractEventLoopPolicy.set_event_loop	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	685	_AbstractEventLoopPolicy.new_event_loop	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text at the call, for all arguments, nothing asked; its parameters agree with the source.
+Lib/asyncio/events.py	709	_BaseDefaultEventLoopPolicy.__init__	FAITHFUL	yes	yes	yes	An instance of self._Local is made and stored in _local.
+Lib/asyncio/events.py	712	_BaseDefaultEventLoopPolicy.get_event_loop	FAITHFUL	yes	yes	yes	Two reads of self._local._loop, only None raises, with the exact text and % taking a tuple name for its arguments.
+Lib/asyncio/events.py	723	_BaseDefaultEventLoopPolicy.set_event_loop	FAITHFUL	yes	yes	yes	None or an AbstractEventLoop is stored; else the exact TypeError and no store.
+Lib/asyncio/events.py	729	_BaseDefaultEventLoopPolicy.new_event_loop	FAITHFUL	yes	yes	yes	What self._loop_factory() gives, None as the factory being a TypeError; nothing is stored.
+Lib/asyncio/events.py	756	get_running_loop	FAITHFUL	yes	yes	yes	The Python version: only None is a RuntimeError with the exact text, else the loop.
+Lib/asyncio/events.py	768	_get_running_loop	FAITHFUL	yes	yes	yes	The Python version: the pair taken apart with its errors, getpid() asked only with a loop, and compared with the second one.
+Lib/asyncio/events.py	780	_set_running_loop	FAITHFUL	yes	yes	yes	The Python version: the pair (loop, getpid()) is stored, for None too.
+Lib/asyncio/events.py	790	_init_event_loop_policy	FAITHFUL	yes	yes	yes	Under _lock and only for None: the module by sys.platform, a new instance stored, the lock given back after an exception.
+Lib/asyncio/events.py	801	_get_event_loop_policy	FAITHFUL	yes	yes	yes	_init_event_loop_policy() only when the global is None, then the global is read again.
+Lib/asyncio/events.py	807	get_event_loop_policy	FAITHFUL	yes	yes	yes	warnings._deprecated with the name and remove=(3, 16) first, then the answer of _get_event_loop_policy().
+Lib/asyncio/events.py	811	_set_event_loop_policy	FAITHFUL	yes	yes	yes	None or an _AbstractEventLoopPolicy becomes the global; else the exact TypeError and no change.
+Lib/asyncio/events.py	820	set_event_loop_policy	FAITHFUL	yes	yes	yes	warnings._deprecated with its own name first, then _set_event_loop_policy(policy); None.
+Lib/asyncio/events.py	824	get_event_loop	FAITHFUL	yes	yes	yes	The Python version: the running loop unless it is None, else the policy's get_event_loop() with its answer or exception.
+Lib/asyncio/events.py	840	set_event_loop	FAITHFUL	yes	yes	yes	The policy's set_event_loop(loop), also for None; None is given.
+Lib/asyncio/events.py	845	new_event_loop	FAITHFUL	yes	yes	yes	The answer of the policy's new_event_loop(), and nothing is set.
+Lib/asyncio/events.py	874	on_fork	FAITHFUL	yes	yes	yes	A new _Local is stored in the policy only when there is one; _set_running_loop(None) and set_wakeup_fd(-1) in every case.

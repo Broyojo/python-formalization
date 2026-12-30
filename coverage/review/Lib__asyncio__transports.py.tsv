@@ -1,0 +1,33 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/transports.py	14	BaseTransport.__init__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/transports.py	19	BaseTransport.get_extra_info	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/transports.py	23	BaseTransport.is_closing	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	27	BaseTransport.close	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	37	BaseTransport.set_protocol	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	41	BaseTransport.get_protocol	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	51	ReadTransport.is_reading	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	55	ReadTransport.pause_reading	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	63	ReadTransport.resume_reading	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	77	WriteTransport.set_write_buffer_limits	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	98	WriteTransport.get_write_buffer_size	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	102	WriteTransport.get_write_buffer_limits	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	108	WriteTransport.write	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	116	WriteTransport.writelines	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/transports.py	125	WriteTransport.write_eof	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	134	WriteTransport.can_write_eof	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	138	WriteTransport.abort	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	177	DatagramTransport.sendto	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	189	DatagramTransport.abort	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	203	SubprocessTransport.get_pid	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	207	SubprocessTransport.get_returncode	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	215	SubprocessTransport.get_pipe_transport	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	219	SubprocessTransport.send_signal	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	227	SubprocessTransport.terminate	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	241	SubprocessTransport.kill	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/transports.py	272	_FlowControlMixin.__init__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/transports.py	279	_FlowControlMixin._maybe_pause_protocol	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/transports.py	297	_FlowControlMixin._maybe_resume_protocol	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/transports.py	313	_FlowControlMixin.get_write_buffer_limits	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/transports.py	316	_FlowControlMixin._set_write_buffer_limits	HOLLOW	yes	no	yes	For low alone as a tuple, list, bytes or bytearray (low=(1,), low=b'x') the law gives NOT THE SHAPE, because high becomes 4*low of the same kind, while CPython raises TypeError "'>=' not supported between instances of 'tuple' and 'int'"; one wrong-typed argument is in scope and the entry does not say that low alone falls out.
+Lib/asyncio/transports.py	332	_FlowControlMixin.set_write_buffer_limits	FAITHFUL	yes	yes	yes	The two calls on self with both keywords, their defaults and order are fixed.
+Lib/asyncio/transports.py	336	_FlowControlMixin.get_write_buffer_size	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.

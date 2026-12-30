@@ -46,7 +46,7 @@ Lib/multiprocessing/context.py	342	_get_platform_default_context	FAITHFUL	yes	ye
 Lib/multiprocessing/context.py	363	SpawnProcess._Popen	FAITHFUL	yes	yes	yes	Popen of .popen_spawn_win32 with process_obj, answer given, in a conjunct of its own.
 Lib/multiprocessing/context.py	368	SpawnProcess._after_fork	FAITHFUL	yes	yes	yes	Constant body: None with the state unchanged, for win = true.
 Lib/multiprocessing/context.py	379	_get_platform_default_context	FAITHFUL	yes	yes	yes	Constant body: the context for 'spawn' with the state unchanged.
-Lib/multiprocessing/context.py	388	_force_start_method	HOLLOW	yes	no	yes	Law false: for method=10**5000 (or a tuple with it) it demands the ValueError of the 4300-digit limit because it computes repr(method), but 3.15.2 raises KeyError(method) and never asks for the repr.
+Lib/multiprocessing/context.py	388	_force_start_method	FAITHFUL	yes	yes	yes	Mended: the KeyError makes no call and no other exception for an int over 4300 digits, a tuple with one, or a function (run on 3.15.2); a set is now named as left out.
 Lib/multiprocessing/context.py	397	get_spawning_popen	FAITHFUL	yes	yes	yes	getattr(_tls, 'spawning_popen', None) with its answer.
 Lib/multiprocessing/context.py	400	set_spawning_popen	FAITHFUL	yes	yes	yes	The attribute spawning_popen of _tls is set to popen and None given.
 Lib/multiprocessing/context.py	403	assert_spawning	FAITHFUL	yes	yes	yes	None check on get_spawning_popen(), then type(obj).__name__ and the exact RuntimeError.

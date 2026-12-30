@@ -46,7 +46,7 @@ Lib/multiprocessing/context.py	342	354	_get_platform_default_context	_get_platfo
 Lib/multiprocessing/context.py	363	365	SpawnProcess._Popen	_Popen(process_obj)	modelled	mpctx-methods	
 Lib/multiprocessing/context.py	368	370	SpawnProcess._after_fork	_after_fork()	modelled	mpctx-methods	
 Lib/multiprocessing/context.py	379	380	_get_platform_default_context	_get_platform_default_context()	modelled	mpctx-methods	
-Lib/multiprocessing/context.py	388	389	_force_start_method	_force_start_method(method)	todo	mpctx-methods	awaiting re-review: modelled in the entry mpctx-methods; the KeyError asks for no repr (forceStart_wrong6 to 9)
+Lib/multiprocessing/context.py	388	389	_force_start_method	_force_start_method(method)	modelled	mpctx-methods	
 Lib/multiprocessing/context.py	397	398	get_spawning_popen	get_spawning_popen()	modelled	mpctx-methods	
 Lib/multiprocessing/context.py	400	401	set_spawning_popen	set_spawning_popen(popen)	modelled	mpctx-methods	
 Lib/multiprocessing/context.py	403	408	assert_spawning	assert_spawning(obj)	modelled	mpctx-methods	

@@ -1,0 +1,52 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/streams.py	26	open_connection	FAITHFUL	yes	yes	yes	Order of the calls, limit and loop by keyword, host and port defaults, **kwds, unpacking and result tuple are fixed.
+Lib/asyncio/streams.py	54	start_server	FAITHFUL	yes	yes	yes	get_running_loop, the factory with callback, limit and loop, defaults and **kwds are fixed, and the factory has a law of its own.
+Lib/asyncio/streams.py	90	open_unix_connection	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	102	start_unix_server	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	126	FlowControlMixin.__init__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	135	FlowControlMixin.pause_writing	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	141	FlowControlMixin.resume_writing	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	151	FlowControlMixin.connection_lost	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	164	FlowControlMixin._drain_helper	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	176	FlowControlMixin._get_close_waiter	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for all arguments, no state change, with a conjunct of its own.
+Lib/asyncio/streams.py	191	StreamReaderProtocol.__init__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	211	StreamReaderProtocol._stream_reader	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	216	StreamReaderProtocol._replace_transport	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	223	StreamReaderProtocol.connection_made	FAITHFUL	yes	yes	yes	Rejection, reader and TLS flag, callback failure told and closed, coroutine task and its callback (own law) are in the order of the body.
+Lib/asyncio/streams.py	272	StreamReaderProtocol.connection_lost	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	289	StreamReaderProtocol.data_received	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	294	StreamReaderProtocol.eof_received	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	305	StreamReaderProtocol._get_close_waiter	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	308	StreamReaderProtocol.__del__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	330	StreamWriter.__init__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	340	StreamWriter.__repr__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	347	StreamWriter.transport	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	350	StreamWriter.write	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	353	StreamWriter.writelines	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	356	StreamWriter.write_eof	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	359	StreamWriter.can_write_eof	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	362	StreamWriter.close	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	365	StreamWriter.is_closing	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	368	StreamWriter.wait_closed	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	371	StreamWriter.get_extra_info	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	374	StreamWriter.drain	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	399	StreamWriter.start_tls	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	415	StreamWriter.__del__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	427	StreamReader.__init__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	449	StreamReader.__repr__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	467	StreamReader.exception	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	470	StreamReader.set_exception	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	479	StreamReader._wakeup_waiter	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	487	StreamReader.set_transport	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	491	StreamReader._replace_transport	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	495	StreamReader._maybe_resume_transport	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	500	StreamReader.feed_eof	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	504	StreamReader.at_eof	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	508	StreamReader.feed_data	HOLLOW	yes	no	yes	For a non-empty memoryview (what a BufferedProtocol hands on), array, list or tuple the law's outcome is NOT THE SHAPE, while CPython appends the bytes (feed_data(memoryview(b'ab')) leaves b'ab'); a bytes-like argument and the usual wrong containers are in scope by AGENTS.md although the frame names them as left out.
+Lib/asyncio/streams.py	530	StreamReader._wait_for_data	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	558	StreamReader.readline	FAITHFUL	yes	yes	yes	Partial line at eof, both overrun branches with what stays in the buffer, resume inside the handler and the ValueError text match.
+Lib/asyncio/streams.py	589	StreamReader.readuntil	FAITHFUL	yes	yes	yes	Separator checks, smallest end, offset after a wait, both overruns with consumed, eof and the resume match the body and my runs; a memoryview separator is out by name.
+Lib/asyncio/streams.py	701	StreamReader.read	FAITHFUL	yes	yes	yes	n of 0, negative and positive, floats, nan, None, huge ints, the set exception and the loop over read(_limit) match; an object with __index__ is out by name.
+Lib/asyncio/streams.py	748	StreamReader.readexactly	FAITHFUL	yes	yes	yes	Size check before the set exception, the wait loop, IncompleteReadError with n (its repr may fail after the buffer is taken) and the float TypeError match.
+Lib/asyncio/streams.py	783	StreamReader.__aiter__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
+Lib/asyncio/streams.py	786	StreamReader.__anext__	FAITHFUL	yes	yes	yes	The mirror follows the body in order, failure paths included, and the law fixes exactly one outcome for each input in scope.
