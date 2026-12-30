@@ -36,9 +36,15 @@ theorem forA_le {A : Type} {v} {b b' : V → A → M A} {n a} (h : ∀ x a, Le (
 /-! ### Keys -/
 def noHashAs (what : String) (k : V) : X := typeX (cs "cannot use '" ++ (kindOf k ++ (cs "' as a " ++ (cs what ++ (cs " (unhashable type: '" ++ (kindOf k ++ cs "')"))))))
 def toldAgain (what : String) (n t : T) : X := typeX (cs "cannot use '" ++ (n ++ (cs "' as a " ++ (cs what ++ (cs " (" ++ (t ++ cs ")"))))))
-/-- The members of a tuple of which only None and texts are members -/
-def easy (k : V) : Bool := match tupleOf k with | some l => l.all fun v => decide (v = .none) || isStr v | none => false
-/-- The hash of k, which a dict or a set (what: "dict key", "set element") takes. A list, a dict and a bytearray have none; an object is asked, and a TypeError of it, but not one of a subclass, is told again (Objects/dictobject.c:2441-2460, Objects/setobject.c:340-360), where `%T`, the full name of its type, is asked of the outside. A tuple with other members than None and texts has the mark of a missing shape. -/
+/-- A key that has a hash and asks no object for it: None, a number, a float, a text, bytes, and a tuple of such members, of any depth. With true: the rest of a tuple. -/
+def easyIn : Bool → V → Bool
+  | true, .cons h t => easyIn false h && easyIn true t
+  | false, .cons (.meth n) r => if n = cs "tuple" then easyIn true r else decide (n = cs "bytes")
+  | false, .cons _ _ | false, .nil | false, .obj _ | false, .meth _ => false
+  | false, .dict l => (Dt.Ut.fltOf (.dict l)).isSome
+  | _, _ => true
+def easy (k : V) : Bool := easyIn false k
+/-- The hash of k, which a dict or a set (what: "dict key", "set element") takes. A list, a dict and a bytearray have none; an object is asked, and a TypeError of it, but not one of a subclass, is told again (Objects/dictobject.c:2441-2460, Objects/setobject.c:340-360), where `%T`, the full name of its type, is asked of the outside. A tuple with an object, a list, a dict or a bytearray in it has the mark of a missing shape. -/
 def hashAs (what : String) (k : V) : M V :=
   if known k = false then fun w s => match (call "hash" [k] : M V) w s with
     | (.ok v, s) => (.ok v, s)

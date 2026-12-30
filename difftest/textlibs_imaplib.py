@@ -632,12 +632,20 @@ def literal(w):
     return r.choice([b"", b"abc", b"x" * 12, bytearray(b"ab"), "text"]) if r.random() < .85 else tool(w)
 
 
+def pair_key(w):
+    """Keys that are equal though a member has another type, and some that are not"""
+    r = w.rng
+    return (r.choice([1, True, 2, "OK"]), r.choice([(0,), (False,), 2, "BYE"]))
+
+
 def kept(w):
     """The dict untagged_responses"""
     r = w.rng
     d = {k: ([dataish(w) for _ in range(r.choice([0, 1, 1, 1, 2]))] if r.random() < .95 else r.choice([None, "ab", 5, (b"a",), tool(w)])) for k in r.sample(KEYS, r.randrange(5))}
     if r.random() < .1 and not w.hashes:  # the hash of an object would be told while a call changes the dict
         d[r.choice([None, 1, b"a", Tool(w), Word(w, "OK"), Word(w, "BYE")])] = [bits(w)]
+    if r.random() < .08:
+        d[pair_key(w)] = [bits(w)]
     return d
 
 
@@ -858,7 +866,7 @@ MACHINE = {"match": machine("_match", lambda w: [tool(w), bits(w)], ["mo"]), "ne
            "complete": machine("_command_complete", lambda w: ["LOGOUT" if w.rng.random() < .4 else named(w), tool(w)], []), "simple": machine("_simple_command", lambda w: [named(w), *(argument(w) for _ in range(w.rng.randrange(3)))], []),
            "getCaps": machine("_get_capabilities", lambda w: [], []), "refresh": machine("_refresh_capabilities", lambda w: [], [UR], [("consume", X.truth)]),
            "response": machine("_get_response", lambda w: [], [TC, "mo", "tagre", "Literal", "Untagged_status", "sock"], [("start_timeout", lambda w: w.rng.choice([None, 5, 0, -1, False, True, 1]) if w.rng.random() < .9 else value(w))]),
-           "tagged": machine("_get_tagged_response", lambda w: [w.rng.choice([b"AA1", b"AA2"]) if w.rng.random() < .8 else value(w)], [UR, TC], [("expect_bye", X.truth)]), "untagged": machine("_untagged_response", lambda w: [typ(w), dataish(w), w.rng.choice(KEYS) if w.rng.random() < .7 else Word(w, w.rng.choice(KEYS)) if w.rng.random() < .4 else value(w)], [UR])}
+           "tagged": machine("_get_tagged_response", lambda w: [w.rng.choice([b"AA1", b"AA2"]) if w.rng.random() < .8 else value(w)], [UR, TC], [("expect_bye", X.truth)]), "untagged": machine("_untagged_response", lambda w: [typ(w), dataish(w), w.rng.choice(KEYS) if w.rng.random() < .65 else Word(w, w.rng.choice(KEYS)) if w.rng.random() < .3 else pair_key(w) if w.rng.random() < .5 else value(w)], [UR])}
 
 
 def words_of(n):

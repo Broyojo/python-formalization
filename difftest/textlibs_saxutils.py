@@ -136,6 +136,10 @@ class Word(I.Word):
     __getitem__ = method("[]", lambda w: w.member(w))
     replace, __contains__ = Obj.replace, Obj.__contains__
 
+    def __init__(self, w, t):
+        super().__init__(w, t)
+        w.more.append(["type of %d" % self.n, type(self).__name__])  # a message names the class
+
 
 I.It.compare = Obj.compare
 for _n in "write flush seekable tell read name items getCharacterStream getByteStream getSystemId setCharacterStream setByteStream setSystemId".split():
