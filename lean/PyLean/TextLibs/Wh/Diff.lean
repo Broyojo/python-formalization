@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Wh.Util
+import PyLean.TextLibs.Wh.Simple
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -43,6 +43,17 @@ def kopHead (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "stub", l => return stub l
   | "dateM", [v] => return dateM v
   | "readEnv", [.bool b] => return readEnv b
+  | "shutLog", [o] => return shutLog o
+  | "bindM", [o] => return bindM o
+  | "baseEnv", [o] => return baseEnv o
+  | "getApp", [o] => return getApp o
+  | "setApp", [o, v] => return setApp (o, v)
+  | "getEnviron", [o] => return getEnviron o
+  | "sysStderr", [o] => return sysStderr o
+  | "handleOne", [o] => return handleOne o
+  | "demoApp", [e, f] => return demoApp (e, f)
+  | "makeServer", [h, p, a] => return makeServer ⟨h, p, a, x 0, x 1⟩
+  | "moduleGet", [n] => return moduleGet n
   | s, _ => throw s
 def kop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let l ← left j
