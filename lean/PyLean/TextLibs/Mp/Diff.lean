@@ -1,6 +1,7 @@
 import PyLean.TextLibs.Pm.Diff
 import PyLean.TextLibs.Mp.Result
 import PyLean.TextLibs.Mp.Threads
+import PyLean.TextLibs.Mgr.Base
 
 /-! `mp.` difftest cases, see difftest/textlibs_mppool.py; as Gw/Diff.lean. The op is the name of the function in Lib/multiprocessing/pool.py. -/
 
@@ -97,10 +98,26 @@ def wop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "__enter__", _, _ => return poolEnter
   | "__exit__", [a, b, c], _ => return poolExit a b c
   | _, _, _ => throw s
+/-- Lib/multiprocessing/managers.py, see difftest/textlibs_mpmanagers.py -/
+def gop (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let l ← left j
+  match s, args, l with
+  | "reduce_array", [a], _ => return Mgr.reduceArray a
+  | "rebuild_as_list", [a], _ => return Mgr.rebuildAsList limit a
+  | "Token.__init__", [a, b, c], _ => return Mgr.tokInit a b c
+  | "Token.__getstate__", _, _ => return Mgr.tokGet
+  | "Token.__setstate__", [a], _ => return Mgr.tokSet a
+  | "Token.__repr__", _, _ => return Mgr.tokRepr
+  | "dispatch", [a, b, c], [d, e] => return Mgr.dispatchM a b c d e
+  | "convert_to_error", [a, b], _ => return Mgr.convertToError a b
+  | "RemoteError.__str__", _, _ => return Mgr.remoteStr
+  | "all_methods", [a], _ => return Mgr.allMethods limit a
+  | "public_methods", [a], _ => return Mgr.publicMethods limit a
+  | _, _, _ => throw s
 def run (fn : String) (j : Json) : Except String Json := do
   let attrs ← rl rat (← Diff.field j "attrs")
   let script ← rl rans (← Diff.field j "script")
-  let op ← (if fn = "mp.work" then wop else pop) j (← (← Diff.field j "op").getStr?) (← rl rv (← Diff.field j "args"))
+  let op ← (if fn = "mp.work" then wop else if fn = "mp.mgr" then gop else pop) j (← (← Diff.field j "op").getStr?) (← rl rv (← Diff.field j "args"))
   let (r, s) := op (world script.toArray []) { attrs := fun n => attrs.lookup n }
   let names ← rl rt (← Diff.field j "names")
   return Json.mkObj [("ok", jl [match r with | .ok v => jl [toJson "ok", jv v] | .error e => jxs e, jl (s.log.map jcall), jl (names.map fun n => jo (fun v => jl [jv v]) (s.attrs n))])]

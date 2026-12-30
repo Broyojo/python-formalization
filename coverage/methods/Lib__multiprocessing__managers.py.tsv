@@ -1,15 +1,15 @@
 file	line	endline	name	signature	status	entry	note
-Lib/multiprocessing/managers.py	48	49	reduce_array	reduce_array(a)	todo		
-Lib/multiprocessing/managers.py	53	54	rebuild_as_list	rebuild_as_list(obj)	todo		
-Lib/multiprocessing/managers.py	69	70	Token.__init__	__init__(self, typeid, address, id)	todo		
-Lib/multiprocessing/managers.py	72	73	Token.__getstate__	__getstate__(self)	todo		
-Lib/multiprocessing/managers.py	75	76	Token.__setstate__	__setstate__(self, state)	todo		
-Lib/multiprocessing/managers.py	78	80	Token.__repr__	__repr__(self)	todo		
-Lib/multiprocessing/managers.py	86	97	dispatch	dispatch(c, id, methodname, args=(), kwds={})	todo		candidates:corelibs-functools-abc-invalidates,corelibs-functools-dispatch-error,corelibs-functools-dispatch-idempotent,corelibs-functools-register-dispatch
-Lib/multiprocessing/managers.py	99	112	convert_to_error	convert_to_error(kind, result)	todo		
-Lib/multiprocessing/managers.py	115	116	RemoteError.__str__	__str__(self)	todo		
-Lib/multiprocessing/managers.py	122	131	all_methods	all_methods(obj)	todo		
-Lib/multiprocessing/managers.py	133	137	public_methods	public_methods(obj)	todo		
+Lib/multiprocessing/managers.py	48	49	reduce_array	reduce_array(a)	todo	mpmanagers-pickle	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	53	54	rebuild_as_list	rebuild_as_list(obj)	todo	mpmanagers-pickle	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	69	70	Token.__init__	__init__(self, typeid, address, id)	todo	mpmanagers-pickle	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	72	73	Token.__getstate__	__getstate__(self)	todo	mpmanagers-pickle	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	75	76	Token.__setstate__	__setstate__(self, state)	todo	mpmanagers-pickle	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	78	80	Token.__repr__	__repr__(self)	todo	mpmanagers-pickle	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	86	97	dispatch	dispatch(c, id, methodname, args=(), kwds={})	todo	mpmanagers-messages	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	99	112	convert_to_error	convert_to_error(kind, result)	todo	mpmanagers-messages	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	115	116	RemoteError.__str__	__str__(self)	todo	mpmanagers-messages	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	122	131	all_methods	all_methods(obj)	todo	mpmanagers-methods	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
+Lib/multiprocessing/managers.py	133	137	public_methods	public_methods(obj)	todo	mpmanagers-methods	awaiting re-review: first review; model, law and wrong functions in lean/PyLean/TextLibs/Mgr
 Lib/multiprocessing/managers.py	150	166	Server.__init__	__init__(self, registry, address, authkey, serializer)	todo		
 Lib/multiprocessing/managers.py	168	188	Server.serve_forever	serve_forever(self)	todo		
 Lib/multiprocessing/managers.py	190	198	Server.accepter	accepter(self)	todo		
