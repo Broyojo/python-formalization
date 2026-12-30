@@ -203,16 +203,16 @@ theorem putK_iff {n k v w s y} : PutK n k v w s y ↔ y = putK n k v w s := by u
 def noKey {β : Type} (k : V) : M β := fun _ s => (.error (builtinX "KeyError" ["LookupError"]), s.put [(cs "the missing key", k)])
 def NoKey {β : Type} (k : V) (s : S) (y : R β) : Prop := y = (.error (builtinX "KeyError" ["LookupError"]), s.put [(cs "the missing key", k)])
 theorem noKey_iff {β : Type} {k w s} {y : R β} : NoKey k s y ↔ y = noKey k w s := Iff.rfl
-def eraseK (f : V → V) (k : V) : List (V × V) → List (V × V) | [] => [] | p :: l => if sameV (f p.1) (f k) = true then l else p :: eraseK f k l
-def Erased (f : V → V) (l : List (V × V)) (k : V) (r : List (V × V)) : Prop := (∀ a p b, l = a ++ p :: b → (∀ q ∈ a, ¬Dt.Same (f q.1) (f k)) → Dt.Same (f p.1) (f k) → r = a ++ b) ∧ ((∀ q ∈ l, ¬Dt.Same (f q.1) (f k)) → r = l)
-theorem erase_hit {f : V → V} {k} : ∀ {a p b}, (∀ q ∈ a, ¬Dt.Same (f q.1) (f k)) → Dt.Same (f p.1) (f k) → eraseK f k (a ++ p :: b) = a ++ b
-  | [], p, b, _, m => by show eraseK f k (p :: b) = b; unfold eraseK; rw [if_pos (same_v.1 m)]
+def eraseK (f : V → V) (k : V) : List (V × V) → List (V × V) | [] => [] | p :: l => if Dt.Ut.keyEq (f p.1) (f k) = true then l else p :: eraseK f k l
+def Erased (f : V → V) (l : List (V × V)) (k : V) (r : List (V × V)) : Prop := (∀ a p b, l = a ++ p :: b → (∀ q ∈ a, ¬Dt.Ut.KeyEq (f q.1) (f k)) → Dt.Ut.KeyEq (f p.1) (f k) → r = a ++ b) ∧ ((∀ q ∈ l, ¬Dt.Ut.KeyEq (f q.1) (f k)) → r = l)
+theorem erase_hit {f : V → V} {k} : ∀ {a p b}, (∀ q ∈ a, ¬Dt.Ut.KeyEq (f q.1) (f k)) → Dt.Ut.KeyEq (f p.1) (f k) → eraseK f k (a ++ p :: b) = a ++ b
+  | [], p, b, _, m => by show eraseK f k (p :: b) = b; unfold eraseK; rw [if_pos (same_k.1 m)]
   | q :: a, p, b, n, m => by
     show eraseK f k (q :: (a ++ p :: b)) = q :: (a ++ b)
-    unfold eraseK; rw [if_neg fun e => n q (by simp) (same_v.2 e), erase_hit (fun z h => n z (by simp [h])) m]
-theorem erase_mis {f : V → V} {k} : ∀ {l}, (∀ q ∈ l, ¬Dt.Same (f q.1) (f k)) → eraseK f k l = l
+    unfold eraseK; rw [if_neg fun e => n q (by simp) (same_k.2 e), erase_hit (fun z h => n z (by simp [h])) m]
+theorem erase_mis {f : V → V} {k} : ∀ {l}, (∀ q ∈ l, ¬Dt.Ut.KeyEq (f q.1) (f k)) → eraseK f k l = l
   | [], _ => rfl
-  | q :: l, n => by unfold eraseK; rw [if_neg fun e => n q (by simp) (same_v.2 e), erase_mis fun z h => n z (by simp [h])]
+  | q :: l, n => by unfold eraseK; rw [if_neg fun e => n q (by simp) (same_k.2 e), erase_mis fun z h => n z (by simp [h])]
 theorem erased_iff {f l k r} : Erased f l k r ↔ r = eraseK f k l := by
   rcases first_or f k l with ⟨a, p, b, rfl, n, m⟩ | n
   · rw [erase_hit n m]

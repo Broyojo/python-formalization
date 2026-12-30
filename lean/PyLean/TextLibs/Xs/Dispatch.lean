@@ -165,13 +165,13 @@ theorem marshaled_iff {d m w s y} : MarshaledAt d m w s y ↔ y = marshaled d m 
 
 /-! ### The system methods (:279-370) -/
 /-- The members of a set, in the order in which they came -/
-def addTo (x : V) (l : List V) : M (List V) := do let _ ← hashAs "set element" x; fun _ s => (.ok (if l.any (fun q => sameV (keyText s q) (keyText s x)) = true then l else l ++ [x]), s)
-def AddTo (w : World) (x : V) (l : List V) (s : S) (y : R (List V)) : Prop := Got (HashAs "set element" x w s) y fun _ s => ((∃ q ∈ l, Dt.Same (keyText s q) (keyText s x)) → y = (.ok l, s)) ∧ (¬(∃ q ∈ l, Dt.Same (keyText s q) (keyText s x)) → y = (.ok (l ++ [x]), s))
+def addTo (x : V) (l : List V) : M (List V) := do let _ ← hashAs "set element" x; fun _ s => (.ok (if l.any (fun q => Dt.Ut.keyEq (keyText s q) (keyText s x)) = true then l else l ++ [x]), s)
+def AddTo (w : World) (x : V) (l : List V) (s : S) (y : R (List V)) : Prop := Got (HashAs "set element" x w s) y fun _ s => ((∃ q ∈ l, Dt.Ut.KeyEq (keyText s q) (keyText s x)) → y = (.ok l, s)) ∧ (¬(∃ q ∈ l, Dt.Ut.KeyEq (keyText s q) (keyText s x)) → y = (.ok (l ++ [x]), s))
 theorem addTo_iff {x l w s y} : AddTo w x l s y ↔ y = addTo x l w s := by
   unfold addTo; rw [bind_run]
   refine got_iff (fun _ => hashAs_iff) fun _ s => ?_
-  have e : (∃ q ∈ l, Dt.Same (keyText s q) (keyText s x)) ↔ l.any (fun q => sameV (keyText s q) (keyText s x)) = true := by simp only [List.any_eq_true, same_v]
-  rw [e]; by_cases h : l.any (fun q => sameV (keyText s q) (keyText s x)) = true
+  have e : (∃ q ∈ l, Dt.Ut.KeyEq (keyText s q) (keyText s x)) ↔ l.any (fun q => Dt.Ut.keyEq (keyText s q) (keyText s x)) = true := by simp only [List.any_eq_true, same_k]
+  rw [e]; by_cases h : l.any (fun q => Dt.Ut.keyEq (keyText s q) (keyText s x)) = true
   · rw [if_pos h]; exact ⟨fun q => q.1 h, fun q => ⟨fun _ => q, fun n => absurd h n⟩⟩
   · rw [if_neg h]; exact ⟨fun q => q.2 h, fun q => ⟨fun n => absurd n h, fun _ => q⟩⟩
 def strs : List V → Option (List T) | [] => some [] | .str t :: l => (strs l).map (t :: ·) | _ => none

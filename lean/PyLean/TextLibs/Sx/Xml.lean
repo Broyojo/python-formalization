@@ -103,6 +103,13 @@ def XmlInitAt (out encoding short : V) (w : World) (s : S) (y : R V) : Prop := G
 theorem xmlInit_iff {o e k w s y} : XmlInitAt o e k w s y ↔ y = xmlInit o e k w s := by
   unfold xmlInit XmlInitAt; simp only [bind_run, keep_run, set_run, then_ok, forall_eq]
   exact got_iff (fun _ => textWriter_iff) fun _ _ => got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => method_iff) fun _ _ => fresh_iff fun _ _ => fresh_iff fun _ _ => fresh_iff fun _ _ => Iff.rfl
+def floatStr : X := typeX (cs "unsupported operand type(s) for +: 'float' and 'str'")
+def strFloat : X := typeX (cs "can only concatenate str (not \"float\") to str")
+/-- `a + b` where one of the two can be a float beside a text -/
+def addF (a b : V) : M V := if (Dt.Ut.fltOf a).isSome = true ∧ (textOf b).isSome = true then raise floatStr else if (textOf a).isSome = true ∧ (Dt.Ut.fltOf b).isSome = true then raise strFloat else addM a b
+def AddF (a b : V) (w : World) (s : S) (y : R V) : Prop := ((Dt.Ut.fltOf a).isSome = true ∧ (textOf b).isSome = true → y = (.error floatStr, s)) ∧ (¬((Dt.Ut.fltOf a).isSome = true ∧ (textOf b).isSome = true) →
+  ((textOf a).isSome = true ∧ (Dt.Ut.fltOf b).isSome = true → y = (.error strFloat, s)) ∧ (¬((textOf a).isSome = true ∧ (Dt.Ut.fltOf b).isSome = true) → AddAt a b w s y))
+theorem addF_iff {a b w s y} : AddF a b w s y ↔ y = addF a b w s := by unfold addF; simp only [ite_run]; exact if_iff Iff.rfl (if_iff Iff.rfl add_iff)
 def xmlNs : String := "http://www.w3.org/XML/1998/namespace"
 /-- _qname (:127-142) -/
 def qname (name : V) : M V := do
@@ -110,26 +117,26 @@ def qname (name : V) : M V := do
   ifN ns (do
     let ns ← Po.nth 0 name
     let b ← cmpM .eq (st xmlNs) ns
-    ifV b (do let l ← Po.nth 1 name; addM (st "xml:") l) (do
+    ifV b (do let l ← Po.nth 1 name; addF (st "xml:") l) (do
       let c ← gen "_current_context"
       let k ← Po.nth 0 name
       let _ ← hashK k
       let d ← heldAs pairsOf c
       let r ← (fun _ s => (.ok (findBy (sameKey s k) d), s) : M (Option V))
-      onSome r (fun prefix_ => ifV prefix_ (do let p ← addM prefix_ (st ":"); let l ← Po.nth 1 name; addM p l) (Po.nth 1 name)) (noKey k))) (Po.nth 1 name)
+      onSome r (fun prefix_ => ifV prefix_ (do let p ← addF prefix_ (st ":"); let l ← Po.nth 1 name; addF p l) (Po.nth 1 name)) (noKey k))) (Po.nth 1 name)
 /-- name[0] is read anew each time; the current context is taken before the key is hashed. -/
 def QnameAt (name : V) (w : World) (s : S) (y : R V) : Prop := Got (Po.Nth 0 name w s) y fun ns s => IfN ns w s y (fun s => Got (Po.Nth 0 name w s) y fun ns s => Got (CmpAt .eq (st "http://www.w3.org/XML/1998/namespace") ns w s) y fun b s =>
-  IfV b w s y (fun s => Got (Po.Nth 1 name w s) y fun l s => AddAt (st "xml:") l w s y) fun s => Gen s "_current_context" y fun c => Got (Po.Nth 0 name w s) y fun k s => Got (HashK k w s) y fun _ s => HeldAs pairsOf c s y fun d =>
-    FindBy (SameKey s k) d (fun p => IfV p w s y (fun s => Got (AddAt p (st ":") w s) y fun p s => Got (Po.Nth 1 name w s) y fun l s => AddAt p l w s y) (Po.Nth 1 name w · y)) (NoKey k s y)) (Po.Nth 1 name w · y)
+  IfV b w s y (fun s => Got (Po.Nth 1 name w s) y fun l s => AddF (st "xml:") l w s y) fun s => Gen s "_current_context" y fun c => Got (Po.Nth 0 name w s) y fun k s => Got (HashK k w s) y fun _ s => HeldAs pairsOf c s y fun d =>
+    FindBy (SameKey s k) d (fun p => IfV p w s y (fun s => Got (AddF p (st ":") w s) y fun p s => Got (Po.Nth 1 name w s) y fun l s => AddF p l w s y) (Po.Nth 1 name w · y)) (NoKey k s y)) (Po.Nth 1 name w · y)
 theorem qname_iff {n w s y} : QnameAt n w s y ↔ y = qname n w s := by
   unfold qname; rw [bind_run]
   exact got_iff (fun _ => Po.nth_iff) fun _ _ => ifN_iff (fun _ => by
     simp only [bind_run]
-    exact got_iff (fun _ => Po.nth_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => Po.nth_iff) fun _ _ => add_iff) fun _ => by
+    exact got_iff (fun _ => Po.nth_iff) fun _ _ => got_iff (fun _ => cmp_iff) fun _ _ => ifV_iff (fun _ => by rw [bind_run]; exact got_iff (fun _ => Po.nth_iff) fun _ _ => addF_iff) fun _ => by
       simp only [bind_run]
       refine gen_iff fun _ => got_iff (fun _ => Po.nth_iff) fun k _ => got_iff (fun _ => hashK_iff) fun _ s => heldAs_iff fun d => ?_
       rw [then_ok]
-      refine (findBy_iff sameKey_iff (p := fun p => (ifV p (do let p ← addM p (st ":"); let l ← Po.nth 1 n; addM p l) (Po.nth 1 n) : M V) w s) (q := (noKey k : M V) w s) (fun _ => ifV_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => add_iff) fun _ _ => got_iff (fun _ => Po.nth_iff) fun _ _ => add_iff) fun _ => Po.nth_iff) Iff.rfl d).trans (iff_of_eq (congrArg (y = ·) ?_))
+      refine (findBy_iff sameKey_iff (p := fun p => (ifV p (do let p ← addF p (st ":"); let l ← Po.nth 1 n; addF p l) (Po.nth 1 n) : M V) w s) (q := (noKey k : M V) w s) (fun _ => ifV_iff (fun _ => by simp only [bind_run]; exact got_iff (fun _ => addF_iff) fun _ _ => got_iff (fun _ => Po.nth_iff) fun _ _ => addF_iff) fun _ => Po.nth_iff) Iff.rfl d).trans (iff_of_eq (congrArg (y = ·) ?_))
       cases findBy (sameKey s k) d <;> rfl) fun _ => Po.nth_iff
 /-- _finish_pending_start_element (:144-147); endElement is not looked at. -/
 def finishTag (_ : V) : M V := do

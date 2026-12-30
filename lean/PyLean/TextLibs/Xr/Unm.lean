@@ -280,14 +280,16 @@ def endArray : M V := folded fun l => return V.list l
 def EndArrayAt (s : S) (y : R V) : Prop := Folded (fun l s x => x = (.ok (V.list l), s)) s y
 def noHash (v : V) : X := typeX (cs "cannot use '" ++ (kindOf v ++ (cs "' as a dict key (unhashable type: '" ++ (kindOf v ++ cs "')"))))
 /-- `dict[k] = v`, where f k is what the key k is compared by: `keyText s` below -/
-def store (f : V → V) (k v : V) : List (V × V) → List (V × V) | [] => [(k, v)] | p :: l => if sameV (f p.1) (f k) = true then (p.1, v) :: l else p :: store f k v l
-/-- A key that is there already stays, with the new value; True and 1 are one key. Another key comes last. -/
-def StoreAt (f : V → V) (l : List (V × V)) (k v : V) (r : List (V × V)) : Prop := (∀ a p b, l = a ++ p :: b → (∀ q ∈ a, ¬Dt.Same (f q.1) (f k)) → Dt.Same (f p.1) (f k) → r = a ++ (p.1, v) :: b) ∧ ((∀ q ∈ l, ¬Dt.Same (f q.1) (f k)) → r = l ++ [(k, v)])
+def store (f : V → V) (k v : V) : List (V × V) → List (V × V) | [] => [(k, v)] | p :: l => if Dt.Ut.keyEq (f p.1) (f k) = true then (p.1, v) :: l else p :: store f k v l
+/-- A key that is there already stays, with the new value; True and 1 are one key, and so are (1, 2) and (True, 2.0). Another key comes last. -/
+def StoreAt (f : V → V) (l : List (V × V)) (k v : V) (r : List (V × V)) : Prop := (∀ a p b, l = a ++ p :: b → (∀ q ∈ a, ¬Dt.Ut.KeyEq (f q.1) (f k)) → Dt.Ut.KeyEq (f p.1) (f k) → r = a ++ (p.1, v) :: b) ∧ ((∀ q ∈ l, ¬Dt.Ut.KeyEq (f q.1) (f k)) → r = l ++ [(k, v)])
 theorem same_v {a b : V} : Dt.Same a b ↔ sameV a b = true := (Dt.same_iff a b).trans ⟨fun q => q.elim id fun q => q ▸ Dt.sameV_refl a, .inl⟩
-theorem first_or (f : V → V) (k : V) : ∀ l : List (V × V), (∃ a p b, l = a ++ p :: b ∧ (∀ q ∈ a, ¬Dt.Same (f q.1) (f k)) ∧ Dt.Same (f p.1) (f k)) ∨ ∀ q ∈ l, ¬Dt.Same (f q.1) (f k)
+/-- The equality of keys goes into tuples and knows floats. -/
+theorem same_k {a b : V} : Dt.Ut.KeyEq a b ↔ Dt.Ut.keyEq a b = true := Dt.Ut.keyEq_iff
+theorem first_or (f : V → V) (k : V) : ∀ l : List (V × V), (∃ a p b, l = a ++ p :: b ∧ (∀ q ∈ a, ¬Dt.Ut.KeyEq (f q.1) (f k)) ∧ Dt.Ut.KeyEq (f p.1) (f k)) ∨ ∀ q ∈ l, ¬Dt.Ut.KeyEq (f q.1) (f k)
   | [] => .inr (by simp)
   | c :: l => by
-    by_cases hc : Dt.Same (f c.1) (f k)
+    by_cases hc : Dt.Ut.KeyEq (f c.1) (f k)
     · exact .inl ⟨[], c, l, rfl, by simp, hc⟩
     · rcases first_or f k l with ⟨a, p, b, e, n, m⟩ | n
       · exact .inl ⟨c :: a, p, b, by rw [e]; rfl, by intro d hd; rcases List.mem_cons.1 hd with rfl | hd; exact hc; exact n d hd, m⟩
@@ -296,16 +298,16 @@ theorem store_iff {f k v} : ∀ {l r}, StoreAt f l k v r ↔ r = store f k v l
   | [], r => ⟨fun q => q.2 (by simp), fun q => ⟨fun a p b e => by simp at e, fun _ => q⟩⟩
   | p :: l, r => by
     unfold store
-    by_cases h : sameV (f p.1) (f k) = true
+    by_cases h : Dt.Ut.keyEq (f p.1) (f k) = true
     · rw [if_pos h]
-      refine ⟨fun q => q.1 [] p l rfl (by simp) (same_v.2 h), fun q => ⟨fun a p' b e n _ => ?_, fun n => absurd (same_v.2 h) (n p (by simp))⟩⟩
+      refine ⟨fun q => q.1 [] p l rfl (by simp) (same_k.2 h), fun q => ⟨fun a p' b e n _ => ?_, fun n => absurd (same_k.2 h) (n p (by simp))⟩⟩
       cases a with
       | nil => cases e; exact q
-      | cons c a => cases e; exact absurd (same_v.2 h) (n p (by simp))
+      | cons c a => cases e; exact absurd (same_k.2 h) (n p (by simp))
     · rw [if_neg h]
       have ih := store_iff (f := f) (k := k) (v := v) (l := l) (r := store f k v l)
       have ih := ih.2 rfl
-      have h' : ¬Dt.Same (f p.1) (f k) := fun q => h (same_v.1 q)
+      have h' : ¬Dt.Ut.KeyEq (f p.1) (f k) := fun q => h (same_k.1 q)
       constructor
       · intro q
         rcases first_or f k l with ⟨a, p', b, e, n, m⟩ | n

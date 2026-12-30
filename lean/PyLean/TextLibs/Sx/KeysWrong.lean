@@ -68,6 +68,21 @@ theorem key_wrong6 : ¬EntLaw QuoteEAt (fun n d e => blind (hashSlot 9) (quoteA 
 theorem key_wrong7 : ¬EntLaw QuoteEAt (fun n d e => instead "\"\n\"" "\"&#10;\"" (quoteA n d e)) := fun L =>
   no0 (At := QuoteEAt 5 (dictV [(.obj 9, st "y")]) (st "\n")) (m := quoteA 5 (st "\n") (some (dictV [(.obj 9, st "y")]))) quoteE_iff [] (tell [yes_]) markS (by decide +kernel) ((L (st "\n") (some (dictV [(.obj 9, st "y")])) _ (arg_iff.2 rfl)).1 5)
 
+/-- The message for a float as the local name names a dict. -/
+theorem key_wrong8 : ¬L1 QnameAt (fun v => if v = Dt.tupleV [st "u", five] then raise (typeX (cs "can only concatenate str (not \"dict\") to str")) else qname v) :=
+  no1 qname_iff (Dt.tupleV [st "u", five]) attrsX (tell []) ((genS).put [(cs "object 0", dictV [(st "u", st "p")])]) (by decide +kernel)
+/-- The keys as `Dt.sameV` compares them, which knows no floats and does not look into a tuple: (True, 2) goes beside (1, 2) and does not take its place, del does not find it, and neither does pop, on which `_untagged_response` and `_get_tagged_response` of imaplib stand. -/
+def oneTwo : V := Dt.tupleV [.int 1, .int 2]
+def trueTwo : V := Dt.tupleV [.bool true, .int 2]
+def oldStore (k v : V) : List (V × V) → List (V × V) | [] => [(k, v)] | p :: l => if Dt.sameV p.1 k = true then (p.1, v) :: l else p :: oldStore k v l
+def oldErase (k : V) : List (V × V) → List (V × V) | [] => [] | p :: l => if Dt.sameV p.1 k = true then l else p :: oldErase k l
+theorem old_wrong1 : ¬∀ l k v, StoreAt id l k v (oldStore k v l) := fun L => absurd (store_iff.1 (L [(oneTwo, .none)] trueTwo (.int 7))) (by decide +kernel)
+theorem old_wrong2 : ¬∀ l k, Erased id l k (oldErase k l) := fun L => absurd (erased_iff.1 (L [(oneTwo, .none)] trueTwo)) (by decide +kernel)
+theorem old_wrong3 : ¬∀ l k, StoreAt id l k .none (oldStore k .none l) := fun L => absurd (store_iff.1 (L [(.int 5, st "a")] five)) (by decide +kernel)
+def heldS : S := have_ [("self.untagged_responses", dictV [(oneTwo, st "x")])]
+theorem old_wrong4 : ¬∀ t d n, L0 (UntaggedAt t d n) (if n = trueTwo then (return Dt.tupleV [t, V.list [.none]]) else untaggedResponse t d n) := fun L =>
+  no0 (At := UntaggedAt (st "OK") .none trueTwo) untagged_iff ["self.untagged_responses"] (tell []) heldS (by decide +kernel) (L (st "OK") .none trueTwo)
+
 /-! ### Codecs: only the first names are known, and u8 is not -/
 def firstNames (f : V → M V) (v : V) : M V := do
   let e ← gen "_encoding"

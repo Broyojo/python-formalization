@@ -59,13 +59,13 @@ theorem hashAs_iff {what k w s x} : HashAs what k w s x ↔ x = hashAs what k w 
     exact if_iff (on_iff fun _ _ => isText_iff fun _ => Iff.rfl) Iff.rfl
   · exact ⟨fun q => q.1 v s' rfl, fun q => ⟨fun _ _ h => (by cases h; exact q), fun _ _ h => by cases h⟩⟩
 /-- What a dict with the pairs l has for the key k: True and 1 are one key, and an instance of a subclass of str is found by its text. -/
-def findIn (s : S) (k : V) (l : List (V × V)) : Option V := (l.find? fun p => sameV (keyText s p.1) (keyText s k)).map Prod.snd
-def FindIn (s : S) (k : V) (l : List (V × V)) (Yes : V → Prop) (No : Prop) : Prop := (∀ a p b, l = a ++ p :: b → (∀ q ∈ a, ¬Dt.Same (keyText s q.1) (keyText s k)) → Dt.Same (keyText s p.1) (keyText s k) → Yes p.2) ∧ ((∀ q ∈ l, ¬Dt.Same (keyText s q.1) (keyText s k)) → No)
+def findIn (s : S) (k : V) (l : List (V × V)) : Option V := (l.find? fun p => Dt.Ut.keyEq (keyText s p.1) (keyText s k)).map Prod.snd
+def FindIn (s : S) (k : V) (l : List (V × V)) (Yes : V → Prop) (No : Prop) : Prop := (∀ a p b, l = a ++ p :: b → (∀ q ∈ a, ¬Dt.Ut.KeyEq (keyText s q.1) (keyText s k)) → Dt.Ut.KeyEq (keyText s p.1) (keyText s k) → Yes p.2) ∧ ((∀ q ∈ l, ¬Dt.Ut.KeyEq (keyText s q.1) (keyText s k)) → No)
 theorem findIn_iff {β : Type} {s k l} {y : R β} {Yes : V → Prop} {No : Prop} {p : V → R β} {q : R β} (h1 : ∀ v, Yes v ↔ y = p v) (h2 : No ↔ y = q) : FindIn s k l Yes No ↔ y = match findIn s k l with | some v => p v | none => q := by
-  have hit : ∀ a c b, l = a ++ c :: b → (∀ q ∈ a, ¬Dt.Same (keyText s q.1) (keyText s k)) → Dt.Same (keyText s c.1) (keyText s k) → findIn s k l = some c.2 := fun a c b e n m => by
-    unfold findIn; rw [e, List.find?_append, List.find?_eq_none.2 fun q hq => by rw [← same_v]; exact n q hq]
-    simp only [Option.none_or, List.find?_cons, same_v.1 m]; rfl
-  have mis : (∀ q ∈ l, ¬Dt.Same (keyText s q.1) (keyText s k)) → findIn s k l = none := fun n => by unfold findIn; rw [List.find?_eq_none.2 fun q hq => by rw [← same_v]; exact n q hq]; rfl
+  have hit : ∀ a c b, l = a ++ c :: b → (∀ q ∈ a, ¬Dt.Ut.KeyEq (keyText s q.1) (keyText s k)) → Dt.Ut.KeyEq (keyText s c.1) (keyText s k) → findIn s k l = some c.2 := fun a c b e n m => by
+    unfold findIn; rw [e, List.find?_append, List.find?_eq_none.2 fun q hq => by rw [← same_k]; exact n q hq]
+    simp only [Option.none_or, List.find?_cons, same_k.1 m]; rfl
+  have mis : (∀ q ∈ l, ¬Dt.Ut.KeyEq (keyText s q.1) (keyText s k)) → findIn s k l = none := fun n => by unfold findIn; rw [List.find?_eq_none.2 fun q hq => by rw [← same_k]; exact n q hq]; rfl
   rcases first_or (keyText s) k l with ⟨a, c, b, e, n, m⟩ | n
   · rw [hit a c b e n m]
     refine ⟨fun g => (h1 _).1 (g.1 a c b e n m), fun g => ⟨fun a' c' b' e' n' m' => ?_, fun n' => absurd m (n' c (by rw [e]; simp))⟩⟩

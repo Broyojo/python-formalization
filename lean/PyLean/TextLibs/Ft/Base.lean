@@ -112,11 +112,11 @@ def intText (v : V) (t : T) : M V := onSome (numberOf blankB t) (fun i => return
 def IntText (v : V) (t : T) (w : World) (s : S) (y : R V) : Prop := (∀ i, Number blankB t i → y = (.ok (.int i), s)) ∧ ((∀ i, ¬Number blankB t i) → (∀ n, TooLong t n → y = (.error (exceeds n), s)) ∧ ((∀ n, ¬TooLong t n) →
   ReprV w y v s fun r s => y = (.error (valueT (cs "invalid literal for int() with base 10: " ++ r.take 200)), s)))
 theorem intText_iff {v t w s y} : IntText v t w s y ↔ y = intText v t w s := found_iff (fun _ => Po.number_iff blankB_plain) (fun _ => Iff.rfl) (found_iff (fun _ => tooLong_iff) (fun _ => Iff.rfl) (by unfold noInt; rw [bind_run]; exact reprV_iff _ _ _ _ fun _ _ => Iff.rfl))
-/-- `int(v)`. A text with characters from 128 on, which may be digits too, is not said. -/
+/-- `int(v)`. The message for a bytearray shows its bytes. A text with characters from 128 on, which may be digits too, is not said. -/
 def intE (v : V) : M V := onSome (numOf v) (fun i => return .int i) (onSome (textOf v) (fun t => if ∃ c ∈ t, 128 ≤ c then raise badShape else intText v t)
-  (onSome (rawOf v) (intText v) (if known v = true then raise (typeX (cs "int() argument must be a string, a bytes-like object or a real number, not '" ++ (kindOf v ++ cs "'"))) else call "int" [v])))
+  (onSome (rawOf v) (fun t => intText (bytesV t) t) (if known v = true then raise (typeX (cs "int() argument must be a string, a bytes-like object or a real number, not '" ++ (kindOf v ++ cs "'"))) else call "int" [v])))
 def IntE (v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (numOf v) (fun i => y = (.ok (.int i), s)) (OnSome (textOf v) (fun t => ((∃ c ∈ t, 128 ≤ c) → y = (.error badShape, s)) ∧ (¬(∃ c ∈ t, 128 ≤ c) → IntText v t w s y))
-  (OnSome (rawOf v) (fun t => IntText v t w s y) ((known v = true → y = (.error (typeX (cs "int() argument must be a string, a bytes-like object or a real number, not '" ++ (kindOf v ++ cs "'"))), s)) ∧ (¬known v = true → y = w.ask "int" [v] s))))
+  (OnSome (rawOf v) (fun t => IntText (bytesV t) t w s y) ((known v = true → y = (.error (typeX (cs "int() argument must be a string, a bytes-like object or a real number, not '" ++ (kindOf v ++ cs "'"))), s)) ∧ (¬known v = true → y = w.ask "int" [v] s))))
 theorem intE_iff {v w s y} : IntE v w s y ↔ y = intE v w s := onSome_iff (fun _ => Iff.rfl) (onSome_iff (fun _ => by rw [ite_run]; exact if_iff Iff.rfl intText_iff) (onSome_iff (fun _ => intText_iff) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)))
 
 /-! ### The first and the last place in a text -/

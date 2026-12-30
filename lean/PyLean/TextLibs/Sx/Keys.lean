@@ -149,16 +149,16 @@ def ownKey (s : S) (q : V) : V := match q with | .obj n => (if (s.attrs (hashSlo
 def putAsk (k v : V) : List (V × V) → List (V × V) → M (List (V × V))
   | a, [] => return a ++ [(k, v)]
   | a, p :: l => fun w s => (if asksEq s k p.1 = true then do ifV (← call "==" [p.1, k]) (return a ++ (p.1, v) :: l) (putAsk k v (a ++ [p]) l)
-    else if sameV (ownKey s p.1) k = true then return a ++ (p.1, v) :: l else putAsk k v (a ++ [p]) l : M (List (V × V))) w s
+    else if Dt.Ut.keyEq (ownKey s p.1) k = true then return a ++ (p.1, v) :: l else putAsk k v (a ++ [p]) l : M (List (V × V))) w s
 def PutAsk {β : Type} (k v : V) (w : World) (y : R β) (K : List (V × V) → S → Prop) : List (V × V) → List (V × V) → S → Prop
   | a, [], s => K (a ++ [(k, v)]) s
   | a, p :: l, s => ((∃ n, p.1 = .obj n ∧ s.attrs (hashSlot n) = some k) → On (w.ask "==" [p.1, k] s) y fun r s => IfV r w s y (fun s => K (a ++ (p.1, v) :: l) s) fun s => PutAsk k v w y K (a ++ [p]) l s) ∧
-    (¬(∃ n, p.1 = .obj n ∧ s.attrs (hashSlot n) = some k) → (Dt.Same (ownKey s p.1) k → K (a ++ (p.1, v) :: l) s) ∧ (¬Dt.Same (ownKey s p.1) k → PutAsk k v w y K (a ++ [p]) l s))
+    (¬(∃ n, p.1 = .obj n ∧ s.attrs (hashSlot n) = some k) → (Dt.Ut.KeyEq (ownKey s p.1) k → K (a ++ (p.1, v) :: l) s) ∧ (¬Dt.Ut.KeyEq (ownKey s p.1) k → PutAsk k v w y K (a ++ [p]) l s))
 theorem hasHash_iff {s k q} : (∃ n, q = .obj n ∧ s.attrs (hashSlot n) = some k) ↔ asksEq s k q = true := by unfold asksEq; cases q <;> simp
 theorem putAsk_iff {β : Type} {k v w} {y : R β} {K : List (V × V) → S → Prop} {g : List (V × V) → S → R β} (h : ∀ r s, K r s ↔ y = g r s) : ∀ l a s, PutAsk k v w y K a l s ↔ y = Then (putAsk k v a l w s) g
   | [], a, s => h _ _
   | p :: l, a, s => by
-    unfold PutAsk putAsk; rw [hasHash_iff, same_v]; simp only [ite_run, then_ite, bind_run, then_then, PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.ifV_then]
+    unfold PutAsk putAsk; rw [hasHash_iff, same_k]; simp only [ite_run, then_ite, bind_run, then_then, PyLean.TextLibs.Pdb.Out.Dt.Pd.Xr.ifV_then]
     exact if_iff (on_iff fun _ _ => ifV_iff (fun _ => h _ _) fun _ => putAsk_iff h l _ _) (if_iff (h _ _) (putAsk_iff h l _ _))
 /-- The pairs are put in one after another. -/
 def putAll : List (V × V) → List (V × V) → M (List (V × V)) | [], a => return a | p :: l, a => do putAll l (← putAsk p.1 p.2 [] a)

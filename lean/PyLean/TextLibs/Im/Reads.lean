@@ -383,19 +383,33 @@ theorem first_run {k n : Nat} {line rest : T} (n0 : line ≠ []) (n10 : 10 ∉ l
   obtain ⟨s2, r2, h2⟩ := go m k d1 s1 hn q
   refine ⟨s2, ?_, h2⟩
   rw [bind_run]; unfold firstLine; rw [if_pos rfl, r, then_ok, r2]
-theorem same_bytes {s : S} {q : V} {t : T} : Dt.Same (keyText s q) (keyText s (bytesV t)) ↔ q = bytesV t := by
-  have none : Dt.numOf (bytesV t) = .none := rfl
+theorem leaf_eq {a b : V} (h : Dt.Ut.numQ b = none) (hb : ∀ c m, b ≠ .cons c m) : Dt.Ut.KeyEq a b → a = b := by
+  unfold Dt.Ut.KeyEq; split
+  · exact absurd rfl (hb _ _)
+  · rintro (e | ⟨q, _, e⟩); exact e; rw [h] at e; cases e
+theorem key_refl : ∀ v : V, Dt.Ut.KeyEq v v
+  | .cons a l => by unfold Dt.Ut.KeyEq; exact ⟨key_refl a, key_refl l⟩
+  | .none | .bool _ | .int _ | .str _ | .obj _ | .meth _ | .nil | .dict _ => by unfold Dt.Ut.KeyEq; exact .inl rfl
+theorem same_bytes {s : S} {q : V} {t : T} : Dt.Ut.KeyEq (keyText s q) (keyText s (bytesV t)) ↔ q = bytesV t := by
+  have key : ∀ x : V, Dt.Ut.KeyEq x (bytesV t) → x = bytesV t := fun x h => by
+    replace h : Dt.Ut.KeyEq x (.cons (.meth (cs "bytes")) (.cons (.str t) .nil)) := h
+    show x = .cons (.meth (cs "bytes")) (.cons (.str t) .nil)
+    cases x with
+    | cons a l =>
+      unfold Dt.Ut.KeyEq at h; obtain ⟨h1, h2⟩ := h
+      rw [leaf_eq rfl (by intro _ _ e; cases e) h1]
+      cases l with
+      | cons b m => unfold Dt.Ut.KeyEq at h2; obtain ⟨h2, h3⟩ := h2; rw [leaf_eq rfl (by intro _ _ e; cases e) h2, leaf_eq rfl (by intro _ _ e; cases e) h3]
+      | _ => unfold Dt.Ut.KeyEq at h2; rcases h2 with e | ⟨q, _, e⟩; cases e; replace e : (Option.none : Option Rat) = some q := e; cases e
+    | _ => unfold Dt.Ut.KeyEq at h; rcases h with e | ⟨q, _, e⟩; exact e; replace e : (Option.none : Option Rat) = some q := e; cases e
   constructor
-  · rintro (h | ⟨i, _, h⟩)
-    · replace h : keyText s q = bytesV t := h
-      unfold keyText at h; split at h
-      · split at h
-        · cases h
-        · exact h
+  · intro h; replace h : keyText s q = bytesV t := key _ h
+    unfold keyText at h; split at h
+    · split at h
+      · cases h
       · exact h
-    · replace h : Dt.numOf (bytesV t) = some i := h
-      rw [none] at h; cases h
-  · rintro rfl; exact .inl rfl
+    · exact h
+  · rintro rfl; exact key_refl _
 theorem hashed_run (w : Wired pre tc str told s) (t : T) : hashedD ("self." ++ "tagged_commands") (whichD ("self." ++ "tagged_commands") s) (bytesV t) (wire pre) s = (.ok tc, s) := by
   unfold hashedD; rw [bind_run, show hashAs "dict key" (bytesV t) (wire pre) s = (.ok .none, s) from rfl, then_ok]
   unfold pairsD placeD; rw [if_pos rfl, w.6]; show (match pairsOf (dictV tc) with | some l => _ | none => _) = _; rw [pairs_dict]
@@ -492,15 +506,15 @@ theorem reads : ReadsLaw fun n t => getResponse n (dflt t (.bool false)) := by
         have : store (keyText s5) (bytesV tag) (Dt.tupleV [.str ty, V.list [bytesV d]]) tc = a ++ (bytesV tag, Dt.tupleV [.str ty, V.list [bytesV d]]) :: b := by
           rw [e']; clear start e' hit
           induction a with
-          | nil => exact if_pos (same_v.1 (same_bytes.2 rfl))
-          | cons c a ih => exact (if_neg fun h => na c (by simp) (same_bytes.1 (same_v.2 h))).trans (congrArg (c :: ·) (ih fun q m => na q (by simp [m])))
+          | nil => exact if_pos (same_k.1 (same_bytes.2 rfl))
+          | cons c a ih => exact (if_neg fun h => na c (by simp) (same_bytes.1 (same_k.2 h))).trans (congrArg (c :: ·) (ih fun q m => na q (by simp [m])))
         rw [this]
       show Gives _ _ _ _ _ _
       rw [start]; unfold onSome; dsimp only
       rw [bind_run, r4, then_ok, bind_run, r5, then_ok, bind_run, put, then_ok, pure_run, then_ok]
       exact tail_run (told := told) ⟨(upd_off put_attrs (by decide +kernel)).trans h5.1, (upd_off put_attrs (by decide +kernel)).trans h5.2, (upd_off put_attrs (by decide +kernel)).trans h5.3, (upd_off put_attrs (by decide +kernel)).trans h5.4, (upd_off put_attrs (by decide +kernel)).trans h5.5, upd_at put_attrs, (upd_off put_attrs (by decide +kernel)).trans h5.7, (upd_off put_attrs (by decide +kernel)).trans h5.8⟩ c
     · have mis : findIn s3 (bytesV tag) tc = none := by
-        unfold findIn; rw [List.find?_eq_none.2 fun q hq => by rw [← same_v]; exact fun z => no q hq (same_bytes.1 z)]; rfl
+        unfold findIn; rw [List.find?_eq_none.2 fun q hq => by rw [← same_k]; exact fun z => no q hq (same_bytes.1 z)]; rfl
       rw [mis] at start; rw [start]; unfold onSome; dsimp only
       rw [bind_run, abort_run]; rfl
   · rw [(tagged_is.1 e).symm] at start

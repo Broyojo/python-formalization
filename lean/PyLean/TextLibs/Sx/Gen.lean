@@ -25,6 +25,8 @@ theorem replT_iff {old new t r} : ReplT old new t r ↔ r = replT old new t := b
 def argName (v : V) (s : S) : T := if v = .none then cs "None" else ((UnicodeObj.CodecsPy.cutUtf8 50 ((Im.nameOf v s).map Char.ofNat)).map Char.toNat)
 def notText (i : Nat) (v : V) (s : S) : X := typeX (cs "replace() argument " ++ (Bd.num i ++ (cs " must be str, not " ++ argName v s)))
 def notBytes (v : V) : X := typeX (cs "a bytes-like object is required, not '" ++ (kindOf v ++ cs "'"))
+/-- Bytes ask an object for its memory: an instance of a subclass of str has none, and at most 100 bytes of the name of its class are shown. Another object may have a __buffer__, so the whole call is asked. -/
+def noBuffer (v : V) (s : S) : X := typeX (cs "a bytes-like object is required, not '" ++ ((UnicodeObj.CodecsPy.cutUtf8 100 ((Im.nameOf v s).map Char.ofNat)).map Char.toNat ++ cs "'"))
 /-- `t.replace(k, v)` for a text t: an instance of a subclass of str is taken by its text, which is in the state; nothing is asked. The first of the two that is no text is the TypeError. -/
 def replaceText (t : T) (k v : V) : M V := fun _ s => match textOf (keyText s k), textOf (keyText s v) with
   | some a, some b => (.ok (.str (replT a b t)), s)
@@ -35,14 +37,17 @@ theorem replaceText_iff {t k v w s y} : ReplaceText t k v s y ↔ y = replaceTex
   have h : replaceText t k v w s = (onSome (textOf (keyText s k)) (fun a => onSome (textOf (keyText s v)) (fun b => return .str (replT a b t)) (raise (notText 2 v s))) (raise (notText 1 k s)) : M V) w s := by
     unfold replaceText; cases textOf (keyText s k) <;> cases textOf (keyText s v) <;> rfl
   rw [h]; exact onSome_iff (fun _ => onSome_iff (fun _ => by simp only [replT_iff, forall_eq]; exact Iff.rfl) Iff.rfl) Iff.rfl
+def askRaw (x o k v : V) : M V := fun w s => if (textOf (keyText s x)).isSome = true then (.error (noBuffer x s), s) else w.ask "replace" [o, k, v] s
+def AskRaw (x o k v : V) (w : World) (s : S) (y : R V) : Prop := ((textOf (keyText s x)).isSome = true → y = (.error (noBuffer x s), s)) ∧ (¬(textOf (keyText s x)).isSome = true → y = w.ask "replace" [o, k, v] s)
+theorem askRaw_iff {x o k v w s y} : AskRaw x o k v w s y ↔ y = askRaw x o k v w s := if_iff Iff.rfl Iff.rfl
 /-- The same for bytes and a bytearray, whose type the answer has; an object among k and v is asked by the call as a whole. -/
 def replaceRaw (o : V) (t : T) (k v : V) : M V :=
-  onSome (rawOf k) (fun a => onSome (rawOf v) (fun b => return (if o = bytesV t then bytesV else arrayV) (replT a b t)) (if known v = true then raise (notBytes v) else call "replace" [o, k, v])) (if known k = true then raise (notBytes k) else call "replace" [o, k, v])
+  onSome (rawOf k) (fun a => onSome (rawOf v) (fun b => return (if o = bytesV t then bytesV else arrayV) (replT a b t)) (if known v = true then raise (notBytes v) else askRaw v o k v)) (if known k = true then raise (notBytes k) else askRaw k o k v)
 def ReplaceRaw (o : V) (t : T) (k v : V) (w : World) (s : S) (y : R V) : Prop :=
-  OnSome (rawOf k) (fun a => OnSome (rawOf v) (fun b => ∀ r, ReplT a b t r → y = (.ok ((if o = bytesV t then bytesV else arrayV) r), s)) ((known v = true → y = (.error (notBytes v), s)) ∧ (¬known v = true → y = w.ask "replace" [o, k, v] s)))
-    ((known k = true → y = (.error (notBytes k), s)) ∧ (¬known k = true → y = w.ask "replace" [o, k, v] s))
+  OnSome (rawOf k) (fun a => OnSome (rawOf v) (fun b => ∀ r, ReplT a b t r → y = (.ok ((if o = bytesV t then bytesV else arrayV) r), s)) ((known v = true → y = (.error (notBytes v), s)) ∧ (¬known v = true → AskRaw v o k v w s y)))
+    ((known k = true → y = (.error (notBytes k), s)) ∧ (¬known k = true → AskRaw k o k v w s y))
 theorem replaceRaw_iff {o t k v w s y} : ReplaceRaw o t k v w s y ↔ y = replaceRaw o t k v w s :=
-  onSome_iff (fun _ => onSome_iff (fun _ => by simp only [replT_iff, forall_eq]; exact Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
+  onSome_iff (fun _ => onSome_iff (fun _ => by simp only [replT_iff, forall_eq]; exact Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl askRaw_iff)) (by rw [ite_run]; exact if_iff Iff.rfl askRaw_iff)
 /-- `s.replace(k, v)` -/
 def replaceAny (o k v : V) : M V := onSome (textOf o) (fun t => replaceText t k v) (onSome (rawOf o) (fun t => replaceRaw o t k v) (method "replace" o [k, v]))
 def ReplaceAny (o k v : V) (w : World) (s : S) (y : R V) : Prop := OnSome (textOf o) (fun t => ReplaceText t k v s y) (OnSome (rawOf o) (fun t => ReplaceRaw o t k v w s y) (Method "replace" o [k, v] [] w s y))
