@@ -11,7 +11,7 @@ Lib/wsgiref/validate.py	220	InputWrapper.close	FAITHFUL	yes	yes	yes	constant bod
 Lib/wsgiref/validate.py	225	ErrorWrapper.__init__	FAITHFUL	yes	yes	yes	easy body: self.errors, None; own conjunct
 Lib/wsgiref/validate.py	228	ErrorWrapper.write	FAITHFUL	yes	yes	yes	exact type str, self.errors.write(s), None; the answer of write given back or bytes allowed fails
 Lib/wsgiref/validate.py	232	ErrorWrapper.flush	FAITHFUL	yes	yes	yes	self.errors.flush(), None, exceptions go on
-Lib/wsgiref/validate.py	235	ErrorWrapper.writelines	HOLLOW	yes	no	yes	known difference: a list as seq is read once (IterLeft gives its members), so a line that self.write() appends to seq meanwhile is not written; CPython writes it (["a"] with an errors.write that appends twice writes three lines on 3.15.2). A function that loops over list(seq) passes, against "read one at a time". Write the limit that a list or dict seq does not change, or keep its members in the state
+Lib/wsgiref/validate.py	235	ErrorWrapper.writelines	FAITHFUL	yes	yes	yes	members of a list or bytearray are read at their turn from the state, a dict whose size changed is the RuntimeError, iterators step by step; list(seq) fails (writeLines_wrong5 and 6); the difftest changes the real container during write(); the replaced key of a dict is a written limit
 Lib/wsgiref/validate.py	239	ErrorWrapper.close	FAITHFUL	yes	yes	yes	constant body: AssertionError with its own text, not that of InputWrapper
 Lib/wsgiref/validate.py	244	WriteWrapper.__init__	FAITHFUL	yes	yes	yes	easy body: self.writer, None; own conjunct
 Lib/wsgiref/validate.py	247	WriteWrapper.__call__	FAITHFUL	yes	yes	yes	exact type bytes, self.writer(s), None; str allowed or the answer given back fails

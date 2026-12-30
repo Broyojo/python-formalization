@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
 Lib/wsgiref/handlers.py	19	23	format_date_time	format_date_time(timestamp)	modelled	wsgiref-handlers-date-environ	
 Lib/wsgiref/handlers.py	30	32	_needs_transcode	_needs_transcode(k)	modelled	wsgiref-handler-cgi	
-Lib/wsgiref/handlers.py	34	92	read_environ	read_environ()	todo	wsgiref-handlers-date-environ,wsgiref-handler-cgi	awaiting re-review: sys.platform and the tests on it are in the law, no parameter for them
+Lib/wsgiref/handlers.py	34	92	read_environ	read_environ()	todo		withdrawn: the platform defect is mended (readEnv_wrong3, 7, 8), but by the new scope rule the limit enc = 'utf-8' drops a documented kind: getfilesystemencoding() is ascii with LC_ALL=C PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 (run), and the law says NOT THE SHAPE; v.encode('utf-8', esc) for v.encode(enc, esc) is told apart by no real case, and the difftest gives only utf-8. Encode by enc for ascii and latin-1 (codecOf) or make v.encode(enc, esc) and (enc, 'replace') calls with their arguments for other codecs; entries were wsgiref-handlers-date-environ,wsgiref-handler-cgi
 Lib/wsgiref/handlers.py	129	150	BaseHandler.run	run(self, application)	modelled	wsgiref-handler-run	
 Lib/wsgiref/handlers.py	153	171	BaseHandler.setup_environ	setup_environ(self)	modelled	wsgiref-handler-run	
 Lib/wsgiref/handlers.py	174	197	BaseHandler.finish_response	finish_response(self)	modelled	wsgiref-handler-output	
@@ -21,7 +21,7 @@ Lib/wsgiref/handlers.py	358	361	BaseHandler.result_is_file	result_is_file(self)	
 Lib/wsgiref/handlers.py	364	366	BaseHandler.client_is_modern	client_is_modern(self)	modelled	wsgiref-handler-headers	
 Lib/wsgiref/handlers.py	369	383	BaseHandler.log_exception	log_exception(self, exc_info)	modelled	wsgiref-handler-run	
 Lib/wsgiref/handlers.py	385	390	BaseHandler.handle_error	handle_error(self)	modelled	wsgiref-handler-run	
-Lib/wsgiref/handlers.py	393	407	BaseHandler.error_output	error_output(self, environ, start_response)	modelled	wsgiref-handler-run	
+Lib/wsgiref/handlers.py	393	407	BaseHandler.error_output	error_output(self, environ, start_response)	todo		withdrawn: counted; by the new scope rule the limit drops usual wrong types: error_headers that are a dict, a float or a bytearray are NOT THE SHAPE; CPython gives KeyError slice(None, None, None), TypeError "'float' object is not subscriptable" and a copy of the bytearray (run). A function with dict(self.error_headers) for a dict is refused by no real outcome. Use cutM of Wh/Head.lean and give them in the difftest
 Lib/wsgiref/handlers.py	412	419	BaseHandler._write	_write(self, data)	modelled	wsgiref-handler-stubs	
 Lib/wsgiref/handlers.py	421	427	BaseHandler._flush	_flush(self)	modelled	wsgiref-handler-stubs	
 Lib/wsgiref/handlers.py	429	431	BaseHandler.get_stdin	get_stdin(self)	modelled	wsgiref-handler-stubs	

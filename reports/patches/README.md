@@ -30,7 +30,7 @@ Each folder is one issue plus its PR: `fix.diff` (fix, regression test, NEWS ent
 5. After filing: add a line to `filed.tsv`, remove it from the queue. Answer reviews soon, never force-push, and ping once at most after about a month
    without a review.
 
-## Queue (2026-12-29)
+## Queue (2026-12-30)
 
 In this order:
 
@@ -39,31 +39,33 @@ In this order:
 3. `doctest-case-regressions`: two regressions of 3.15 in `DocTestCase`: `run()` without a result reports passing tests as errors, and a failure
    in a test without a file name ends in a TypeError or AttributeError
 4. `mock-any-call-misfit`: `assert_any_call()` on a mock with a spec raises TypeError after any call that does not fit the signature; two lines
-5. `cprofile-same-label`: `cProfile` drops the calls of all but one of the functions with one label, such as `__init__` of dataclasses; silent and common
-6. `pdb-generic-function`: `break g` for `def g[T](x)` raises StopIteration and ends in pdb itself; two fixes of the same kind were merged
-7. `unittest-async-rerun`: an `IsolatedAsyncioTestCase` object cannot be run twice; lost in 3.11; with two small slips in the same file
-8. `email-bytes-no-limit`: no file can be attached with `email.policy.HTTP`; known issue gh-78981, look at the stale PR 123581 first; one line
-9. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
-10. `wsgiref-missing-path`: the WSGI validator raises KeyError for a request that PEP 3333 allows, without `SCRIPT_NAME` or `PATH_INFO`
-11. `zipfile-append-truncates`: `ZipFile(path, 'a')` empties an existing archive that it cannot read; silent data loss, but rare
-12. `pathlib-glob-root`: `Path('/').glob('**/')` gives the current directory for the root; two lines, uses a function that is there
-13. `etree-c14n-prefix`: `canonicalize()` drops the namespace of an attribute or writes XML that does not parse; not small, output changes for some right documents
-14. `minidom-rename-attribute`: `renameNode()` silently removes an attribute that was renamed before; look at the open PR gh-162372 first
-15. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
-16. `email-rfc2231-params`: a non-ASCII filename is damaged when another parameter of the header is changed
-17. `email-set-param-empty`: `set_param()` adds a second `charset` if the old one is empty; one line
-18. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
-19. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
-20. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
-21. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
-22. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
-23. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
-24. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-25. `email-param-backslash`: parameters after a value that ends in a backslash are lost
-26. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-27. `configparser-unnamed-defaults`: AttributeError in the constructor
-28. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-29. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-30. `argparse-version-deprecated`: small
+5. `modulefinder-from-syntax-error`: `from p import bad` raises SyntaxError out of `ModuleFinder` where `import p.bad` only reports the module;
+   completes the fix of gh-61598; three lines
+6. `cprofile-same-label`: `cProfile` drops the calls of all but one of the functions with one label, such as `__init__` of dataclasses; silent and common
+7. `pdb-generic-function`: `break g` for `def g[T](x)` raises StopIteration and ends in pdb itself; two fixes of the same kind were merged
+8. `unittest-async-rerun`: an `IsolatedAsyncioTestCase` object cannot be run twice; lost in 3.11; with two small slips in the same file
+9. `email-bytes-no-limit`: no file can be attached with `email.policy.HTTP`; known issue gh-78981, look at the stale PR 123581 first; one line
+10. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
+11. `wsgiref-missing-path`: the WSGI validator raises KeyError for a request that PEP 3333 allows, without `SCRIPT_NAME` or `PATH_INFO`
+12. `zipfile-append-truncates`: `ZipFile(path, 'a')` empties an existing archive that it cannot read; silent data loss, but rare
+13. `pathlib-glob-root`: `Path('/').glob('**/')` gives the current directory for the root; two lines, uses a function that is there
+14. `etree-c14n-prefix`: `canonicalize()` drops the namespace of an attribute or writes XML that does not parse; not small, output changes for some right documents
+15. `minidom-rename-attribute`: `renameNode()` silently removes an attribute that was renamed before; look at the open PR gh-162372 first
+16. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
+17. `email-rfc2231-params`: a non-ASCII filename is damaged when another parameter of the header is changed
+18. `email-set-param-empty`: `set_param()` adds a second `charset` if the old one is empty; one line
+19. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
+20. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
+21. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
+22. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
+23. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
+24. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
+25. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+26. `email-param-backslash`: parameters after a value that ends in a backslash are lost
+27. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+28. `configparser-unnamed-defaults`: AttributeError in the constructor
+29. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+30. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+31. `argparse-version-deprecated`: small
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).

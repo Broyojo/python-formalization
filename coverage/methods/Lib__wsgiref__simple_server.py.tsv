@@ -7,6 +7,6 @@ Lib/wsgiref/simple_server.py	65	66	WSGIServer.set_app	set_app(self, application)
 Lib/wsgiref/simple_server.py	74	105	WSGIRequestHandler.get_environ	get_environ(self)	modelled	wsgiref-simple-server	
 Lib/wsgiref/simple_server.py	107	108	WSGIRequestHandler.get_stderr	get_stderr(self)	modelled	wsgiref-simple-server	
 Lib/wsgiref/simple_server.py	110	129	WSGIRequestHandler.handle	handle(self)	modelled	wsgiref-simple-server	
-Lib/wsgiref/simple_server.py	133	142	demo_app	demo_app(environ, start_response)	todo	wsgiref-simple-server	awaiting re-review: the text of getvalue() is encoded in the law, a lone surrogate is the UnicodeEncodeError, and the difftest gives texts mostly
+Lib/wsgiref/simple_server.py	133	142	demo_app	demo_app(environ, start_response)	modelled	wsgiref-simple-server	
 Lib/wsgiref/simple_server.py	145	151	make_server	make_server(host, port, app, server_class=WSGIServer, handler_class=WSGIRequestHandler)	modelled	wsgiref-simple-server	
 Lib/wsgiref/simple_server.py	154	160	__getattr__	__getattr__(name)	modelled	wsgiref-simple-server	

@@ -11,7 +11,7 @@ Lib/wsgiref/validate.py	220	221	InputWrapper.close	close(self)	modelled	wsgiref-
 Lib/wsgiref/validate.py	225	226	ErrorWrapper.__init__	__init__(self, wsgi_errors)	modelled	wsgiref-validate-wrappers	
 Lib/wsgiref/validate.py	228	230	ErrorWrapper.write	write(self, s)	modelled	wsgiref-validate-wrappers	
 Lib/wsgiref/validate.py	232	233	ErrorWrapper.flush	flush(self)	modelled	wsgiref-validate-wrappers	
-Lib/wsgiref/validate.py	235	237	ErrorWrapper.writelines	writelines(self, seq)	todo	wsgiref-validate-wrappers	awaiting re-review: seq is read one step at a time, also when it grows meanwhile
+Lib/wsgiref/validate.py	235	237	ErrorWrapper.writelines	writelines(self, seq)	modelled	wsgiref-validate-wrappers	
 Lib/wsgiref/validate.py	239	240	ErrorWrapper.close	close(self)	modelled	wsgiref-validate-wrappers	
 Lib/wsgiref/validate.py	244	245	WriteWrapper.__init__	__init__(self, wsgi_writer)	modelled	wsgiref-validate-wrappers	
 Lib/wsgiref/validate.py	247	249	WriteWrapper.__call__	__call__(self, s)	modelled	wsgiref-validate-wrappers	

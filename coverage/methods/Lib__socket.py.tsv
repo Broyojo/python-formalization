@@ -3,15 +3,15 @@ Lib/socket.py	103	111	_intenum_converter	_intenum_converter(value, enum_klass)	m
 Lib/socket.py	225	239	socket.__init__	__init__(self, family=-1, type=-1, proto=-1, fileno=None)	modelled	socket-make	
 Lib/socket.py	241	242	socket.__enter__	__enter__(self)	modelled	socket-state	
 Lib/socket.py	244	246	socket.__exit__	__exit__(self, *args)	modelled	socket-state	
-Lib/socket.py	248	276	socket.__repr__	__repr__(self)	todo	socket-state	awaiting re-review: %i is modelled apart from int(): a text is a TypeError, __index__ and __int__ of objects are asked, also of a subclass of int
+Lib/socket.py	248	276	socket.__repr__	__repr__(self)	modelled	socket-state	
 Lib/socket.py	278	279	socket.__getstate__	__getstate__(self)	modelled	socket-state	
 Lib/socket.py	281	290	socket.dup	dup(self)	modelled	socket-make	
 Lib/socket.py	292	306	socket.accept	accept(self)	modelled	socket-make	
 Lib/socket.py	308	350	socket.makefile	makefile(self, mode='r', buffering=None, *, encoding=None, errors=None, newline=None)	modelled	socket-files	
-Lib/socket.py	352	420	socket._sendfile_zerocopy	_sendfile_zerocopy(self, zerocopy_func, giveup_exc_type, file, offset=0, count=None)	modelled	socket-sendfile	
+Lib/socket.py	352	420	socket._sendfile_zerocopy	_sendfile_zerocopy(self, zerocopy_func, giveup_exc_type, file, offset=0, count=None)	todo		withdrawn: counted; the limit says 'count is None or an int', and the new scope text counts an IntEnum as its number, but countOf gives none for an object and the law says NOT THE SHAPE; sendfile(f, 0, IntEnum 3) sends 3 bytes on 3.15.2 (run). A function that refuses type(count) is not int passes. Read count through Kinds and give one in COUNTS
 Lib/socket.py	423	428	socket._sendfile_use_sendfile	_sendfile_use_sendfile(self, file, offset=0, count=None)	modelled	socket-files	
 Lib/socket.py	430	432	socket._sendfile_use_sendfile	_sendfile_use_sendfile(self, file, offset=0, count=None)	modelled	socket-files	
-Lib/socket.py	434	468	socket._sendfile_use_send	_sendfile_use_send(self, file, offset=0, count=None)	modelled	socket-sendfile	
+Lib/socket.py	434	468	socket._sendfile_use_send	_sendfile_use_send(self, file, offset=0, count=None)	todo		withdrawn: counted; as _sendfile_zerocopy: an IntEnum as count is NOT THE SHAPE (countOf in begins), CPython sends 3 bytes for IntEnum 3 (run). A function that refuses type(count) is not int passes. Read count through Kinds and give one in COUNTS
 Lib/socket.py	470	481	socket._check_sendfile_params	_check_sendfile_params(self, file, offset, count)	modelled	socket-files	
 Lib/socket.py	483	504	socket.sendfile	sendfile(self, file, offset=0, count=None)	modelled	socket-files	
 Lib/socket.py	506	510	socket._decref_socketios	_decref_socketios(self)	modelled	socket-state	
@@ -26,7 +26,7 @@ Lib/socket.py	550	551	socket.get_inheritable	get_inheritable(self)	modelled	sock
 Lib/socket.py	552	553	socket.set_inheritable	set_inheritable(self, inheritable)	modelled	socket-state	
 Lib/socket.py	557	564	fromfd	fromfd(fd, family, type, proto=0)	modelled	socket-make	
 Lib/socket.py	567	575	send_fds	send_fds(sock, buffers, fds, flags=0, address=None)	modelled	socket-make	
-Lib/socket.py	579	597	recv_fds	recv_fds(sock, bufsize, maxfds, flags=0)	modelled	socket-pairs	
+Lib/socket.py	579	597	recv_fds	recv_fds(sock, bufsize, maxfds, flags=0)	todo		withdrawn: counted; by the new scope rule usual wrong types of maxfds cannot be left out: a float, a text, a list or bytes is NOT THE SHAPE; CPython multiplies it and CMSG_LEN() raises TypeError, as "'str' object cannot be interpreted as an integer" (run). int(maxfds) * itemsize passes for all real outcomes of the law. Compute maxfds * itemsize for these kinds and hand it to CMSG_LEN
 Lib/socket.py	601	607	fromshare	fromshare(info)	modelled	socket-make	
 Lib/socket.py	613	669	_fallback_socketpair	_fallback_socketpair(family=AF_INET, type=SOCK_STREAM, proto=0)	modelled	socket-pairs	
 Lib/socket.py	672	681	socketpair	socketpair(family=None, type=SOCK_STREAM, proto=0)	modelled	socket-pairs	
