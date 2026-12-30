@@ -1,0 +1,43 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/synchronize.py	49	SemLock.__init__	FAITHFUL	yes	yes	yes	SemInitAt has the ctx default, the 100 attempts with FileExistsError also from _make_name and the store, the fork/win32 unlink flag, and the tracker calls in source order.
+Lib/multiprocessing/synchronize.py	84	SemLock._cleanup	FAITHFUL	yes	yes	yes	SemCleanAt has import, sem_unlink, then unregister, so a failing unlink leaves the name registered.
+Lib/multiprocessing/synchronize.py	89	SemLock._make_methods	FAITHFUL	yes	yes	yes	MakeMethodsAt reads self._semlock anew for acquire and release and stores each at once.
+Lib/multiprocessing/synchronize.py	93	SemLock.locked	FAITHFUL	yes	yes	yes	PassOnAt gives the answer of self._semlock._is_zero() itself.
+Lib/multiprocessing/synchronize.py	96	SemLock.__enter__	FAITHFUL	yes	yes	yes	PassOnAt gives the answer of self._semlock.__enter__() itself.
+Lib/multiprocessing/synchronize.py	99	SemLock.__exit__	FAITHFUL	yes	yes	yes	PassOnAt hands *args on and gives the answer of __exit__() itself.
+Lib/multiprocessing/synchronize.py	102	SemLock.__getstate__	FAITHFUL	yes	yes	yes	SemStateAt has assert_spawning first, the win32 duplicate, the fork RuntimeError with its text and the tuple in read order.
+Lib/multiprocessing/synchronize.py	116	SemLock.__setstate__	FAITHFUL	yes	yes	yes	SemBackAt has *state, the store, state[0] with %r, _make_methods and _is_fork_ctx = False in order.
+Lib/multiprocessing/synchronize.py	124	SemLock._make_name	FAITHFUL	yes	yes	yes	MakeNameAt makes the text of the prefix before next(), as 3.15 compiles it.
+Lib/multiprocessing/synchronize.py	134	Semaphore.__init__	FAITHFUL	yes	yes	yes	CountInitAt has kind 1, the default 1 and the global SEM_VALUE_MAX.
+Lib/multiprocessing/synchronize.py	137	Semaphore.get_value	FAITHFUL	yes	yes	yes	PassOnAt gives the answer or exception of _get_value().
+Lib/multiprocessing/synchronize.py	145	Semaphore.__repr__	FAITHFUL	yes	yes	yes	CountReprAt catches only an Exception of get_value() and formats in source order.
+Lib/multiprocessing/synchronize.py	158	BoundedSemaphore.__init__	FAITHFUL	yes	yes	yes	BoundInitAt gives value twice, with the default 1.
+Lib/multiprocessing/synchronize.py	161	BoundedSemaphore.__repr__	FAITHFUL	yes	yes	yes	BoundReprAt reads maxvalue outside of the try statement, after the text of value.
+Lib/multiprocessing/synchronize.py	175	Lock.__init__	FAITHFUL	yes	yes	yes	LockInitAt 1 fixes kind 1 and both values 1.
+Lib/multiprocessing/synchronize.py	178	Lock.__repr__	FAITHFUL	yes	yes	yes	LockReprAt has all four owners, both reads of the thread and 'unknown' only for an Exception.
+Lib/multiprocessing/synchronize.py	200	RLock.__init__	FAITHFUL	yes	yes	yes	LockInitAt 0 fixes kind 0 and both values 1.
+Lib/multiprocessing/synchronize.py	203	RLock.__repr__	FAITHFUL	yes	yes	yes	RlockReprAt has the owner before the count, all branches and 'unknown' for both.
+Lib/multiprocessing/synchronize.py	226	Condition.__init__	FAITHFUL	yes	yes	yes	CondInitAt asks the truth of lock, uses RLock() for a false one and makes the three semaphores in order.
+Lib/multiprocessing/synchronize.py	233	Condition.__getstate__	FAITHFUL	yes	yes	yes	CondStateAt has assert_spawning and the four reads in order.
+Lib/multiprocessing/synchronize.py	238	Condition.__setstate__	FAITHFUL	yes	yes	yes	CondBackAt has the unpacking errors, the four stores and _make_methods.
+Lib/multiprocessing/synchronize.py	243	Condition.__enter__	FAITHFUL	yes	yes	yes	PassOnAt gives the answer of self._lock.__enter__().
+Lib/multiprocessing/synchronize.py	246	Condition.__exit__	FAITHFUL	yes	yes	yes	PassOnAt hands *args to self._lock.__exit__() and gives its answer.
+Lib/multiprocessing/synchronize.py	249	Condition._make_methods	FAITHFUL	yes	yes	yes	MakeMethodsAt for _lock reads and stores acquire, then release.
+Lib/multiprocessing/synchronize.py	253	Condition.__repr__	FAITHFUL	yes	yes	yes	CondReprAt has the difference inside the try statement and the lock's text outside of it.
+Lib/multiprocessing/synchronize.py	261	Condition.wait	FAITHFUL	yes	yes	yes	CondWaitAt has the assert, count releases, acquire(True, timeout) and the finally clause with the handled exception and count acquires; checked on 3.15.2.
+Lib/multiprocessing/synchronize.py	284	Condition.notify	FAITHFUL	yes	yes	yes	CondNotifyAt has both asserts, the late, wake and drain loops and the k acquires in order; checked on 3.15.2.
+Lib/multiprocessing/synchronize.py	310	Condition.notify_all	FAITHFUL	yes	yes	yes	NotifyAllAt calls notify(n=sys.maxsize) by keyword and gives None.
+Lib/multiprocessing/synchronize.py	313	Condition.wait_for	FAITHFUL	yes	yes	yes	WaitForAt computes endtime and waittime on real int and float values and stops at <= 0; None, 0, negative, nan, inf and wrong types checked on 3.15.2.
+Lib/multiprocessing/synchronize.py	337	Event.__init__	FAITHFUL	yes	yes	yes	EventInitAt has Condition(Lock()) and Semaphore(0) in evaluation order.
+Lib/multiprocessing/synchronize.py	341	Event.is_set	FAITHFUL	yes	yes	yes	IsSetAt has the with block, acquire(False), release and True, else False.
+Lib/multiprocessing/synchronize.py	348	Event.set	FAITHFUL	yes	yes	yes	EventSetAt ignores the first acquire, releases once and calls notify_all inside the block.
+Lib/multiprocessing/synchronize.py	354	Event.clear	FAITHFUL	yes	yes	yes	EventClearAt has one acquire(False) inside the block and None.
+Lib/multiprocessing/synchronize.py	358	Event.wait	FAITHFUL	yes	yes	yes	EventWaitAt drops the answer of _cond.wait(timeout) and decides by a second look at the flag.
+Lib/multiprocessing/synchronize.py	370	Event.__repr__	FAITHFUL	yes	yes	yes	EventReprAt asks is_set() first and fixes the text with the hexadecimal id.
+Lib/multiprocessing/synchronize.py	379	Barrier.__init__	FAITHFUL	yes	yes	yes	BarrierInitAt has the imports, calcsize('i')*2, Condition(), the state tuple with both defaults and the two zeros.
+Lib/multiprocessing/synchronize.py	388	Barrier.__setstate__	FAITHFUL	yes	yes	yes	BarrierBackAt unpacks five, stores them and casts the memoryview to 'i'.
+Lib/multiprocessing/synchronize.py	393	Barrier.__getstate__	FAITHFUL	yes	yes	yes	BarrierStateAt gives the five attributes in read order.
+Lib/multiprocessing/synchronize.py	398	Barrier._state	FAITHFUL	yes	yes	yes	CellGetAt 0 is item 0 of self._array.
+Lib/multiprocessing/synchronize.py	402	Barrier._state	FAITHFUL	yes	yes	yes	CellSetAt 0 stores the value itself at item 0.
+Lib/multiprocessing/synchronize.py	406	Barrier._count	FAITHFUL	yes	yes	yes	CellGetAt 1 is item 1 of self._array.
+Lib/multiprocessing/synchronize.py	410	Barrier._count	FAITHFUL	yes	yes	yes	CellSetAt 1 stores the value itself at item 1.

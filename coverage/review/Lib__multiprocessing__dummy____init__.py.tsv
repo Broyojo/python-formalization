@@ -1,0 +1,16 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/dummy/__init__.py	36	DummyProcess.__init__	FAITHFUL	yes	yes	yes	Positional call of Thread.__init__ with every default, then the four stores in order.
+Lib/multiprocessing/dummy/__init__.py	43	DummyProcess.start	FAITHFUL	yes	yes	yes	Identity test, second reading of both for the error text, flag and child stored before Thread.start().
+Lib/multiprocessing/dummy/__init__.py	54	DummyProcess.exitcode	FAITHFUL	yes	yes	yes	is_alive() asked only when _start_called is true; 0 or None.
+Lib/multiprocessing/dummy/__init__.py	68	active_children	FAITHFUL	yes	yes	yes	List before the loop, pop(p, None) for each dead child, second new list of what is left.
+Lib/multiprocessing/dummy/__init__.py	75	freeze_support	FAITHFUL	yes	yes	yes	Easy body: None, no call, no state change.
+Lib/multiprocessing/dummy/__init__.py	83	Namespace.__init__	FAITHFUL	yes	yes	yes	update() of self.__dict__ gets a dict made for the call, with any names including self.
+Lib/multiprocessing/dummy/__init__.py	85	Namespace.__repr__	FAITHFUL	yes	yes	yes	Filter, %s=%r, code-point sort and join are computed; bytes and int names give the errors seen in a run.
+Lib/multiprocessing/dummy/__init__.py	97	Array	FAITHFUL	yes	yes	yes	array.array(typecode, sequence), lock not looked at.
+Lib/multiprocessing/dummy/__init__.py	101	Value.__init__	FAITHFUL	yes	yes	yes	Both objects stored as they are, lock not looked at.
+Lib/multiprocessing/dummy/__init__.py	106	Value.value	FAITHFUL	yes	yes	yes	Easy body: one attribute.
+Lib/multiprocessing/dummy/__init__.py	110	Value.value	FAITHFUL	yes	yes	yes	Easy body: one store.
+Lib/multiprocessing/dummy/__init__.py	113	Value.__repr__	FAITHFUL	yes	yes	yes	Each member is made text before the next is read, which a run on 3.15.2 confirms.
+Lib/multiprocessing/dummy/__init__.py	116	Manager	FAITHFUL	yes	yes	yes	sys.modules["multiprocessing.dummy"] with the failure of the lookup.
+Lib/multiprocessing/dummy/__init__.py	119	shutdown	FAITHFUL	yes	yes	yes	Easy body: None, no call, no state change.
+Lib/multiprocessing/dummy/__init__.py	122	Pool	FAITHFUL	yes	yes	yes	Import in the call, then ThreadPool with three positional arguments and all defaults.

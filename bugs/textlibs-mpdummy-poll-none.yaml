@@ -49,8 +49,7 @@ promised_by: |
 cause: |
   Lib/multiprocessing/dummy/connection.py:62: `if timeout <= 0.0:` has no case for None. (:64-65 would wait without a limit.)
 possible_fix: |
-  if timeout is not None and timeout <= 0.0:
-      return False
+  `if timeout is not None and timeout <= 0.0:`, and Condition.wait_for() for the wait: with wait() a message that comes between qsize() and the wait is missed, and poll(None) would then never answer. See reports/patches/mpdummy-poll-none.
 duplicates:
   issues: []
   related: [58958, 59086, 74054]

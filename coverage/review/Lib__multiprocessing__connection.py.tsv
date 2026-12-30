@@ -31,3 +31,32 @@ Lib/multiprocessing/connection.py	411	Connection._recv	FAITHFUL	yes	yes	yes	Recv
 Lib/multiprocessing/connection.py	428	Connection._send_bytes	FAITHFUL	yes	yes	yes	FrameOutAt with HeadLaw: strict limits 0x7fffffff and 16384, three, two or one call of self._send with the exact header bytes, header + buf joined in the last; >= at either limit, little end first, or no -1 before the long header fails
 Lib/multiprocessing/connection.py	451	Connection._recv_bytes	FAITHFUL	yes	yes	yes	FrameInAt: signed 4 bytes, 8 unsigned after -1 only, None when size > maxsize (default None in the law), else self._recv(size), struct.error for a header of another length; >=, unsigned head, or maxsize 0 as None fails
 Lib/multiprocessing/connection.py	461	Connection._poll	FAITHFUL	yes	yes	yes	PollWAt: wait([self], timeout) with a new list, bool of its answer as a bool; the list itself, a dropped timeout or a swallowed OSError fails
+Lib/multiprocessing/connection.py	288	PipeConnection._close	FAITHFUL	yes	yes	yes	cancel() of a pending send, then _CloseHandle(self._handle), with the default conjunct for CloseHandle and both failure paths.
+Lib/multiprocessing/connection.py	295	PipeConnection._send_bytes	FAITHFUL	yes	yes	yes	Guard, WriteFile, wait, cancel/finally with the handled exception in the log, and the three endings match the body; checked with a stand-in _winapi.
+Lib/multiprocessing/connection.py	321	PipeConnection._recv_bytes	FAITHFUL	yes	yes	yes	Buffer size by min(), both nested try statements, a message that wins over an exception, EOFError and RuntimeError endings match a stand-in run.
+Lib/multiprocessing/connection.py	363	PipeConnection._poll	FAITHFUL	yes	yes	yes	Empty-message flag, then PeekNamedPipe()[0] != 0, then bool(wait([self], timeout)), short-circuit order kept.
+Lib/multiprocessing/connection.py	369	PipeConnection._get_more_data	FAITHFUL	yes	yes	yes	Order getbuffer, BytesIO, write, Peek, the three asserts and the going on after a silent _bad_message_length() are fixed.
+Lib/multiprocessing/connection.py	477	Listener.__init__	FAITHFUL	yes	yes	yes	Family choice, validation before the key check, the 101-attempt pipe loop with its winerror test and all four defaults are fixed.
+Lib/multiprocessing/connection.py	505	Listener.accept	FAITHFUL	yes	yes	yes	Closed check, accept, deliver before answer, attributes read again for each use, and b"" counted as a key.
+Lib/multiprocessing/connection.py	520	Listener.close	FAITHFUL	yes	yes	yes	_listener becomes None before close() is called, so the failure path is fixed.
+Lib/multiprocessing/connection.py	530	Listener.address	FAITHFUL	yes	yes	yes	Two attribute reads, with the AttributeError of None after close().
+Lib/multiprocessing/connection.py	534	Listener.last_accepted	FAITHFUL	yes	yes	yes	Two attribute reads, with the AttributeError of None after close().
+Lib/multiprocessing/connection.py	537	Listener.__enter__	FAITHFUL	yes	yes	yes	Easy body: self itself, no call and no state change.
+Lib/multiprocessing/connection.py	540	Listener.__exit__	FAITHFUL	yes	yes	yes	self.close() is asked of self and the answer is None, so exceptions go on.
+Lib/multiprocessing/connection.py	544	Client	FAITHFUL	yes	yes	yes	Family default, validation, client by family, key type asked after connecting, answer before deliver, same c returned.
+Lib/multiprocessing/connection.py	567	Pipe	FAITHFUL	yes	yes	yes	Both directions with exact calls, keywords, order and default duplex=True are fixed.
+Lib/multiprocessing/connection.py	586	Pipe	FAITHFUL	yes	yes	yes	All arguments of the four _winapi calls, the retry loop, the assert and both PipeConnection keywords are fixed.
+Lib/multiprocessing/connection.py	643	SocketListener.__init__	FAITHFUL	yes	yes	yes	Each socket step, close() only for OSError with that exception handled, and the Finalize arguments are fixed.
+Lib/multiprocessing/connection.py	668	SocketListener.accept	FAITHFUL	yes	yes	yes	Unpacking, storing of the peer address, setblocking(True) and Connection(s.detach()) in order.
+Lib/multiprocessing/connection.py	673	SocketListener.close	FAITHFUL	yes	yes	yes	finally part runs with the handled exception in the log and _unlink is None before it is called.
+Lib/multiprocessing/connection.py	683	SocketClient	FAITHFUL	yes	yes	yes	Family by address_type, the with statement including a true answer of __exit__(), and detach() are fixed.
+Lib/multiprocessing/connection.py	1013	ConnectionWrapper.__init__	FAITHFUL	yes	yes	yes	Three stores and then the five attributes copied one after the other in source order.
+Lib/multiprocessing/connection.py	1020	ConnectionWrapper.send	FAITHFUL	yes	yes	yes	_dumps before _conn is read, send_bytes(s), None.
+Lib/multiprocessing/connection.py	1023	ConnectionWrapper.recv	FAITHFUL	yes	yes	yes	recv_bytes() of _conn, then _loads of its answer.
+Lib/multiprocessing/connection.py	1027	_xml_dumps	FAITHFUL	yes	yes	yes	Exact arguments of dumps(), UTF-8 encoding computed with the surrogate error, NameError without the global.
+Lib/multiprocessing/connection.py	1030	_xml_loads	FAITHFUL	yes	yes	yes	UTF-8 decoding computed with its error, and both unpackings with their errors.
+Lib/multiprocessing/connection.py	1035	XmlListener.accept	FAITHFUL	yes	yes	yes	Import sets the global first, then the body of Listener.accept and not of a subclass, then the wrapper.
+Lib/multiprocessing/connection.py	1041	XmlClient	FAITHFUL	yes	yes	yes	Import sets the global first; args and kwds reach Client() unchanged.
+Lib/multiprocessing/connection.py	1184	wait	FAITHFUL	yes	yes	yes	Registration, deadline loop, one select() at least, == 0 asks again, new list or ready itself, and __exit__() are fixed; timeouts 0, 1 and -3.5 checked.
+Lib/multiprocessing/connection.py	1234	reduce_connection	FAITHFUL	yes	yes	yes	fileno, DupFd, readable, writable in order and the nested tuple are fixed.
+Lib/multiprocessing/connection.py	1237	rebuild_connection	FAITHFUL	yes	yes	yes	detach() and the three positional arguments of Connection are fixed.

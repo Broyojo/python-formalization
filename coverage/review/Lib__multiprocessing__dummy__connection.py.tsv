@@ -1,0 +1,14 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/dummy/connection.py	20	Listener.__init__	FAITHFUL	yes	yes	yes	Queue(backlog) with default 1; address and family not looked at.
+Lib/multiprocessing/dummy/connection.py	23	Listener.accept	FAITHFUL	yes	yes	yes	get() without arguments and its members as arguments; the texts for None, int and float after * match a run.
+Lib/multiprocessing/dummy/connection.py	26	Listener.close	FAITHFUL	yes	yes	yes	Easy body: _backlog_queue = None.
+Lib/multiprocessing/dummy/connection.py	30	Listener.address	FAITHFUL	yes	yes	yes	Easy body: one attribute.
+Lib/multiprocessing/dummy/connection.py	33	Listener.__enter__	FAITHFUL	yes	yes	yes	Easy body: self itself.
+Lib/multiprocessing/dummy/connection.py	36	Listener.__exit__	FAITHFUL	yes	yes	yes	self.close() is asked of self; None.
+Lib/multiprocessing/dummy/connection.py	40	Client	FAITHFUL	yes	yes	yes	Two queues, put((_out, _in)) before Connection(_in, _out).
+Lib/multiprocessing/dummy/connection.py	46	Pipe	FAITHFUL	yes	yes	yes	Two queues crossed over in the two connections; duplex not looked at.
+Lib/multiprocessing/dummy/connection.py	53	Connection.__init__	FAITHFUL	yes	yes	yes	Order of the stores and one read each of put and get shared by two names.
+Lib/multiprocessing/dummy/connection.py	59	Connection.poll	FAITHFUL	yes	yes	yes	All paths with the default, None, nan and the with statement are in the proven law; the refuted entry has its bug record.
+Lib/multiprocessing/dummy/connection.py	68	Connection.close	FAITHFUL	yes	yes	yes	Easy body: None, no call, no state change.
+Lib/multiprocessing/dummy/connection.py	71	Connection.__enter__	FAITHFUL	yes	yes	yes	Easy body: self itself.
+Lib/multiprocessing/dummy/connection.py	74	Connection.__exit__	FAITHFUL	yes	yes	yes	self.close() is asked of self; None.

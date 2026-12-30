@@ -1,0 +1,34 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/process.py	37	current_process	FAITHFUL	yes	yes	yes	OwnGlobalAt gives the global _current_process itself.
+Lib/multiprocessing/process.py	43	active_children	FAITHFUL	yes	yes	yes	ActiveKidsAt runs _cleanup() first and gives a new list of the members.
+Lib/multiprocessing/process.py	51	parent_process	FAITHFUL	yes	yes	yes	OwnGlobalAt gives the global _parent_process itself.
+Lib/multiprocessing/process.py	61	_cleanup	FAITHFUL	yes	yes	yes	CleanupAt lists the set before the loop, reads _popen once and compares poll() with None.
+Lib/multiprocessing/process.py	77	BaseProcess._Popen	FAITHFUL	yes	yes	yes	NoPopenAt is NotImplementedError without a text for each self and no change of state.
+Lib/multiprocessing/process.py	99	BaseProcess._check_closed	FAITHFUL	yes	yes	yes	CheckOpenAt asks the truth of _closed and has the ValueError with its text.
+Lib/multiprocessing/process.py	103	BaseProcess.run	FAITHFUL	yes	yes	yes	RunAt reads the three attributes anew, looks at ** before *, and drops the answer.
+Lib/multiprocessing/process.py	110	BaseProcess.start	FAITHFUL	yes	yes	yes	StartAt has the closed check, three asserts, _cleanup, _Popen(self), the sentinel, three deletions and add in order.
+Lib/multiprocessing/process.py	128	BaseProcess.interrupt	FAITHFUL	yes	yes	yes	TellPopenAt has the closed check and then _popen.interrupt().
+Lib/multiprocessing/process.py	135	BaseProcess.terminate	FAITHFUL	yes	yes	yes	TellPopenAt has the closed check and then _popen.terminate().
+Lib/multiprocessing/process.py	142	BaseProcess.kill	FAITHFUL	yes	yes	yes	TellPopenAt has the closed check and then _popen.kill().
+Lib/multiprocessing/process.py	149	BaseProcess.join	FAITHFUL	yes	yes	yes	JoinMAt has the closed check, both asserts, wait(timeout) with the default and discard only for an answer that is not None.
+Lib/multiprocessing/process.py	160	BaseProcess.is_alive	FAITHFUL	yes	yes	yes	IsAliveAt has the identity test before the pid assert, then _popen, poll() and discard.
+Lib/multiprocessing/process.py	179	BaseProcess.close	FAITHFUL	yes	yes	yes	CloseAt has the ValueError for a running child, the order of clean-up and _closed = True last.
+Lib/multiprocessing/process.py	197	BaseProcess.name	FAITHFUL	yes	yes	yes	OwnFieldAt gives self._name itself.
+Lib/multiprocessing/process.py	201	BaseProcess.name	FAITHFUL	yes	yes	yes	NameSetAt refuses what is no str and stores the name itself.
+Lib/multiprocessing/process.py	206	BaseProcess.daemon	FAITHFUL	yes	yes	yes	DaemonGetAt is _config.get('daemon', False) with the default.
+Lib/multiprocessing/process.py	213	BaseProcess.daemon	FAITHFUL	yes	yes	yes	DaemonSetAt has the assert on _popen and stores the value itself.
+Lib/multiprocessing/process.py	221	BaseProcess.authkey	FAITHFUL	yes	yes	yes	KeyGetAt is _config['authkey'] with its exception.
+Lib/multiprocessing/process.py	225	BaseProcess.authkey	FAITHFUL	yes	yes	yes	KeySetAt makes AuthenticationString(authkey) before it reads _config.
+Lib/multiprocessing/process.py	232	BaseProcess.exitcode	FAITHFUL	yes	yes	yes	ExitGetAt has the closed check, None before the start and else the answer of poll().
+Lib/multiprocessing/process.py	242	BaseProcess.ident	FAITHFUL	yes	yes	yes	IdentGetAt has getpid() for the current process and else _popen and _popen.pid.
+Lib/multiprocessing/process.py	255	BaseProcess.sentinel	FAITHFUL	yes	yes	yes	SentinelGetAt turns only an AttributeError into the ValueError; its cause is outside by the frame.
+Lib/multiprocessing/process.py	266	BaseProcess.__repr__	FAITHFUL	yes	yes	yes	ReprAt has the order of the five status tests and each part of the text, with % of a tuple; checked on 3.15.2.
+Lib/multiprocessing/process.py	297	BaseProcess._bootstrap	FAITHFUL	yes	yes	yes	BootAt has every exception path, the exit codes, the unset exitcode and the finally clause; None, int, bool, float, str, tuple and huge codes checked on 3.15.2.
+Lib/multiprocessing/process.py	343	BaseProcess._after_fork	FAITHFUL	yes	yes	yes	ForkedAt has the import, clear() and _run_after_forkers() in order.
+Lib/multiprocessing/process.py	354	AuthenticationString.__reduce__	FAITHFUL	yes	yes	yes	KeyReduceAt has the TypeError when nothing is spawned and else the class with plain bytes.
+Lib/multiprocessing/process.py	370	_ParentProcess.__init__	FAITHFUL	yes	yes	yes	ParentInitAt has the eight stores in order with a new empty dict.
+Lib/multiprocessing/process.py	380	_ParentProcess.is_alive	FAITHFUL	yes	yes	yes	ParentAliveAt is not wait([_sentinel], timeout=0).
+Lib/multiprocessing/process.py	385	_ParentProcess.ident	FAITHFUL	yes	yes	yes	OwnFieldAt gives self._pid itself.
+Lib/multiprocessing/process.py	388	_ParentProcess.join	FAITHFUL	yes	yes	yes	ParentJoinAt hands timeout by keyword with its default and gives None.
+Lib/multiprocessing/process.py	403	_MainProcess.__init__	FAITHFUL	yes	yes	yes	MainInitAt has the stores in order, urandom(32) and the new dict with both keys.
+Lib/multiprocessing/process.py	421	_MainProcess.close	FAITHFUL	yes	yes	yes	MainCloseAt is None for each self and no change of state.

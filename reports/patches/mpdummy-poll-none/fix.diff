@@ -1,0 +1,50 @@
+diff --git a/Lib/multiprocessing/dummy/connection.py b/Lib/multiprocessing/dummy/connection.py
+index f0ce320..7055850 100644
+--- a/Lib/multiprocessing/dummy/connection.py
++++ b/Lib/multiprocessing/dummy/connection.py
+@@ -59,11 +59,11 @@ class Connection(object):
+     def poll(self, timeout=0.0):
+         if self._in.qsize() > 0:
+             return True
+-        if timeout <= 0.0:
++        if timeout is not None and timeout <= 0.0:
+             return False
+         with self._in.not_empty:
+-            self._in.not_empty.wait(timeout)
+-        return self._in.qsize() > 0
++            return self._in.not_empty.wait_for(
++                lambda: self._in._qsize() > 0, timeout)
+ 
+     def close(self):
+         pass
+diff --git a/Lib/test/_test_multiprocessing.py b/Lib/test/_test_multiprocessing.py
+index 93a6f60..c1d4314 100644
+--- a/Lib/test/_test_multiprocessing.py
++++ b/Lib/test/_test_multiprocessing.py
+@@ -4692,6 +4692,17 @@ class _TestPoll(BaseTestCase):
+ 
+         p.join()
+ 
++    @warnings_helper.ignore_fork_in_thread_deprecation_warnings()
++    def test_none_timeout(self):
++        a, b = self.Pipe()
++        p = self.Process(target=self._child_strings, args=(b, (b'hello',)))
++        p.start()
++        self.addCleanup(p.join)
++
++        # Nothing has been sent yet
++        self.assertEqual(a.poll(None), True)
++        self.assertEqual(a.recv_bytes(), b'hello')
++
+     @classmethod
+     def _child_boundaries(cls, r):
+         # Polling may "pull" a message in to the child process, but we
+diff --git a/Misc/NEWS.d/next/Library/2026-12-30-00-00-02.gh-issue-XXXXXX.pO1lNn.rst b/Misc/NEWS.d/next/Library/2026-12-30-00-00-02.gh-issue-XXXXXX.pO1lNn.rst
+new file mode 100644
+index 0000000..157a129
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-30-00-00-02.gh-issue-XXXXXX.pO1lNn.rst
+@@ -0,0 +1,3 @@
++:meth:`!Connection.poll` in :mod:`multiprocessing.dummy` now waits without a
++limit if *timeout* is ``None``, as documented, instead of raising
++:exc:`TypeError`.

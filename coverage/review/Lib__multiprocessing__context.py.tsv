@@ -1,0 +1,52 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/multiprocessing/context.py	42	BaseContext.cpu_count	FAITHFUL	yes	yes	yes	None gives the exact NotImplementedError, every other answer (0 too) is given on, and an exception of os.cpu_count() goes on.
+Lib/multiprocessing/context.py	50	BaseContext.Manager	FAITHFUL	yes	yes	yes	SyncManager(ctx=self.get_context()), then start(), then the manager itself and not the answer of start(), with every failure path.
+Lib/multiprocessing/context.py	61	BaseContext.Pipe	FAITHFUL	yes	yes	yes	connection.Pipe(duplex) by place with default True, no context asked for, and the answer given on.
+Lib/multiprocessing/context.py	66	BaseContext.Lock	FAITHFUL	yes	yes	yes	Import of the right class, then self.get_context(), then the call with ctx only and its answer, each failure path kept; another class, no ctx, or self as ctx fails.
+Lib/multiprocessing/context.py	71	BaseContext.RLock	FAITHFUL	yes	yes	yes	Import of the right class, then self.get_context(), then the call with ctx only and its answer, each failure path kept; another class, no ctx, or self as ctx fails.
+Lib/multiprocessing/context.py	76	BaseContext.Condition	FAITHFUL	yes	yes	yes	Import, get_context() and call in order, with the one argument by place, its default for the short call, and ctx; another class, default or a dropped argument fails.
+Lib/multiprocessing/context.py	81	BaseContext.Semaphore	FAITHFUL	yes	yes	yes	Import, get_context() and call in order, with the one argument by place, its default for the short call, and ctx; another class, default or a dropped argument fails.
+Lib/multiprocessing/context.py	86	BaseContext.BoundedSemaphore	FAITHFUL	yes	yes	yes	Import, get_context() and call in order, with the one argument by place, its default for the short call, and ctx; another class, default or a dropped argument fails.
+Lib/multiprocessing/context.py	91	BaseContext.Event	FAITHFUL	yes	yes	yes	Import of the right class, then self.get_context(), then the call with ctx only and its answer, each failure path kept; another class, no ctx, or self as ctx fails.
+Lib/multiprocessing/context.py	96	BaseContext.Barrier	FAITHFUL	yes	yes	yes	parties, action and timeout in this order by place with both None defaults, and ctx.
+Lib/multiprocessing/context.py	101	BaseContext.Queue	FAITHFUL	yes	yes	yes	Import, get_context() and call in order, with the one argument by place, its default for the short call, and ctx; another class, default or a dropped argument fails.
+Lib/multiprocessing/context.py	106	BaseContext.JoinableQueue	FAITHFUL	yes	yes	yes	Import, get_context() and call in order, with the one argument by place, its default for the short call, and ctx; another class, default or a dropped argument fails.
+Lib/multiprocessing/context.py	111	BaseContext.SimpleQueue	FAITHFUL	yes	yes	yes	Import of the right class, then self.get_context(), then the call with ctx only and its answer, each failure path kept; another class, no ctx, or self as ctx fails.
+Lib/multiprocessing/context.py	116	BaseContext.Pool	FAITHFUL	yes	yes	yes	The four arguments by place with their defaults, () for initargs, and the keyword context and not ctx.
+Lib/multiprocessing/context.py	123	BaseContext.RawValue	FAITHFUL	yes	yes	yes	typecode_or_type and all *args go on in order, no context, answer given on.
+Lib/multiprocessing/context.py	128	BaseContext.RawArray	FAITHFUL	yes	yes	yes	Both arguments go on in order, no context, answer given on.
+Lib/multiprocessing/context.py	133	BaseContext.Value	FAITHFUL	yes	yes	yes	typecode, *args, lock with default True and ctx are all fixed, in the order of the body.
+Lib/multiprocessing/context.py	139	BaseContext.Array	FAITHFUL	yes	yes	yes	Both arguments, lock with default True and ctx are all fixed, in the order of the body.
+Lib/multiprocessing/context.py	145	BaseContext.freeze_support	FAITHFUL	yes	yes	yes	sys.frozen first, then get_start_method(allow_none=True), membership in ('spawn', None) with both comparisons, then import and call; the result is None.
+Lib/multiprocessing/context.py	159	BaseContext.get_logger	FAITHFUL	yes	yes	yes	util.get_logger() is imported, called without arguments and its answer given.
+Lib/multiprocessing/context.py	166	BaseContext.log_to_stderr	FAITHFUL	yes	yes	yes	util.log_to_stderr(level) by place with default None, answer given.
+Lib/multiprocessing/context.py	171	BaseContext.allow_connection_pickling	FAITHFUL	yes	yes	yes	Only the import of .connection, whose ImportError goes on, and None.
+Lib/multiprocessing/context.py	179	BaseContext.set_executable	FAITHFUL	yes	yes	yes	spawn.set_executable(executable) is called and its answer dropped.
+Lib/multiprocessing/context.py	187	BaseContext.set_forkserver_preload	FAITHFUL	yes	yes	yes	module_names by place, on_error by keyword with default 'ignore', answer dropped.
+Lib/multiprocessing/context.py	197	BaseContext.get_context	FAITHFUL	yes	yes	yes	self for None, KeyError turned into the exact ValueError (tuple arguments of % and the 4300-digit limit included), TypeError for list, dict and bytearray, _check_available() before the return; a set is left out by the frame only.
+Lib/multiprocessing/context.py	207	BaseContext.get_start_method	FAITHFUL	yes	yes	yes	One field, self._name, for all allow_none, and its failure goes on.
+Lib/multiprocessing/context.py	210	BaseContext.set_start_method	FAITHFUL	yes	yes	yes	Constant body: the exact ValueError for all arguments with the state unchanged.
+Lib/multiprocessing/context.py	214	BaseContext.reducer	FAITHFUL	yes	yes	yes	The global reduction, or None when it is missing, and no NameError.
+Lib/multiprocessing/context.py	220	BaseContext.reducer	FAITHFUL	yes	yes	yes	The module global is set for all contexts and None given; the value is the one given.
+Lib/multiprocessing/context.py	223	BaseContext._check_available	FAITHFUL	yes	yes	yes	Constant body: None for each self with the state unchanged.
+Lib/multiprocessing/context.py	233	Process._Popen	FAITHFUL	yes	yes	yes	_default_context.get_context().Process._Popen(process_obj) step by step, argument and answer kept.
+Lib/multiprocessing/context.py	237	Process._after_fork	FAITHFUL	yes	yes	yes	_default_context.get_context().Process._after_fork() step by step, answer kept.
+Lib/multiprocessing/context.py	243	DefaultContext.__init__	FAITHFUL	yes	yes	yes	_default_context is stored only for a context that is not None (0 and '' are stored), before _actual_context = None.
+Lib/multiprocessing/context.py	253	DefaultContext._default_context	FAITHFUL	yes	yes	yes	The body gives what _get_platform_default_context() gives; that cached_property keeps it is left out in writing.
+Lib/multiprocessing/context.py	256	DefaultContext.get_context	FAITHFUL	yes	yes	yes	None fixes and rereads _actual_context, a method goes to the law of BaseContext.get_context() and stores nothing.
+Lib/multiprocessing/context.py	264	DefaultContext.set_start_method	FAITHFUL	yes	yes	yes	Order of the checks, both questions for the truth of force, None with and without force, and the store of self.get_context(method) are fixed.
+Lib/multiprocessing/context.py	272	DefaultContext.get_start_method	FAITHFUL	yes	yes	yes	allow_none is asked only without an actual context, else the default is stored first and _name read from what is reread.
+Lib/multiprocessing/context.py	279	DefaultContext.get_all_start_methods	FAITHFUL	yes	yes	yes	Default first, then the other names in dict order for each platform, a new list, and StopIteration turned into RuntimeError.
+Lib/multiprocessing/context.py	298	ForkProcess._Popen	FAITHFUL	yes	yes	yes	Popen of .popen_fork with process_obj, answer given.
+Lib/multiprocessing/context.py	305	SpawnProcess._Popen	FAITHFUL	yes	yes	yes	Popen of .popen_spawn_posix with process_obj, answer given, in a conjunct of its own.
+Lib/multiprocessing/context.py	310	SpawnProcess._after_fork	FAITHFUL	yes	yes	yes	Constant body: None with the state unchanged.
+Lib/multiprocessing/context.py	317	ForkServerProcess._Popen	FAITHFUL	yes	yes	yes	Popen of .popen_forkserver with process_obj, answer given.
+Lib/multiprocessing/context.py	332	ForkServerContext._check_available	FAITHFUL	yes	yes	yes	Global reduction (NameError without it), HAVE_SEND_HANDLE for its truth, the exact ValueError or None.
+Lib/multiprocessing/context.py	342	_get_platform_default_context	FAITHFUL	yes	yes	yes	HAVE_SEND_HANDLE, sys.platform != 'darwin', import of util and _has_writeable_tempdir() in this order and only as far as needed, with the right context at each end.
+Lib/multiprocessing/context.py	363	SpawnProcess._Popen	FAITHFUL	yes	yes	yes	Popen of .popen_spawn_win32 with process_obj, answer given, in a conjunct of its own.
+Lib/multiprocessing/context.py	368	SpawnProcess._after_fork	FAITHFUL	yes	yes	yes	Constant body: None with the state unchanged, for win = true.
+Lib/multiprocessing/context.py	379	_get_platform_default_context	FAITHFUL	yes	yes	yes	Constant body: the context for 'spawn' with the state unchanged.
+Lib/multiprocessing/context.py	388	_force_start_method	HOLLOW	yes	no	yes	Law false: for method=10**5000 (or a tuple with it) it demands the ValueError of the 4300-digit limit because it computes repr(method), but 3.15.2 raises KeyError(method) and never asks for the repr.
+Lib/multiprocessing/context.py	397	get_spawning_popen	FAITHFUL	yes	yes	yes	getattr(_tls, 'spawning_popen', None) with its answer.
+Lib/multiprocessing/context.py	400	set_spawning_popen	FAITHFUL	yes	yes	yes	The attribute spawning_popen of _tls is set to popen and None given.
+Lib/multiprocessing/context.py	403	assert_spawning	FAITHFUL	yes	yes	yes	None check on get_spawning_popen(), then type(obj).__name__ and the exact RuntimeError.
