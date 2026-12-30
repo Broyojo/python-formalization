@@ -35,7 +35,7 @@ def val(x):
         return [{"m": "exc.__traceback__"}, val(e)] if e is not None and e.__traceback__ is x else {"m": "another traceback"}
     if type(x) is types.FunctionType and x.__name__ == "weakref_cb":
         return [{"m": x.__name__}, *map(val, x.__defaults__)]
-    return before(x)
+    return before(float("nan") if type(x) is float and x != x else x)       # the sign of a NaN is left out
 
 
 U.val = U.P.val = F.B.val = Q.M.val = T.val = val
@@ -60,11 +60,12 @@ U.World = World
 
 class Num(X):
     """An object that is reckoned with, compared and taken for an int"""
-    __add__ = lambda self, o: self.w.call("+", (self, o))
+    __add__ = lambda self, o: self.w.call("+", (self, o), {}, added)
     __iadd__ = lambda self, o: self.w.call("+=", (self, o))
     __radd__ = lambda self, o: self.w.call("+", (o, self))
     __sub__ = lambda self, o: self.w.call("-", (self, o), {}, index)
     __rsub__ = lambda self, o: self.w.call("-", (o, self), {}, index)
+    __floordiv__ = lambda self, o: self.w.call("//", (self, o), {}, index, [TypeError])
     __index__ = lambda self: self.w.call("__index__", (self,), {}, lambda w: w.rng.randrange(-2, 5), [TypeError])
     __lt__, __gt__, __le__, __ge__ = (lambda n: lambda self, o: self.w.call(n, (self, o), {}, boolish, [TypeError]) for n in ("<", ">", "<=", ">="))
 
@@ -127,6 +128,12 @@ class Word(X):
     __eq__, __ne__ = [(lambda n: lambda self, o: self.w.call(n, (self, o), {}, r_(True, False, None, 0, 1, "", X, lambda w: known({}), lambda w: known([X(w)])), [TypeError]))(n) for n in ("==", "!=")]
 
 
+def added(w):
+    """What `+` gives: anything, but an object is one that `//` and `<` can be asked of"""
+    x = some(w)
+    return Num(w) if isinstance(x, U.P.Obj) else x
+
+
 for c in (Num, Dict, It, Each, Reader, Word):
     c.__name__ = c.__qualname__ = "AnObject"
 index = r_(0, 1, 2, 3, 4, True, -1, Num, "a", None, lambda w: flt(w, 2.0))
@@ -141,7 +148,8 @@ def many(make, *odd, n=5):
 
 texts = r_(*[lambda w: known([w.rng.choice(["a\n", "", "é", " x\n"]) for _ in range(w.rng.randrange(4))])] * 9, (), ("ab", "c"), "abc", "", None, 5, b"ab", ("a", None), ("a", 5, "b"), lambda w: known(['a', (1,)]), lambda w: known({"a": 1}), lambda w: T.View(w, r_(("a", "b"), ())))
 code = r_(None, None, 0, 0, 1, -9, -11, 255, True, False, X, "a", real)
-worker = lambda w: X(w, {"pid": r_(5, 6, 77, None, X, "p"), "exitcode": code, "sentinel": r_(7, 8, X), "is_alive": meth(r_(True, True, False, True, False, None, 2, "", Num, real), [ValueError, AssertionError, StopIteration]), "start": meth(None, [OSError, RuntimeError]),
+floats = lambda w: w.rng.choice([0.1, 0.2, 0.7, 1.0, 1e16, -1e16, 1e308, -0.0, 2.5, float("inf"), float("-inf"), float("nan"), 3.3, -1.0])       # floats themselves: sum() treats those of a subclass in another way
+worker = lambda w: X(w, {"pid": r_(5, 6, 77, None, X, "p"), "exitcode": code, "sentinel": r_(7, 8, X), "is_alive": meth(r_(True, True, False, True, False, True, True, False, True, False, None, 2, 2 ** 63 - 1, -2 ** 63, 10 ** 400, "", Num, floats, *[floats] * w.rng.choice([0, 0, 9, 90])), [ValueError, AssertionError, StopIteration]), "start": meth(None, [OSError, RuntimeError]),
                          **{n: meth(None, [ProcessLookupError, PermissionError, ValueError, AttributeError]) for n in ("terminate", "kill", "join")}}) if w.rng.random() < .98 else w.rng.choice([None, 5])
 future = lambda w: X(w, {"set_exception": meth(None, [_base.InvalidStateError, _base.InvalidStateError, RuntimeError]), "set_result": meth(None, [_base.InvalidStateError]), "cancel": meth(boolish), "set_running_or_notify_cancel": meth(boolish, [RuntimeError])})
 item = r_(*[lambda w: X(w, {"future": future, "fn": some, "args": some, "kwargs": some})] * 30, None)
@@ -311,19 +319,35 @@ fun("childrenAlive", MANAGER.get_n_children_alive, weight=4)
 fun("checkLimits", M._check_system_limits, self_=None, weight=3, bad=(0, .1, .3))
 
 
+class Turned(list):
+    """A list of the iterable that is told of when it is fetched"""
+
+    def reverse(self):
+        FETCHED.append(self)
+        super().reverse()
+
+
 def take(n, v):
-    """n members of the generator, or those that there are"""
+    """What n calls of next() do, one after the other, also behind the end and behind an exception, and what is in the fetched lists then"""
+    FETCHED.clear()
     g, l = CHAIN(v), []
     for _ in range(n):
         try:
-            l.append(next(g))
+            l.append(("gave", next(g)))
         except StopIteration:
-            return tuple(l), True
-    return tuple(l), False
+            l.append("ended")
+        except BaseException as e:
+            l.append((type(e).__name__, str(e)))
+    return tuple(l), tuple(map(tuple, FETCHED))
 
 
+FETCHED = []
+T.VALUES[Turned] = lambda x: {"d": {"d": [U.val(v) for v in x]}}
+for m in list(sys.modules.values()):        # a list in a list is written down by a module below, whose val() does not know this class
+    if m.__name__.startswith("textlibs_") and hasattr(m, "GIVEN") and hasattr(m, "val") and m.val is not val:
+        m.val = (lambda f: lambda x: T.VALUES[Turned](x) if type(x) is Turned else f(x))(m.val)
 CHAIN = M._chain_from_iterable_of_lists
-element = r_(*[lambda w: known([some(w) for _ in range(w.rng.randrange(4))])] * 9, *[lambda w: X(w, {"reverse": meth(None, [StopIteration, RuntimeError]), "pop": meth(some, [StopIteration, IndexError])})] * 6, None, 5, (1, 2), "ab", b"ab", real, lambda w: known({}))
+element = r_(*[lambda w: known(Turned(some(w) for _ in range(w.rng.randrange(4))))] * 9, *[lambda w: X(w, {"reverse": meth(None, [StopIteration, RuntimeError]), "pop": meth(some, [StopIteration, IndexError])})] * 6, None, 5, (1, 2), "ab", b"ab", real, lambda w: known({}))
 fun("chainTake", take, r_(0, 1, 2, 3, 5, 20), many(element, None, 5, real), self_=None, weight=6)
 
 

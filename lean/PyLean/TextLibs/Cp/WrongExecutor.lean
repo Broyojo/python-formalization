@@ -24,19 +24,25 @@ theorem checkLimits_wrong5 : ¬Law CheckLimitsAt (fun a => passL "NotImplemented
 theorem checkLimits_wrong6 : ¬Law CheckLimitsAt (fun a => hear "os.sysconf" (err "OSError") (checkLimits a)) := no_lawG checkLimits_iff G3 40 () (clW (err "ValueError")) gS (by decide +kernel)
 
 /-! ### _chain_from_iterable_of_lists: one next() of it -/
-deriving instance DecidableEq for Place
-def lists : Place := .start (V.list [listV [], listV [.int 1, .int 2], listV [.int 3]])
+deriving instance DecidableEq for Place, Gen, Out
+def lists : Gen := ⟨.start (V.list [listV [], listV [.int 1, .int 2], listV [.int 3]]), []⟩
+/-- What next() does behind the empty list: 1, and the second list has only its last member. -/
+example : ((chainNext lists).run 9 w0 s0).map (·.1) = some (.ok (.gave (.int 1), ⟨.at (.inl [listV [.int 3]]) (some (.inl [.int 2])), [[], [.int 2]]⟩)) := by decide +kernel
 /-- The members of a list come from the last on. -/
-theorem chainNext_wrong1 : ¬Law ChainNextAt (fun _ => return (some (.int 2), .at (.inl [listV [.int 3]]) (some (.inl [.int 1])))) := refutedBy chainNext_iff lists w0
+theorem chainNext_wrong1 : ¬Law ChainNextAt (fun _ => return (.gave (.int 2), ⟨.at (.inl [listV [.int 3]]) (some (.inl [.int 1])), [[], [.int 1]]⟩)) := refutedBy chainNext_iff lists w0
 /-- An empty list is the end. -/
-theorem chainNext_wrong2 : ¬Law ChainNextAt (fun _ => return (none, .over)) := refutedBy chainNext_iff lists w0
+theorem chainNext_wrong2 : ¬Law ChainNextAt (fun _ => return (.ended, ⟨.over, [[]]⟩)) := refutedBy chainNext_iff lists w0
 /-- The lists themselves are given. -/
-theorem chainNext_wrong3 : ¬Law ChainNextAt (fun _ => return (some (listV [.int 1, .int 2]), .at (.inl [listV [.int 3]]) none)) := refutedBy chainNext_iff lists w0
+theorem chainNext_wrong3 : ¬Law ChainNextAt (fun _ => return (.gave (listV [.int 1, .int 2]), ⟨.at (.inl [listV [.int 3]]) none, [[], [.int 1, .int 2]]⟩)) := refutedBy chainNext_iff lists w0
 /-- After the end it begins again. -/
-theorem chainNext_wrong4 : ¬Law ChainNextAt (fun p => match p with | .over => chainNext lists | p => chainNext p) := refutedBy chainNext_iff .over w0
+theorem chainNext_wrong4 : ¬Law ChainNextAt (fun g => match g.place with | .over => chainNext lists | _ => chainNext g) := refutedBy chainNext_iff ⟨.over, []⟩ w0
+def badTurn : World := slW [] [("iter", [o 6]), ("next", [o 7]), ("reverse", [err "StopIteration"])]
 /-- A StopIteration of the inside is the end. -/
-theorem chainNext_wrong5 : ¬Law ChainNextAt (fun p => match p with | .start v => do match ← tryL (do let q ← lift (srcM v); loop chainTurn (q, none)) ["StopIteration"] with | .inl _ => return (none, .over) | .inr r => return r
-                                                                     | p => chainNext p) := refutedBy chainNext_iff (.start (.obj 5)) (slW [] [("iter", [o 6]), ("next", [o 7]), ("reverse", [err "StopIteration"])])
+theorem chainNext_wrong5 : ¬Law ChainNextAt (fun g => do let r ← chainNext g; match r.1 with | .raised _ => return (.ended, r.2) | _ => return r) := refutedBy chainNext_iff ⟨.start (.obj 5), []⟩ badTurn
+/-- The lists stay as they were. -/
+theorem chainNext_wrong6 : ¬Law ChainNextAt (fun g => do let r ← chainNext g; return (r.1, { r.2 with lists := [[], [.int 1, .int 2]] })) := refutedBy chainNext_iff lists w0
+/-- Behind an exception it goes on with the next element. -/
+theorem chainNext_wrong7 : ¬Law ChainNextAt (fun g => do let r ← chainNext g; match r.1 with | .raised _ => return (r.1, ⟨.at (.inr (.obj 6)) none, r.2.lists⟩) | _ => return r) := refutedBy chainNext_iff ⟨.start (.obj 5), []⟩ badTurn
 
 /-! ### ProcessPoolExecutor.__init__ -/
 def piA (n : Option V := none) (i : Option V := none) (m : Option V := none) (c : Option V := none) : PoolArgs := ⟨me1, n, c, i, none, m⟩

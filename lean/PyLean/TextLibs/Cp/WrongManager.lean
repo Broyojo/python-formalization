@@ -6,6 +6,7 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp
 
 open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
+open PyLean.Binary64 (F64)
 
 /-! ### _ExecutorManagerThread.__init__, weakref_cb and run -/
 def miA : V × V := (me1, .obj 2)
@@ -153,5 +154,9 @@ theorem childrenAlive_wrong2 : ¬Law ChildrenAliveAt (fun a => andV (.bool true)
 theorem childrenAlive_wrong3 : ¬Law ChildrenAliveAt (fun o => do
     let n ← forL (← me (← rd o "processes") "values") (.int 0) fun n p => do let b ← me p "is_alive"; let n ← lift (plusM "+" n b); return n
     return n) := refutedBy childrenAlive_iff me1 (caW [err "StopIteration"])
+/-- Floats are added without what rounding loses: 1e16 + 1.0 - 1e16 is 0.0. -/
+theorem childrenAlive_wrong5 : ¬Law ChildrenAliveAt (fun o => do
+    let n ← forL (← me (← rd o "processes") "values") (.int 0) fun n p => do let b ← me p "is_alive"; let n ← lift (plusM "+" n b); return n
+    return n) := refutedBy childrenAlive_iff me1 (caW [.ok (fltV (F64.ofInt (10 ^ 16))), .ok (fltV (F64.ofInt 1)), .ok (fltV (F64.ofInt (-10 ^ 16)))])
 theorem childrenAlive_wrong4 : ¬Law ChildrenAliveAt (fun a => asA "is_alive" "exitcode" (childrenAlive a)) := refutedBy childrenAlive_iff me1 caW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp

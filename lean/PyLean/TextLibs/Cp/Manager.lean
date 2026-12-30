@@ -6,6 +6,7 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp
 
 open PyLean PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T)
+open PyLean.Binary64 (F64)
 
 /-! ### Parts -/
 /-- `x in v`: in a list or tuple the members are gone through; one that is x itself is found, another is compared, the member on the left. Another container is asked. -/
@@ -461,15 +462,77 @@ def joinInternals (a : V × Option V) : L V := do if (← is (dflt a.2 (.bool fa
 def JoinInternalsAt (a : V × Option V) (w : World) (s : S) (y : R V) : Prop := ∀ b, Arg a.2 (.bool false) b → Truth b w s y fun c s => (c = true → JoinRest a.1 b w s y) ∧ (¬c = true → MethK a.1 "shutdown_workers" [] [] w s y fun _ s => JoinRest a.1 b w s y)
 theorem joinInternals_iff {a w s y} : JoinInternalsAt a w s y ↔ Gives (joinInternals a) w s y := by unfold JoinInternalsAt joinInternals; rw [one_iff fun _ => arg_iff]; cp <;> exact joinRest_iff
 def stoppedX : X := builtinX "RuntimeError" [] (cs "generator raised StopIteration")
+/-- What sum() has so far (Python/bltinmodule.c:2878-3111): an int in a C integer, a float with what rounding has lost, or an object that is added to by `+` -/
+inductive Tot | int (i : Int) | flt (hi lo : F64) | gen (v : V)
+/-- What is lost when x is added to h (:2838-2848) -/
+def lostBy (h l x : F64) : F64 := if F64.le (F64.abs x) (F64.abs h) = true then F64.add l (F64.add (F64.sub h (F64.add h x)) x) else F64.add l (F64.add (F64.sub x (F64.add h x)) h)
+/-- The sum as an object: what is lost is given back when it is finite and not zero (:2851-2860). -/
+def Tot.val : Tot → V | .int i => .int i | .flt h l => fltV (if !l.isZero && l.isFinite then F64.add h l else h) | .gen v => v
+def fits (i j : Int) : Prop := (-2 ^ 63 ≤ j ∧ j < 2 ^ 63) ∧ -2 ^ 63 ≤ i + j ∧ i + j < 2 ^ 63
+instance {i j : Int} : Decidable (fits i j) := inferInstanceAs (Decidable (_ ∧ _))
+/-- One more member b: floats are added with what is lost kept, and `+` is asked for what is no number. -/
+def addTo (t : Tot) (b : V) : M Tot := match t with
+  | .int i => match (numOf b).filter fun j => decide (fits i j) with
+    | some j => return .int (i + j)
+    | none => do let v ← plusM "+" (.int i) b; match fltOf v with | some x => return .flt x (F64.zero false) | none => return .gen v
+  | .flt h l => match numOf b with
+    | some j => if (F64.ofInt j).isInf = true then raise (builtinX "OverflowError" ["ArithmeticError"] (cs "int too large to convert to float")) else return .flt (F64.add h (F64.ofInt j)) (lostBy h l (F64.ofInt j))
+    | none => match fltOf b with | some x => return .flt (F64.add h x) (lostBy h l x) | none => do let v ← plusM "+" (Tot.flt h l).val b; return .gen v
+  | .gen v => do let v ← plusM "+" v b; return .gen v
+def AddTo {β : Type} (t : Tot) (b : V) (w : World) (s : S) (y : R β) (K : Tot → S → Prop) : Prop :=
+  (∀ i, t = .int i → (∀ j, numOf b = some j → fits i j → K (.int (i + j)) s) ∧ ((∀ j, numOf b = some j → ¬fits i j) → PlusAt "+" (.int i) b w s y fun v s => (∀ x, fltOf v = some x → K (.flt x (F64.zero false)) s) ∧ (fltOf v = none → K (.gen v) s))) ∧
+  (∀ h l, t = .flt h l → (∀ j, numOf b = some j → ((F64.ofInt j).isInf = true → y = (.error (builtinX "OverflowError" ["ArithmeticError"] (cs "int too large to convert to float")), s)) ∧ (¬(F64.ofInt j).isInf = true → K (.flt (F64.add h (F64.ofInt j)) (lostBy h l (F64.ofInt j))) s)) ∧
+    (numOf b = none → (∀ x, fltOf b = some x → K (.flt (F64.add h x) (lostBy h l x)) s) ∧ (fltOf b = none → PlusAt "+" (fltV (if !l.isZero && l.isFinite then F64.add h l else h)) b w s y fun v s => K (.gen v) s))) ∧
+  ∀ v, t = .gen v → PlusAt "+" v b w s y fun v s => K (.gen v) s
+theorem addTo_iff {β : Type} {t b w s} {y : R β} {K} {k : Tot → S → R β} (h : ∀ v s, K v s ↔ y = k v s) : AddTo t b w s y K ↔ y = Then (addTo t b w s) k := by
+  unfold AddTo addTo
+  cases t with
+  | int i =>
+    refine Iff.trans ⟨fun g => g.1 i rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun _ _ e => (by cases e), fun _ e => by cases e⟩⟩ ?_
+    dsimp only
+    have key : (PlusAt "+" (.int i) b w s y fun v s => (∀ x, fltOf v = some x → K (.flt x (F64.zero false)) s) ∧ (fltOf v = none → K (.gen v) s)) ↔ y = Then ((do let v ← plusM "+" (.int i) b; match fltOf v with | some x => return .flt x (F64.zero false) | none => return .gen v : M Tot) w s) k := by
+      rw [bind_run, then_then]; refine plusAt_iff fun v s => ?_
+      cases fltOf v with
+      | some x => exact ⟨fun g => (h _ _).1 (g.1 x rfl), fun g => ⟨fun _ e => (by cases e; exact (h _ _).2 g), fun e => by cases e⟩⟩
+      | none => exact ⟨fun g => (h _ _).1 (g.2 rfl), fun g => ⟨fun _ e => (by cases e), fun _ => (h _ _).2 g⟩⟩
+    cases numOf b with
+    | none => exact Iff.trans ⟨fun g => g.2 fun _ e => (by cases e), fun g => ⟨fun _ e => (by cases e), fun _ => g⟩⟩ key
+    | some j =>
+      by_cases q : fits i j
+      · rw [show (some j).filter (fun j => decide (fits i j)) = some j by simp [Option.filter, q]]
+        exact ⟨fun g => (h _ _).1 (g.1 j rfl q), fun g => ⟨fun _ e _ => (by cases e; exact (h _ _).2 g), fun n => absurd q (n j rfl)⟩⟩
+      · rw [show (some j).filter (fun j => decide (fits i j)) = none by simp [Option.filter, q]]
+        exact Iff.trans ⟨fun g => g.2 fun _ e => (by cases e; exact q), fun g => ⟨fun _ e p => (by cases e; exact absurd p q), fun _ => g⟩⟩ key
+  | flt a l =>
+    refine Iff.trans ⟨fun g => g.2.1 a l rfl, fun g => ⟨fun _ e => (by cases e), fun _ _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩ ?_
+    dsimp only
+    cases numOf b with
+    | some j => refine Iff.trans ⟨fun g => g.1 j rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun e => by cases e⟩⟩ ?_
+                dsimp only; rw [ite_run, then_ite]; exact if_iff Iff.rfl (h _ _)
+    | none =>
+      refine Iff.trans ⟨fun g => g.2 rfl, fun g => ⟨fun _ e => (by cases e), fun _ => g⟩⟩ ?_
+      cases fltOf b with
+      | some x => exact ⟨fun g => (h _ _).1 (g.1 x rfl), fun g => ⟨fun _ e => (by cases e; exact (h _ _).2 g), fun e => by cases e⟩⟩
+      | none => refine Iff.trans ⟨fun g => g.2 rfl, fun g => ⟨fun _ e => (by cases e), fun _ => g⟩⟩ ?_
+                dsimp only; rw [bind_run, then_then]; exact plusAt_iff fun _ _ => h _ _
+  | gen v =>
+    refine Iff.trans ⟨fun g => g.2.2 v rfl, fun g => ⟨fun _ e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e; exact g⟩⟩ ?_
+    dsimp only; rw [bind_run, then_then]; exact plusAt_iff fun _ _ => h _ _
 /-- `sum(p.is_alive() for p in self.processes.values())`: a StopIteration of is_alive() comes out of the generator as a RuntimeError. -/
 def childrenAlive (o : V) : L V := do
   let v ← me (← rd o "processes") "values"
-  let n ← forL v (.int 0) fun n p => do
-    match ← tryL (do let b ← me p "is_alive"; return b) ["StopIteration"] with | .inl _ => fail stoppedX | .inr b => do let n ← lift (plusM "+" n b); return n
-  return n
-def ChildrenAliveAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "processes" w s y fun d s => MethK d "values" [] [] w s y fun v s => For v (.int 0) (fun n p s r => Caught (fun z : R V => MethK p "is_alive" [] [] w s z fun b s => z = (.ok b, s)) ["StopIteration"] r
-  (fun _ s => r = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun b s => PlusAt "+" n b w s r fun n s => r = (.ok n, s)) w s y fun n s => y = (.ok n, s)
+  let n ← forL v (Tot.int 0) fun n p => do
+    match ← tryL (do let b ← me p "is_alive"; return b) ["StopIteration"] with | .inl _ => fail stoppedX | .inr b => do let n ← lift (addTo n b); return n
+  return n.val
+def ChildrenAliveAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "processes" w s y fun d s => MethK d "values" [] [] w s y fun v s => For v (Tot.int 0) (fun n p s r => Caught (fun z : R V => MethK p "is_alive" [] [] w s z fun b s => z = (.ok b, s)) ["StopIteration"] r
+  (fun _ s => r = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun b s => AddTo n b w s r fun n s => r = (.ok n, s)) w s y fun n s =>
+    (∀ i, n = .int i → y = (.ok (.int i), s)) ∧ (∀ h l, n = .flt h l → y = (.ok (fltV (if !l.isZero && l.isFinite then F64.add h l else h)), s)) ∧ ∀ v, n = .gen v → y = (.ok v, s)
 theorem childrenAlive_iff {o w s y} : ChildrenAliveAt o w s y ↔ Gives (childrenAlive o) w s y := by
-  unfold ChildrenAliveAt childrenAlive; refine step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_ret (for_iff (fun _ _ _ _ => ?_) fun _ _ => gives_pure)
-  exact caught_iff (fun _ => by cp) (fun _ _ => gives_raise) fun _ _ => last_iff (plusAt_iff fun _ _ => Iff.rfl)
+  unfold ChildrenAliveAt childrenAlive; refine step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => for_iff (fun _ _ _ _ => ?_) fun n s => ?_
+  · exact caught_iff (fun _ => by cp) (fun _ _ => gives_raise) fun _ _ => last_iff (addTo_iff fun _ _ => Iff.rfl)
+  · refine Iff.trans ?_ gives_pure
+    cases n with
+    | int i => exact ⟨fun g => g.1 i rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun _ _ e => (by cases e), fun _ e => by cases e⟩⟩
+    | flt h l => exact ⟨fun g => g.2.1 h l rfl, fun g => ⟨fun _ e => (by cases e), fun _ _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩
+    | gen v => exact ⟨fun g => g.2.2 v rfl, fun g => ⟨fun _ e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e; exact g⟩⟩
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp

@@ -49,54 +49,96 @@ theorem checkLimits_iff {a w s y} : CheckLimitsAt a w s y ↔ Gives (checkLimits
 abbrev Elem := List V ⊕ V
 /-- Where the generator is: not begun with the iterable v, at a yield, or at the end -/
 inductive Place | start (v : V) | at (q : Src) (e : Option Elem) | over
+/-- The generator and the lists that it has fetched so far, each with what is in it now: the body changes them in place. -/
+structure Gen where
+  place : Place
+  lists : List (List V) := []
+/-- What next(g) does: it gives a member, raises StopIteration as the end, or raises e. -/
+inductive Out | gave (v : V) | ended | raised (e : X)
+/-- What is at hand: the iterator, the element and the lists -/
+abbrev At3 := Src × Option Elem × List (List V)
+/-- A StopIteration from inside is a RuntimeError. -/
+def outX (e : X) : X := if e.is "StopIteration" = true then stoppedX else e
 /-- `element.reverse()`: a list is turned round, so that pop() gives its members from the first on. -/
 def turnRound (x : V) : L Elem := match kdOf x with
   | .lst l => return .inl l
   | _ => if isObj x = true then do let _ ← me x "reverse"; return .inr x else if kindName x = cs "bytearray" then fail badShape else fail (builtinX "AttributeError" [] (cs "'" ++ (kindName x ++ cs "' object has no attribute 'reverse'")))
 def TurnRound (x : V) (w : World) (s : S) (y : R Elem) : Prop := (∀ l, kdOf x = .lst l → y = (.ok (.inl l), s)) ∧ ((¬∃ l, kdOf x = .lst l) → (isObj x = true → MethK x "reverse" [] [] w s y fun _ s => y = (.ok (.inr x), s)) ∧
   (¬isObj x = true → (kindName x = cs "bytearray" → y = (.error badShape, s)) ∧ (¬kindName x = cs "bytearray" → y = (.error (builtinX "AttributeError" [] (cs "'" ++ (kindName x ++ cs "' object has no attribute 'reverse'"))), s))))
-def chainTurn (p : Src × Option Elem) : L ((Src × Option Elem) ⊕ (Option V × Place)) := match p.2 with
-  | none => do match ← lift (nextM p.1) with | none => return .inr (none, .over) | some (x, q) => do let e ← turnRound x; return .inl (q, some e)
-  | some (.inl []) => return .inl (p.1, none)
-  | some (.inl (v :: l)) => return .inr (some v, .at p.1 (some (.inl l)))
-  | some (.inr x) => do if (← is x) = true then do let v ← me x "pop"; return .inr (some v, .at p.1 (some (.inr x))) else return .inl (p.1, none)
-/-- One turn: with no element at hand the next one is fetched and turned round; else its next member is yielded, or it is empty. -/
-def ChainTurn (w : World) (p : Src × Option Elem) (s : S) (y : R ((Src × Option Elem) ⊕ (Option V × Place))) : Prop :=
-  (p.2 = none → Member p.1 w s y (fun s => y = (.ok (.inr (none, .over)), s)) fun x q s => Behind (TurnRound x w s) y fun e s => y = (.ok (.inl (q, some e)), s)) ∧
-  (p.2 = some (.inl []) → y = (.ok (.inl (p.1, none)), s)) ∧ (∀ v l, p.2 = some (.inl (v :: l)) → y = (.ok (.inr (some v, .at p.1 (some (.inl l)))), s)) ∧
-  ∀ x, p.2 = some (.inr x) → Truth x w s y fun b s => (b = true → MethK x "pop" [] [] w s y fun v s => y = (.ok (.inr (some v, .at p.1 (some (.inr x)))), s)) ∧ (¬b = true → y = (.ok (.inl (p.1, none)), s))
+/-- What is in a list right after reverse() -/
+def turned : Elem → List (List V) | .inl l => [l.reverse] | .inr _ => []
+def chainTurn (p : At3) : L (At3 ⊕ (Out × Gen)) := match p.2.1 with
+  | none => do match ← tryL (do match ← lift (nextM p.1) with | none => return none | some (x, q) => do let e ← turnRound x; return some (q, e)) ["BaseException"] with
+    | .inl e => return .inr (.raised (outX e), ⟨.over, p.2.2⟩)
+    | .inr none => return .inr (.ended, ⟨.over, p.2.2⟩)
+    | .inr (some (q, e)) => return .inl (q, some e, p.2.2 ++ turned e)
+  | some (.inl []) => return .inl (p.1, none, p.2.2)
+  | some (.inl (v :: l)) => return .inr (.gave v, ⟨.at p.1 (some (.inl l)), p.2.2.dropLast ++ [l.reverse]⟩)
+  | some (.inr x) => do match ← tryL (do if (← is x) = true then do let v ← me x "pop"; return some v else return none) ["BaseException"] with
+    | .inl e => return .inr (.raised (outX e), ⟨.over, p.2.2⟩)
+    | .inr none => return .inl (p.1, none, p.2.2)
+    | .inr (some v) => return .inr (.gave v, ⟨.at p.1 (some (.inr x)), p.2.2⟩)
+/-- An exception e that leaves the body: the generator is at its end, and the lists stay as they are. -/
+def Leaves {α : Type} (e : X) (l : List (List V)) (s : S) (y : R (α ⊕ (Out × Gen))) : Prop :=
+  (e.is "StopIteration" = true → y = (.ok (.inr (.raised (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), ⟨.over, l⟩)), s)) ∧ (¬e.is "StopIteration" = true → y = (.ok (.inr (.raised e, ⟨.over, l⟩)), s))
+/-- One turn: with no element at hand the next one is fetched and turned round; else its last member is taken out and yielded, or it is empty. -/
+def ChainTurn (w : World) (p : At3) (s : S) (y : R (At3 ⊕ (Out × Gen))) : Prop :=
+  (p.2.1 = none → Caught (fun z : R (Option (Src × Elem)) => Member p.1 w s z (fun s => z = (.ok none, s)) fun x q s => Behind (TurnRound x w s) z fun e s => z = (.ok (some (q, e)), s)) ["BaseException"] y (fun e s => Leaves e p.2.2 s y) fun r s =>
+    (r = none → y = (.ok (.inr (.ended, ⟨.over, p.2.2⟩)), s)) ∧ (∀ q l, r = some (q, .inl l) → y = (.ok (.inl (q, some (.inl l), p.2.2 ++ [l.reverse])), s)) ∧ ∀ q x, r = some (q, .inr x) → y = (.ok (.inl (q, some (.inr x), p.2.2)), s)) ∧
+  (p.2.1 = some (.inl []) → y = (.ok (.inl (p.1, none, p.2.2)), s)) ∧ (∀ v l, p.2.1 = some (.inl (v :: l)) → y = (.ok (.inr (.gave v, ⟨.at p.1 (some (.inl l)), p.2.2.dropLast ++ [l.reverse]⟩)), s)) ∧
+  ∀ x, p.2.1 = some (.inr x) → Caught (fun z : R (Option V) => Truth x w s z fun b s => (b = true → MethK x "pop" [] [] w s z fun v s => z = (.ok (some v), s)) ∧ (¬b = true → z = (.ok none, s))) ["BaseException"] y (fun e s => Leaves e p.2.2 s y) fun r s =>
+    (r = none → y = (.ok (.inl (p.1, none, p.2.2)), s)) ∧ ∀ v, r = some v → y = (.ok (.inr (.gave v, ⟨.at p.1 (some (.inr x)), p.2.2⟩)), s)
 theorem turnRound_iff {x w s y} : TurnRound x w s y ↔ Gives (turnRound x) w s y := by
   unfold TurnRound turnRound; cases kdOf x with
   | lst l => exact Iff.trans ⟨fun g => g.1 l rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun n => absurd ⟨l, rfl⟩ n⟩⟩ gives_pure
   | _ => refine Iff.trans ⟨fun g => g.2 (by simp), fun g => ⟨fun _ e => (by cases e), fun _ => g⟩⟩ ?_; cp <;> exact gives_raise
+theorem leaves_iff {α : Type} {e l} {w : World} {s} {y : R (α ⊕ (Out × Gen))} : Leaves e l s y ↔ Gives (return .inr (.raised (outX e), ⟨.over, l⟩) : L (α ⊕ (Out × Gen))) w s y := by
+  refine Iff.trans ?_ gives_pure; unfold Leaves outX stoppedX; by_cases q : e.is "StopIteration" = true
+  · rw [if_pos q]; exact ⟨fun g => g.1 q, fun g => ⟨fun _ => g, fun n => absurd q n⟩⟩
+  · rw [if_neg q]; exact ⟨fun g => g.2 q, fun g => ⟨fun n => absurd n q, fun _ => g⟩⟩
 theorem chainTurn_iff {w} (p s y) : ChainTurn w p s y ↔ Gives (chainTurn p) w s y := by
-  unfold ChainTurn chainTurn; obtain ⟨q, e⟩ := p; rcases e with _ | (_ | ⟨v, l⟩) | x
+  unfold ChainTurn chainTurn; obtain ⟨q, e, h⟩ := p; rcases e with _ | (_ | ⟨v, l⟩) | x
   · refine Iff.trans ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e⟩⟩ ?_
-    exact step_iff (K := fun o s => match o with | none => y = (.ok (.inr (none, .over)), s) | some (x, q) => Behind (TurnRound x w s) y fun e s => y = (.ok (.inl (q, some e)), s)) (fun _ h => member_iff (fun s => h none s) fun x q s => h (some (x, q)) s) fun o s => by
-      rcases o with _ | ⟨x, q⟩
-      · exact gives_pure
-      · exact behind_iff (fun _ => turnRound_iff) fun _ _ => gives_pure
+    refine caught_iff (fun z => ?_) (fun _ _ => leaves_iff) fun r s => ?_
+    · exact step_iff (K := fun o s => match o with | none => z = (.ok none, s) | some (x, q) => Behind (TurnRound x w s) z fun e s => z = (.ok (some (q, e)), s)) (fun _ h => member_iff (fun s => h none s) fun x q s => h (some (x, q)) s) fun o s => by
+        rcases o with _ | ⟨x, q⟩
+        · exact gives_pure
+        · exact behind_iff (fun _ => turnRound_iff) fun _ _ => gives_pure
+    · rcases r with _ | ⟨q, l | x⟩
+      · exact Iff.trans ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun _ _ e => (by cases e), fun _ _ e => by cases e⟩⟩ gives_pure
+      · exact Iff.trans ⟨fun g => g.2.1 _ _ rfl, fun g => ⟨fun e => (by cases e), fun _ _ e => (by cases e; exact g), fun _ _ e => by cases e⟩⟩ gives_pure
+      · exact Iff.trans ⟨fun g => g.2.2 _ _ rfl, fun g => ⟨fun e => (by cases e), fun _ _ e => (by cases e), fun _ _ e => by cases e; exact g⟩⟩ (by simpa only [turned, List.append_nil] using gives_pure)
   · exact Iff.trans ⟨fun g => g.2.1 rfl, fun g => ⟨fun e => (by cases e), fun _ => g, fun _ _ e => (by cases e), fun _ e => by cases e⟩⟩ gives_pure
   · exact Iff.trans ⟨fun g => g.2.2.1 _ _ rfl, fun g => ⟨fun e => (by cases e), fun e => (by cases e), fun _ _ e => (by cases e; exact g), fun _ e => by cases e⟩⟩ gives_pure
-  · refine Iff.trans ⟨fun g => g.2.2.2 _ rfl, fun g => ⟨fun e => (by cases e), fun e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e; exact g⟩⟩ ?_; cp
-/-- `next(g)`: the member that is yielded and the new place; no member is the StopIteration at the end. A StopIteration that comes up inside is a RuntimeError. -/
-def chainNext : Place → L (Option V × Place)
-  | .over => return (none, .over)
-  | .start v => do match ← tryL (do let q ← lift (srcM v); loop chainTurn (q, none)) ["StopIteration"] with | .inl _ => fail stoppedX | .inr r => return r
-  | .at q e => do match ← tryL (loop chainTurn (q, e)) ["StopIteration"] with | .inl _ => fail stoppedX | .inr r => return r
-def ChainNextAt (p : Place) (w : World) (s : S) (y : R (Option V × Place)) : Prop :=
-  (p = .over → y = (.ok (none, .over), s)) ∧
-  (∀ v, p = .start v → Caught (fun r => Source v w s r fun q s => Runs (ChainTurn w) (q, none) s r) ["StopIteration"] y (fun _ s => y = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun r s => y = (.ok r, s)) ∧
-  ∀ q e, p = .at q e → Caught (Runs (ChainTurn w) (q, e) s) ["StopIteration"] y (fun _ s => y = (.error (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), s)) fun r s => y = (.ok r, s)
-theorem chainNext_iff {p w s y} : ChainNextAt p w s y ↔ Gives (chainNext p) w s y := by
-  unfold ChainNextAt chainNext; cases p with
+  · refine Iff.trans ⟨fun g => g.2.2.2 _ rfl, fun g => ⟨fun e => (by cases e), fun e => (by cases e), fun _ _ e => (by cases e), fun _ e => by cases e; exact g⟩⟩ ?_
+    refine caught_iff (fun z => by cp) (fun _ _ => leaves_iff) fun r s => ?_
+    rcases r with _ | v
+    · exact Iff.trans ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun _ e => by cases e⟩⟩ gives_pure
+    · exact Iff.trans ⟨fun g => g.2 _ rfl, fun g => ⟨fun e => (by cases e), fun _ e => by cases e; exact g⟩⟩ gives_pure
+/-- `next(g)`: what it does and the generator behind it. -/
+def chainNext (g : Gen) : L (Out × Gen) := match g.place with
+  | .over => return (.ended, g)
+  | .start v => do match ← tryL (lift (srcM v)) ["BaseException"] with | .inl e => return (.raised (outX e), ⟨.over, g.lists⟩) | .inr q => loop chainTurn (q, none, g.lists)
+  | .at q e => loop chainTurn (q, e, g.lists)
+def ChainNextAt (g : Gen) (w : World) (s : S) (y : R (Out × Gen)) : Prop :=
+  (g.place = .over → y = (.ok (.ended, g), s)) ∧
+  (∀ v, g.place = .start v → Caught (fun r : R Src => Source v w s r fun q s => r = (.ok q, s)) ["BaseException"] y
+    (fun e s => (e.is "StopIteration" = true → y = (.ok (.raised (builtinX "RuntimeError" [] (cs "generator raised StopIteration")), ⟨.over, g.lists⟩), s)) ∧ (¬e.is "StopIteration" = true → y = (.ok (.raised e, ⟨.over, g.lists⟩), s)))
+    fun q s => Runs (ChainTurn w) (q, none, g.lists) s y) ∧
+  ∀ q e, g.place = .at q e → Runs (ChainTurn w) (q, e, g.lists) s y
+theorem chainNext_iff {g w s y} : ChainNextAt g w s y ↔ Gives (chainNext g) w s y := by
+  unfold ChainNextAt chainNext; obtain ⟨p, l⟩ := g; cases p with
   | over => exact Iff.trans ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, fun _ e => (by cases e), fun _ _ e => by cases e⟩⟩ gives_pure
-  | start v => exact Iff.trans ⟨fun g => g.2.1 v rfl, fun g => ⟨fun e => (by cases e), fun _ e => (by cases e; exact g), fun _ _ e => by cases e⟩⟩ (caught_iff (fun _ => step_iff (fun _ h => source_iff h) fun _ _ => gives_loop chainTurn_iff) (fun _ _ => gives_raise) fun _ _ => gives_pure)
-  | «at» q e => exact Iff.trans ⟨fun g => g.2.2 q e rfl, fun g => ⟨fun e => (by cases e), fun _ e => (by cases e), fun _ _ e => by cases e; exact g⟩⟩ (caught_iff (fun _ => gives_loop chainTurn_iff) (fun _ _ => gives_raise) fun _ _ => gives_pure)
-/-- The generator as a caller sees it: a new one for the iterable, then n calls of next(), or fewer when the end comes; the answer is the members and whether the end was seen. -/
-def chainTake : Nat → Place → List V → L V
-  | 0, _, l => return V.list [V.list l, .bool false]
-  | n + 1, p, l => do let (v, p) ← chainNext p; match v with | none => return V.list [V.list l, .bool true] | some v => chainTake n p (l ++ [v])
+  | start v =>
+    refine Iff.trans ⟨fun g => g.2.1 v rfl, fun g => ⟨fun e => (by cases e), fun _ e => (by cases e; exact g), fun _ _ e => by cases e⟩⟩ (caught_iff (fun _ => last_iff (source_iff fun _ _ => Iff.rfl)) (fun e s => ?_) fun _ _ => gives_loop chainTurn_iff)
+    refine Iff.trans ?_ gives_pure; unfold outX stoppedX; by_cases q : e.is "StopIteration" = true
+    · rw [if_pos q]; exact ⟨fun g => g.1 q, fun g => ⟨fun _ => g, fun n => absurd q n⟩⟩
+    · rw [if_neg q]; exact ⟨fun g => g.2 q, fun g => ⟨fun n => absurd n q, fun _ => g⟩⟩
+  | «at» q e => exact Iff.trans ⟨fun g => g.2.2 q e rfl, fun g => ⟨fun e => (by cases e), fun _ e => (by cases e), fun _ _ e => by cases e; exact g⟩⟩ (gives_loop chainTurn_iff)
+/-- The generator as a caller sees it: a new one for the iterable, then n calls of next(), whatever they do; the answer is what each did, and what is in the lists then. -/
+def chainTake : Nat → Gen → List V → L V
+  | 0, g, l => return V.list [V.list l, V.list (g.lists.map V.list)]
+  | n + 1, g, l => do let (o, g) ← chainNext g; chainTake n g (l ++ [match o with | .gave v => V.list [st "gave", v] | .ended => st "ended" | .raised e => V.list [.str (e.mro.headD []), .str e.text]])
 
 /-! ### ProcessPoolExecutor.__init__ (:748-857) -/
 structure PoolArgs where

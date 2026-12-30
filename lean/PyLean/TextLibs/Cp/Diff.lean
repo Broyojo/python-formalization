@@ -48,7 +48,7 @@ def kopCp (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "joinInternals", [a] => go (joinInternals (a, x 0))
   | "childrenAlive", [a] => go (childrenAlive a)
   | "checkLimits", [] => go (checkLimits ())
-  | "chainTake", [n, v] => match n with | .int n => go (chainTake n.toNat (.start v) []) | _ => throw s
+  | "chainTake", [n, v] => match n with | .int n => go (chainTake n.toNat ⟨.start v, []⟩ []) | _ => throw s
   | "poolInit", [a] => go (poolInit ⟨a, x 0, x 1, x 2, x 3, x 4⟩)
   | "startManager", [a] => go (startManager a)
   | "adjustCount", [a] => go (adjustCount a)
