@@ -32,6 +32,8 @@ with open(FILE, encoding="utf-8") as _f:
 FIRST = dict(vars(m))
 Base, Function, Class, Browser = m._Object, m.Function, m.Class, m._ModuleBrowser
 OWN_INIT, OWN_VISIT = Base.__init__, Browser.generic_visit
+# " " * n for a large n has the second text once the instruction is specialized, see bugs/bytesobj-seq-repeat-specialized-overflow-message.yaml; the entries tell the first.
+FAR, FAR_LATER = "cannot fit 'int' into an index-sized integer", "Python int too large to convert to C ssize_t"
 FAULTS = [ImportError, ModuleNotFoundError, SyntaxError, AttributeError, ImportError, SyntaxError]
 
 
@@ -63,7 +65,7 @@ class It(I.It):
     """An object here: a node, a spec, a loader, a Class, a Function"""
     children, methods = attr("children", lambda w: inner(w)), attr("methods", lambda w: inner(w))
     module, file, lineno, end_lineno = attr("module", lambda w: w.rng.choice([None, "m", "", "sub.x"]) if w.op == "visit_ImportFrom" and w.rng.random() < .93 else thing(w)), attr("file", thing), attr("lineno", thing), attr("end_lineno", thing)
-    name = attr("name", lambda w: w.rng.choice(MODULES if w.op == "visit_Import" else NAMES + ["*"] * 3 if w.op == "visit_ImportFrom" else NAMES) if w.rng.random() < .96 else some(w))
+    name = attr("name", lambda w: w.rng.choice(MODULES if w.op == "visit_Import" else NAMES + ["*"] * 3 if w.op == "visit_ImportFrom" else NAMES) if w.rng.random() < .96 else unlike(w, It) if w.row and w.op == "visit_ImportFrom" else some(w))
     asname = attr("asname", lambda w: w.rng.choice([None, None, "z", "a", ""]) if w.rng.random() < .95 else some(w))
     super = attr("super", lambda w: w.rng.choice([[], ["a"], ["a", "it's"], [It(w)], [It(w), "b"]]) if w.rng.random() < .95 else some(w))
     indent = attr("indent", lambda w: w.rng.choice([0, 2, 4, -1, True]) if w.rng.random() < .97 else unlike(w, It, float))
@@ -103,8 +105,11 @@ def some(w):
 
 
 def inner(w):
-    """A dict of the state, or another mapping"""
-    return w.rng.choice(w.held) if w.rng.random() < .8 else some(w)
+    """A dict of the state, or something else, but no bytes and no bytearray, and no list, tuple or text for a class or function whose name is no text or beside a name of an import that is an object, limits of the entries; a dict without a number is written by what it holds, so no change of it could be told"""
+    if w.rng.random() < .8 or type(x := some(w)) in (dict, bytes, bytearray) or type(x) in (list, tuple, str) and not w.named:
+        return w.rng.choice(w.held)
+    w.row = type(x) in (list, tuple, str)
+    return x
 
 
 def member(w):
@@ -135,7 +140,9 @@ def gen_case(rng):
     w.op, w.once, w.words, w.pair, w.right, w.which, w.lines, w.code, w.made = op, True, True, None, None, None, [], None, thing
     w.octets, w.part, w.held = lambda w: b"a", lambda w: w.rng.choice([".py", "x"]), []
     w.member = lambda w: pair(w) if w.rng.random() < .5 or op == "readmodule" else It(w)
-    I.It.compare = lambda self, sign, o: self.w.call(sign, (self, o), {}, X.truth)
+    w.named, w.row = True, False
+    # Only name == "*" has the object at the left; a text in a list that is asked for its == with an object comes first.
+    I.It.compare = lambda self, sign, o: self.w.call(sign, (self, o) if isinstance(o, P.Obj) or o == "*" else (o, self), {}, X.truth)
     M.start(w)
     M.MADE[0] = False
     bad, w.bad = w.bad, 0
@@ -161,7 +168,7 @@ def gen_case(rng):
     m.isinstance, m.print = ask, call("print")
     m.hasattr = lambda o, n: w.call("hasattr", (o, n), {}, lambda w: w.rng.random() < .5)
     m.getattr = call("getattr")
-    m.sorted = lambda it, **k: w.call("sorted", (it if isinstance(it, (P.Obj, list)) else list(it),), k, lambda w: [It(w) if w.rng.random() < .85 else [["/p"], []][w.rng.random() < .5] for _ in range(w.rng.choice([0, 1, 1, 2, 3]) if len(w.log) < 60 else 0)])
+    m.sorted = lambda it, **k: w.call("sorted", (list(it) if type(it) is type({}.values()) else it,), k, lambda w: [It(w) if w.rng.random() < .85 else [["/p"], []][w.rng.random() < .5] for _ in range(w.rng.choice([0, 1, 1, 2, 3]) if len(w.log) < 60 else 0)])
     path = types.SimpleNamespace(exists=call("os.path.exists", X.truth), dirname=call("os.path.dirname", thing), basename=call("os.path.basename", lambda w: w.rng.choice(["m.py", "m.PY", "m", ".py", "py", "x.pyc", "\u03a3.Py", "\u0130.py"])))
     spec = lambda w: inner(w)
     for n, g, e in (("_readmodule", spec, FAULTS), ("readmodule_ex", spec, FAULTS), ("_create_tree", spec, FAULTS), ("Function", It, None), ("Class", It, None), ("_ModuleBrowser", lambda w: It(w) if w.rng.random() < .95 else I.known(w), None)):
@@ -183,6 +190,7 @@ def gen_case(rng):
         e = object.__new__(c)
         f = vars(c)["__init__"].__get__(e)
         a = [thing(w), r.choice(NAMES) if r.random() < .93 else some(w)]
+        w.named = type(a[1]) is str
         if op == "cls.__init__":
             a.append(r.choice([None, [], ["a"], (), [It(w)], some(w)]))
         a += [thing(w), thing(w)]
@@ -296,7 +304,7 @@ def gen_case(rng):
             missing = [val(y.args[0])]
         if type(y) is ModuleNotFoundError and not hasattr(y, "known"):
             raised = [val(y.name)]
-        res = ["exc", [k.__name__ for k in type(y).__mro__], "" if missing else val(str(y))]
+        res = ["exc", [k.__name__ for k in type(y).__mro__], "" if missing else val(FAR if type(y) is OverflowError and str(y) == FAR_LATER else str(y))]
         SEEN["%s %s" % (op, type(y).__name__)] += 1
     finally:
         sys.set_int_max_str_digits(0)

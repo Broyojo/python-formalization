@@ -204,10 +204,16 @@ theorem visitImport_iff {n : Nat} {node : V} {w s y} : VisitImportAt n node w s 
   bw
 
 theorem visitImport_settled (v : V) : Settled fun n => visitImport n v := settled fun n => by unfold visitImport; more
+/-- The number of times that an int says is out of the range of a Py_ssize_t. -/
+def farX : X := builtinX "OverflowError" ["ArithmeticError"] (cs "cannot fit 'int' into an index-sized integer")
+/-- `c * n` for a text c of one character -/
+def times (c : Nat) (v : V) : M T := onSome (numOf v) (fun i => if -2 ^ 63 ≤ i ∧ i < 2 ^ 63 then return List.replicate i.toNat c else raise farX) (if known v = true then raise (typeX (cs "can't multiply sequence by non-int of type '" ++ (kindOf v ++ cs "'"))) else raise badShape)
+def Times (c : Nat) (v : V) (_ : World) (s : S) (y : R T) : Prop := OnSome (numOf v) (fun i => (-2 ^ 63 ≤ i ∧ i < 2 ^ 63 → ∀ t : T, (t.length = i.toNat ∧ ∀ d ∈ t, d = c) → y = (.ok t, s)) ∧ (¬(-2 ^ 63 ≤ i ∧ i < 2 ^ 63) → y = (.error farX, s))) ((known v = true → y = (.error (typeX (cs "can't multiply sequence by non-int of type '" ++ (kindOf v ++ cs "'"))), s)) ∧ (¬known v = true → y = (.error badShape, s)))
+theorem times_iff {c v w s y} : Times c v w s y ↔ y = times c v w s := onSome_iff (fun i => by rw [ite_run]; exact if_iff ⟨fun h => h _ ⟨List.length_replicate, fun _ m => List.eq_of_mem_replicate m⟩, fun h t q => by rw [List.eq_replicate_iff.2 q]; exact h⟩ Iff.rfl) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
 /-- `"." * n` -/
-def dots (v : V) : M V := onSome (numOf v) (fun i => return .str (List.replicate i.toNat 46)) (if known v = true then raise (typeX (cs "can't multiply sequence by non-int of type '" ++ (kindOf v ++ cs "'"))) else raise badShape)
-def Dots (v : V) (_ : World) (s : S) (y : R V) : Prop := OnSome (numOf v) (fun i => ∀ t : T, (t.length = i.toNat ∧ ∀ c ∈ t, c = 46) → y = (.ok (.str t), s)) ((known v = true → y = (.error (typeX (cs "can't multiply sequence by non-int of type '" ++ (kindOf v ++ cs "'"))), s)) ∧ (¬known v = true → y = (.error badShape, s)))
-theorem dots_iff {v w s y} : Dots v w s y ↔ y = dots v w s := onSome_iff (fun i => ⟨fun h => h _ ⟨List.length_replicate, fun _ m => List.eq_of_mem_replicate m⟩, fun h t q => by rw [List.eq_replicate_iff.2 q]; exact h⟩) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
+def dots (v : V) : M V := do let t ← times 46 v; return .str t
+def Dots (v : V) (w : World) (s : S) (y : R V) : Prop := Got (Times 46 v w s) y fun t s => y = (.ok (.str t), s)
+theorem dots_iff {v w s y} : Dots v w s y ↔ y = dots v w s := by unfold dots; rw [bind_run]; exact got_iff (fun _ => times_iff) fun _ _ => Iff.rfl
 /-- One pair for `import *`: a name with _ at its head is left out. -/
 def starOne (x : V) : M V := do
   let q ← unpack2 x
@@ -309,23 +315,27 @@ def sortedV (d : V) : M (List V) := do let v ← valuesV d; let r ← call "sort
 def SortedV (d : V) (w : World) (s : S) (y : R (List V)) : Prop := Got (ValuesV d w s) y fun v s => On (w.ask "sorted" [v] s [(cs "key", cls "lineno_key"), (cs "reverse", .bool true)]) y fun r s => OnSome (listOf r) (fun l => y = (.ok l, s)) (y = (.error badShape, s))
 theorem sortedV_iff {d w s y} : SortedV d w s y ↔ y = sortedV d w s := by
   unfold sortedV; simp only [bind_run]; exact got_iff (fun _ => valuesV_iff) fun _ _ => on_iff fun _ _ => onSome_iff (fun _ => Iff.rfl) Iff.rfl
+/-- `ob.indent = i`: what is no object, as a list, has no such attribute. -/
+def indentAs (x i : V) : M V := if known x = true then raise (noSetX x "indent") else call "setattr" [x, st "indent", i]
+def IndentAs (x i : V) (w : World) (s : S) (y : R V) : Prop := (known x = true → y = (.error (noSetX x "indent"), s)) ∧ (¬known x = true → y = w.ask "setattr" [x, st "indent", i] s)
+theorem indentAs_iff {x i w s y} : IndentAs x i w s y ↔ y = indentAs x i w s := by unfold indentAs; rw [ite_run]; exact if_iff Iff.rfl Iff.rfl
 /-- `for ob in l: ob.indent = obj.indent + indent_level` -/
 def deeper (obj : V) : List V → M V
   | [] => return .none
-  | x :: l => do let i ← method ".indent" obj []; let i ← addM i (.int 2); let _ ← call "setattr" [x, st "indent", i]; deeper obj l
+  | x :: l => do let i ← method ".indent" obj []; let i ← addM i (.int 2); let _ ← indentAs x i; deeper obj l
 def Deeper (obj : V) (w : World) (y : R V) : List V → S → Prop
   | [], s => y = (.ok .none, s)
-  | x :: l, s => Got (Method ".indent" obj [] [] w s) y fun i s => Got (AddAt i (.int 2) w s) y fun i s => On (w.ask "setattr" [x, st "indent", i] s) y fun _ s => Deeper obj w y l s
+  | x :: l, s => Got (Method ".indent" obj [] [] w s) y fun i s => Got (AddAt i (.int 2) w s) y fun i s => Got (IndentAs x i w s) y fun _ s => Deeper obj w y l s
 theorem deeper_iff {o w y} : ∀ l s, Deeper o w y l s ↔ y = deeper o l w s
   | [], _ => Iff.rfl
-  | x :: l, _ => by unfold Deeper deeper; simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => add_iff) fun _ _ => on_iff fun _ _ => deeper_iff l _
+  | x :: l, _ => by unfold Deeper deeper; simp only [bind_run]; exact got_iff (fun _ => method_iff) fun _ _ => got_iff (fun _ => add_iff) fun _ _ => got_iff (fun _ => indentAs_iff) fun _ _ => deeper_iff l _
 def deeperAll (obj : V) (l : List V) : M V := deeper obj l
 def DeeperAll (obj : V) (l : List V) (w : World) (s : S) (y : R V) : Prop := Deeper obj w y l s
 theorem deeperAll_iff {o l w s y} : DeeperAll o l w s y ↔ y = deeperAll o l w s := deeper_iff l s
 /-- `' ' * n` -/
-def blanks (v : V) : M T := onSome (numOf v) (fun i => return List.replicate i.toNat 32) (if known v = true then raise (typeX (cs "can't multiply sequence by non-int of type '" ++ (kindOf v ++ cs "'"))) else raise badShape)
-def Blanks (v : V) (_ : World) (s : S) (y : R T) : Prop := OnSome (numOf v) (fun i => ∀ t : T, (t.length = i.toNat ∧ ∀ c ∈ t, c = 32) → y = (.ok t, s)) ((known v = true → y = (.error (typeX (cs "can't multiply sequence by non-int of type '" ++ (kindOf v ++ cs "'"))), s)) ∧ (¬known v = true → y = (.error badShape, s)))
-theorem blanks_iff {v w s y} : Blanks v w s y ↔ y = blanks v w s := onSome_iff (fun i => ⟨fun h => h _ ⟨List.length_replicate, fun _ m => List.eq_of_mem_replicate m⟩, fun h t q => by rw [List.eq_replicate_iff.2 q]; exact h⟩) (by rw [ite_run]; exact if_iff Iff.rfl Iff.rfl)
+def blanks (v : V) : M T := times 32 v
+def Blanks (v : V) (w : World) (s : S) (y : R T) : Prop := Times 32 v w s y
+theorem blanks_iff {v w s y} : Blanks v w s y ↔ y = blanks v w s := times_iff
 /-- The line of a class or of a function; nothing for another object -/
 def showOne (obj : V) : M V := do
   isA false obj (cls "Class") (do let i ← method ".indent" obj []; let b ← blanks i; let a ← method ".name" obj []; let p ← method ".super" obj []; let l ← method ".lineno" obj []; let a ← fmt a; let p ← fmt p; let l ← fmt l; call "print" [.str (b ++ (cs "class " ++ (a ++ 32 :: (p ++ 32 :: l))))]) (isA false obj (cls "Function") (do let i ← method ".indent" obj []; let b ← blanks i; let a ← method ".name" obj []; let l ← method ".lineno" obj []; let a ← fmt a; let l ← fmt l; call "print" [.str (b ++ (cs "def " ++ (a ++ 32 :: l)))]) (return .none))

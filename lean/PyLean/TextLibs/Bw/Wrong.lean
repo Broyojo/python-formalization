@@ -217,18 +217,20 @@ theorem visitFromLaw : VisitFromLaw visitFrom := fun _ => ⟨fun _ _ _ _ => visi
 theorem visitFrom_wrong {p : Nat → V → M V} (a : V) (w : World) (s : S) (dif : look nsb (p 9 a w s) ≠ look nsb (visitFrom 9 a w s)) (u : Usual w s := by usual) : ¬VisitFromLaw p := fun L => law_wrong (fun _ _ _ => visitFrom_iff) nsb w s dif ((L a).1 9 w s u)
 /-- The name of the module it comes from is kept too. -/
 theorem visitFrom_wrong1 : ¬VisitFromLaw (fun n a => andSet (refV 1) (st "K") (.obj 7) (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", okV (refV 3), okV (V.list [.obj 6]), okS "K", okS "K", okS "D"]) b0 (by decide +kernel)
+/-- A level that is too large is passed over. -/
+theorem visitFrom_wrong2 : ¬VisitFromLaw (fun n a => calm "OverflowError" .none (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI (2 ^ 64)]) b0 (by decide +kernel)
 /-- The dots are lost. -/
-theorem visitFrom_wrong2 : ¬VisitFromLaw (fun n a => other "_readmodule" (st ".m") (st "m") (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", okV (refV 3), okV (V.list [.obj 6]), okS "K", okS "K", okS "D"]) b0 (by decide +kernel)
+theorem visitFrom_wrong3 : ¬VisitFromLaw (fun n a => other "_readmodule" (st ".m") (st "m") (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", okV (refV 3), okV (V.list [.obj 6]), okS "K", okS "K", okS "D"]) b0 (by decide +kernel)
 /-- `*` takes the names with _ too. -/
-theorem visitFrom_wrong3 : ¬VisitFromLaw (fun n a => andSet (refV 1) (st "_h") (.obj 8) (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", okV (refV 3), okV (V.list [.obj 6]), okS "*", okS "*"]) b0 (by decide +kernel)
+theorem visitFrom_wrong4 : ¬VisitFromLaw (fun n a => andSet (refV 1) (st "_h") (.obj 8) (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", okV (refV 3), okV (V.list [.obj 6]), okS "*", okS "*"]) b0 (by decide +kernel)
 /-- `*` takes nothing. -/
-theorem visitFrom_wrong4 : ¬VisitFromLaw (fun n a => unsaved "object 1" (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", okV (refV 3), okV (V.list [.obj 6]), okS "*", okS "*"]) b0 (by decide +kernel)
+theorem visitFrom_wrong5 : ¬VisitFromLaw (fun n a => unsaved "object 1" (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", okV (refV 3), okV (V.list [.obj 6]), okS "*", okS "*"]) b0 (by decide +kernel)
 /-- A name that is not there is a KeyError. -/
-theorem visitFrom_wrong5 : ¬VisitFromLaw (fun n a => endsIn "KeyError" (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", okV (refV 3), okV (V.list [.obj 6]), okS "z", okS "z"]) b0 (by decide +kernel)
+theorem visitFrom_wrong6 : ¬VisitFromLaw (fun n a => endsIn "KeyError" (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", okV (refV 3), okV (V.list [.obj 6]), okS "z", okS "z"]) b0 (by decide +kernel)
 /-- A module that is not found is an error. -/
-theorem visitFrom_wrong6 : ¬VisitFromLaw (fun n a => endsIn "ImportError" (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", errG "ImportError"]) b0 (by decide +kernel)
+theorem visitFrom_wrong7 : ¬VisitFromLaw (fun n a => endsIn "ImportError" (visitFrom n a)) := visitFrom_wrong (.obj 5) (tell [okI 0, okI 1, okS "m", okS "m", errG "ImportError"]) b0 (by decide +kernel)
 /-- An import that is indented is read. -/
-theorem visitFrom_wrong7 : ¬VisitFromLaw (fun n a => do let r ← visitFrom n a; let _ ← method ".level" a []; return r) := visitFrom_wrong (.obj 5) (tell [okI 4]) b0 (by decide +kernel)
+theorem visitFrom_wrong8 : ¬VisitFromLaw (fun n a => do let r ← visitFrom n a; let _ ← method ".level" a []; return r) := visitFrom_wrong (.obj 5) (tell [okI 4]) b0 (by decide +kernel)
 def CreateTreeLaw (p : V → V → V → V → V → V → M V) : Prop := ∀ (a : V) (b : V) (c : V) (d : V) (e : V) (f : V), ∀ w s, Usual w s → CreateTreeAt a b c d e f w s (p a b c d e f w s)
 theorem createTreeLaw : CreateTreeLaw createTree := fun _ _ _ _ _ _ _ _ _ => createTree_iff.2 rfl
 theorem createTree_wrong {p : V → V → V → V → V → V → M V} (a : V) (b : V) (c : V) (d : V) (e : V) (f : V) (w : World) (s : S) (dif : look nsb (p a b c d e f w s) ≠ look nsb (createTree a b c d e f w s)) (u : Usual w s := by usual) : ¬CreateTreeLaw p := fun L => law_wrong (fun _ _ _ => createTree_iff) nsb w s dif (L a b c d e f w s u)
@@ -255,8 +257,12 @@ theorem mainB_wrong4 : ¬MainBLaw (fun n => other "setattr" (.int 2) (.int 4) (m
 theorem mainB_wrong5 : ¬MainBLaw (fun n => cut 20 (mainB n)) := mainB_wrong (tell [okN, yes_, okS "d", okS "m.py", okV (dictV [(st "C", .obj 5)]), okV (V.list [.obj 5]), no_, no_, okN, yes_, okV (dictV []), okV (V.list [.obj 6]), okI 0, okN, yes_, okI 0, okS "C", okV (V.list []), okI 3]) b0 (by decide +kernel)
 /-- The bases are not printed. -/
 theorem mainB_wrong6 : ¬MainBLaw (fun n => other "print" (st "class C [] 3") (st "class C 3") (mainB n)) := mainB_wrong (tell [okN, yes_, okS "d", okS "m.py", okV (dictV [(st "C", .obj 5)]), okV (V.list [.obj 5]), no_, no_, okN, yes_, okV (dictV []), okV (V.list [.obj 6]), okI 0, okN, yes_, okI 0, okS "C", okV (V.list []), okI 3]) b0 (by decide +kernel)
+/-- An indent that is too large ends the listing. -/
+theorem mainB_wrong7 : ¬MainBLaw (fun n => calm "OverflowError" .none (mainB n)) := mainB_wrong (tell [okN, yes_, okS "d", okS "m.py", okV (dictV [(st "C", .obj 5)]), okV (V.list [.obj 5]), no_, yes_, no_, yes_, okI (2 ^ 64)]) b0 (by decide +kernel)
+/-- A list among the children is passed over. -/
+theorem mainB_wrong8 : ¬MainBLaw (fun n => calm "AttributeError" .none (mainB n)) := mainB_wrong (tell [okN, yes_, okS "d", okS "m.py", okV (dictV [(st "C", .obj 5)]), okV (V.list [.obj 5]), no_, yes_, yes_, okV (dictV []), okV (V.list [V.list []]), okI 0]) b0 (by decide +kernel)
 /-- Without an argument there is nothing to do. -/
-theorem mainB_wrong7 : ¬MainBLaw (fun n => do let v ← sysA "argv"; if v = V.list [st "pyclbr"] then return .none else mainB n) := mainB_wrong (tell []) { b0 with attrs := fun k => if k = cs "sys.argv" then some (V.list [st "pyclbr"]) else b0.attrs k } (by decide +kernel)
+theorem mainB_wrong9 : ¬MainBLaw (fun n => do let v ← sysA "argv"; if v = V.list [st "pyclbr"] then return .none else mainB n) := mainB_wrong (tell []) { b0 with attrs := fun k => if k = cs "sys.argv" then some (V.list [st "pyclbr"]) else b0.attrs k } (by decide +kernel)
 def LinenoKeyLaw (p : V → M V) : Prop := ∀ (a : V), ∀ w s, Usual w s → LinenoKeyAt a w s (p a w s)
 theorem linenoKeyLaw : LinenoKeyLaw linenoKey := fun _ _ _ _ => linenoKey_iff.2 rfl
 theorem linenoKey_wrong {p : V → M V} (a : V) (w : World) (s : S) (dif : look nsb (p a w s) ≠ look nsb (linenoKey a w s)) (u : Usual w s := by usual) : ¬LinenoKeyLaw p := fun L => law_wrong (fun _ _ _ => linenoKey_iff) nsb w s dif (L a w s u)

@@ -248,7 +248,9 @@ def again(w):
     if k < .6:
         return Obj(w)
     if k < .8 or w.op == "__dict_replace":
-        return data(w, True)
+        while type(x := data(w, True)) is float and w.log[-1][1][1:2] == ['"']:
+            pass
+        return x
     # A float is no answer to the replace that comes last, .replace('"', "&quot;"), as the entry says: its text would be asked for.
     return r.choice([[], ["a", '"'], ("a",), ('"',), ('"', "'"), (), {}, {'"': 1}, {"a": ["'"]}, 5, None, b'"', b"a"] + ([] if w.log[-1][1][1:2] == ['"'] else [1.5, 0.0]))
 
