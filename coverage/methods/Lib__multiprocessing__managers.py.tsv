@@ -10,40 +10,40 @@ Lib/multiprocessing/managers.py	99	112	convert_to_error	convert_to_error(kind, r
 Lib/multiprocessing/managers.py	115	116	RemoteError.__str__	__str__(self)	modelled	mpmanagers-messages	
 Lib/multiprocessing/managers.py	122	131	all_methods	all_methods(obj)	modelled	mpmanagers-methods	
 Lib/multiprocessing/managers.py	133	137	public_methods	public_methods(obj)	modelled	mpmanagers-methods	
-Lib/multiprocessing/managers.py	150	166	Server.__init__	__init__(self, registry, address, authkey, serializer)	todo		
-Lib/multiprocessing/managers.py	168	188	Server.serve_forever	serve_forever(self)	todo		
-Lib/multiprocessing/managers.py	190	198	Server.accepter	accepter(self)	todo		
-Lib/multiprocessing/managers.py	200	228	Server._handle_request	_handle_request(self, c)	todo		
-Lib/multiprocessing/managers.py	230	240	Server.handle_request	handle_request(self, conn)	todo		
-Lib/multiprocessing/managers.py	242	321	Server.serve_client	serve_client(self, conn)	todo		
-Lib/multiprocessing/managers.py	323	324	Server.fallback_getvalue	fallback_getvalue(self, conn, ident, obj)	todo		
-Lib/multiprocessing/managers.py	326	327	Server.fallback_str	fallback_str(self, conn, ident, obj)	todo		
-Lib/multiprocessing/managers.py	329	330	Server.fallback_repr	fallback_repr(self, conn, ident, obj)	todo		
-Lib/multiprocessing/managers.py	338	339	Server.dummy	dummy(self, c)	todo		
-Lib/multiprocessing/managers.py	341	355	Server.debug_info	debug_info(self, c)	todo		
-Lib/multiprocessing/managers.py	357	362	Server.number_of_objects	number_of_objects(self, c)	todo		
-Lib/multiprocessing/managers.py	364	375	Server.shutdown	shutdown(self, c)	todo		
-Lib/multiprocessing/managers.py	377	411	Server.create	create(self, c, typeid, /, *args, **kwds)	todo		
-Lib/multiprocessing/managers.py	413	417	Server.get_methods	get_methods(self, c, token)	todo		
-Lib/multiprocessing/managers.py	419	425	Server.accept_connection	accept_connection(self, c, name)	todo		
-Lib/multiprocessing/managers.py	427	442	Server.incref	incref(self, c, ident)	todo		
-Lib/multiprocessing/managers.py	444	469	Server.decref	decref(self, c, ident)	todo		
-Lib/multiprocessing/managers.py	502	513	BaseManager.__init__	__init__(self, address=None, authkey=None, serializer='pickle', ctx=None, *, shutdown_timeout=1.0)	todo		
-Lib/multiprocessing/managers.py	515	528	BaseManager.get_server	get_server(self)	todo		
-Lib/multiprocessing/managers.py	530	537	BaseManager.connect	connect(self)	todo		
-Lib/multiprocessing/managers.py	539	580	BaseManager.start	start(self, initializer=None, initargs=())	todo		
-Lib/multiprocessing/managers.py	583	603	BaseManager._run_server	_run_server(cls, registry, address, authkey, serializer, writer, initializer=None, initargs=())	todo		
-Lib/multiprocessing/managers.py	605	615	BaseManager._create	_create(self, typeid, /, *args, **kwds)	todo		
-Lib/multiprocessing/managers.py	617	624	BaseManager.join	join(self, timeout=None)	todo		
-Lib/multiprocessing/managers.py	626	634	BaseManager._debug_info	_debug_info(self)	todo		
-Lib/multiprocessing/managers.py	636	644	BaseManager._number_of_objects	_number_of_objects(self)	todo		
-Lib/multiprocessing/managers.py	646	657	BaseManager.__enter__	__enter__(self)	todo		
-Lib/multiprocessing/managers.py	659	660	BaseManager.__exit__	__exit__(self, exc_type, exc_val, exc_tb)	todo		
-Lib/multiprocessing/managers.py	663	695	BaseManager._finalize_manager	_finalize_manager(process, address, authkey, state, _Client, shutdown_timeout)	todo		
-Lib/multiprocessing/managers.py	698	699	BaseManager.address	address(self)	todo		
-Lib/multiprocessing/managers.py	702	739	BaseManager.register	register(cls, typeid, callable=None, proxytype=None, exposed=None, method_to_typeid=None, create_method=True)	todo		candidates:calstat-statistics-kernels-centred
-Lib/multiprocessing/managers.py	746	747	ProcessLocalSet.__init__	__init__(self)	todo		
-Lib/multiprocessing/managers.py	748	749	ProcessLocalSet.__reduce__	__reduce__(self)	todo		
+Lib/multiprocessing/managers.py	150	166	Server.__init__	__init__(self, registry, address, authkey, serializer)	todo	mpserver-run	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	168	188	Server.serve_forever	serve_forever(self)	todo	mpserver-run	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	190	198	Server.accepter	accepter(self)	todo	mpserver-run	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	200	228	Server._handle_request	_handle_request(self, c)	todo	mpserver-handle	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	230	240	Server.handle_request	handle_request(self, conn)	todo	mpserver-handle	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	242	321	Server.serve_client	serve_client(self, conn)	todo	mpserver-client	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	323	324	Server.fallback_getvalue	fallback_getvalue(self, conn, ident, obj)	todo	mpserver-parts	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	326	327	Server.fallback_str	fallback_str(self, conn, ident, obj)	todo	mpserver-parts	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	329	330	Server.fallback_repr	fallback_repr(self, conn, ident, obj)	todo	mpserver-parts	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	338	339	Server.dummy	dummy(self, c)	todo	mpserver-parts	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	341	355	Server.debug_info	debug_info(self, c)	todo	mpserver-parts	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	357	362	Server.number_of_objects	number_of_objects(self, c)	todo	mpserver-parts	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	364	375	Server.shutdown	shutdown(self, c)	todo	mpserver-parts	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	377	411	Server.create	create(self, c, typeid, /, *args, **kwds)	todo	mpserver-objects	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	413	417	Server.get_methods	get_methods(self, c, token)	todo	mpserver-objects	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	419	425	Server.accept_connection	accept_connection(self, c, name)	todo	mpserver-objects	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	427	442	Server.incref	incref(self, c, ident)	todo	mpserver-objects	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	444	469	Server.decref	decref(self, c, ident)	todo	mpserver-objects	awaiting re-review: new model, Cs/Server.lean
+Lib/multiprocessing/managers.py	502	513	BaseManager.__init__	__init__(self, address=None, authkey=None, serializer='pickle', ctx=None, *, shutdown_timeout=1.0)	todo	mpmanager-start	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	515	528	BaseManager.get_server	get_server(self)	todo	mpmanager-start	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	530	537	BaseManager.connect	connect(self)	todo	mpmanager-start	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	539	580	BaseManager.start	start(self, initializer=None, initargs=())	todo	mpmanager-start	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	583	603	BaseManager._run_server	_run_server(cls, registry, address, authkey, serializer, writer, initializer=None, initargs=())	todo	mpmanager-start	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	605	615	BaseManager._create	_create(self, typeid, /, *args, **kwds)	todo	mpmanager-use	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	617	624	BaseManager.join	join(self, timeout=None)	todo	mpmanager-use	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	626	634	BaseManager._debug_info	_debug_info(self)	todo	mpmanager-use	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	636	644	BaseManager._number_of_objects	_number_of_objects(self)	todo	mpmanager-use	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	646	657	BaseManager.__enter__	__enter__(self)	todo	mpmanager-use	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	659	660	BaseManager.__exit__	__exit__(self, exc_type, exc_val, exc_tb)	todo	mpmanager-use	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	663	695	BaseManager._finalize_manager	_finalize_manager(process, address, authkey, state, _Client, shutdown_timeout)	todo	mpmanager-use	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	698	699	BaseManager.address	address(self)	todo	mpmanager-use	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	702	739	BaseManager.register	register(cls, typeid, callable=None, proxytype=None, exposed=None, method_to_typeid=None, create_method=True)	todo	mpmanager-register	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	746	747	ProcessLocalSet.__init__	__init__(self)	todo	mpmanager-register	awaiting re-review: new model, Cs/Manager.lean
+Lib/multiprocessing/managers.py	748	749	ProcessLocalSet.__reduce__	__reduce__(self)	todo	mpmanager-register	awaiting re-review: new model, Cs/Manager.lean
 Lib/multiprocessing/managers.py	766	808	BaseProxy.__init__	__init__(self, token, serializer, manager=None, authkey=None, exposed=None, incref=True, manager_owned=False)	todo		
 Lib/multiprocessing/managers.py	810	817	BaseProxy._connect	_connect(self)	todo		
 Lib/multiprocessing/managers.py	819	850	BaseProxy._callmethod	_callmethod(self, methodname, args=(), kwds={})	todo		
