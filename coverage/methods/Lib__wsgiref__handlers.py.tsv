@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
-Lib/wsgiref/handlers.py	19	23	format_date_time	format_date_time(timestamp)	todo		
+Lib/wsgiref/handlers.py	19	23	format_date_time	format_date_time(timestamp)	todo	wsgiref-handlers-date-environ	awaiting re-review
 Lib/wsgiref/handlers.py	30	32	_needs_transcode	_needs_transcode(k)	modelled	wsgiref-handler-cgi	
-Lib/wsgiref/handlers.py	34	92	read_environ	read_environ()	todo		
+Lib/wsgiref/handlers.py	34	92	read_environ	read_environ()	todo	wsgiref-handlers-date-environ	awaiting re-review
 Lib/wsgiref/handlers.py	129	150	BaseHandler.run	run(self, application)	modelled	wsgiref-handler-run	
 Lib/wsgiref/handlers.py	153	171	BaseHandler.setup_environ	setup_environ(self)	modelled	wsgiref-handler-run	
 Lib/wsgiref/handlers.py	174	197	BaseHandler.finish_response	finish_response(self)	modelled	wsgiref-handler-output	

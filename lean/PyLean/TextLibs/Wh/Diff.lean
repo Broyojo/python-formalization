@@ -1,4 +1,4 @@
-import PyLean.TextLibs.Wh.Rest
+import PyLean.TextLibs.Wh.Util
 import PyLean.TextLibs.Sk.Diff
 
 /-! Handler for the cases of difftest/textlibs_wsgiref.py -/
@@ -8,6 +8,42 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh
 open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
 open PyLean.TextLibs.Bd (T ri ro rl rn rb jo jl ji jn)
 
+/-- headers.py, util.py and types.py -/
+def kopHead (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let l ← left j
+  let x := fun i => sixth l i
+  match s, args with
+  | "formatM", [p] => return formatM (← kindsOf j, { param := p, value := x 0, quote := x 1 })
+  | "headInit", [o] => return headInit (o, x 0)
+  | "convertH", [o, v, n] => return convertH (o, v, n)
+  | "hLen", [o] => return hLen o
+  | "hItem", [o, n] => return hItem (o, n)
+  | "hHas", [o, n] => return hHas (o, n)
+  | "getAll", [o, n] => return getAll (o, n)
+  | "hGet", [o, n] => return hGet (o, n, x 0)
+  | "keysM", [o] => return column (·.1) o
+  | "valuesM", [o] => return column (·.2) o
+  | "itemsM", [o] => return itemsM o
+  | "hRepr", [o] => return hRepr o
+  | "hStr", [o] => return hStr (← kindsOf j, o)
+  | "hBytes", [o] => return hBytes o
+  | "hSet", [o, n, v] => return hSet (o, n, v)
+  | "hDel", [o, n] => return hDel (o, n)
+  | "hDefault", [o, n, v] => return hDefault (o, n, v)
+  | "hAdd", o :: n :: v :: r => return hAdd (← kindsOf j, { self := o, name := n, value := v, params := r.filterMap fun p => match p with | .cons (.str k) (.cons v .nil) => some (k, v) | _ => none })
+  | "wrapInit", [o, f] => return wrapInit (o, f, x 0)
+  | "wrapIter", [o] => return Fi.itself o
+  | "wrapNext", [o] => return wrapNext o
+  | "guessM", [e] => return guessM e
+  | "appUri", [e] => return appUri e
+  | "reqUri", [e] => return reqUri (e, x 0)
+  | "shiftM", [e] => return shiftM e
+  | "setupTest", [e] => return setupTest e
+  | "hopM", [v] => return hopM (← kindsOf j, v)
+  | "stub", l => return stub l
+  | "dateM", [v] => return dateM v
+  | "readEnv", [.bool b] => return readEnv b
+  | s, _ => throw s
 def kop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let l ← left j
   let x := fun i => sixth l i
@@ -42,7 +78,7 @@ def kop (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "iisInit", [o] => return iisInit o
   | "finishResponse", [o] => return total (finishResponse o 400)
   | "simpleWrite", [o, d] => match bytesIn d with | some t => return total (simpleWrite (o, t) 400) | none => throw "simpleWrite"
-  | s, _ => throw s
+  | s, _ => kopHead j s args
 def run (_ : String) (j : Json) : Except String Json := do
   let script ← rl rans (← field j "script")
   let op ← kop j (← (← field j "op").getStr?) (← rl rv (← field j "args"))
