@@ -17,3 +17,79 @@ Objects/descrobject.c	1685	property_descr_get	FAITHFUL	yes	yes	yes	propertyDescr
 Objects/descrobject.c	1786	property_copy	FAITHFUL	yes	yes	yes	propertyCopy mirrors :1786-1821 whole; PropertyCopyAny pins the choice of each accessor for NULL or None, doc under getter_doc, the call of type(old) and its error, and prop_name, read after the call, stored only on a property result; returning old, None clearing, an exact property always, the old doc always, an early or missing name fail. Its _unique theorem shows the statement fixes the function on every input and state.
 Objects/descrobject.c	2000	property_traverse	FAITHFUL	-	-	-	Exclusion holds: Py_VISIT of the five fields only (:2000-2009), GC traversal policy
 Objects/descrobject.c	2012	property_clear	FAITHFUL	-	-	-	Exclusion holds: Py_CLEAR of the five fields only (:2012-2021), a tp_clear that only drops references
+Objects/descrobject.c	34	descr_name	FAITHFUL	yes	yes	yes	the name law gives d_name only when it is a str (subclass too) and NULL otherwise, both directions fixed
+Objects/descrobject.c	42	descr_repr	FAITHFUL	yes	yes	yes	both branches (class object, any other), '?' for a missing name and the uncut tp_name are fixed for every kind
+Objects/descrobject.c	56	method_repr	FAITHFUL	yes	yes	yes	one-line caller whose own word (method, member, attribute, slot wrapper) is in its own conjunct
+Objects/descrobject.c	62	member_repr	FAITHFUL	yes	yes	yes	one-line caller whose own word (method, member, attribute, slot wrapper) is in its own conjunct
+Objects/descrobject.c	68	getset_repr	FAITHFUL	yes	yes	yes	one-line caller whose own word (method, member, attribute, slot wrapper) is in its own conjunct
+Objects/descrobject.c	74	wrapperdescr_repr	FAITHFUL	yes	yes	yes	one-line caller whose own word (method, member, attribute, slot wrapper) is in its own conjunct
+Objects/descrobject.c	95	classmethod_get	FAITHFUL	yes	yes	yes	NULL type, neither given, no type, no subtype and METH_METHOD come in the order of the body with exact cut texts and the class handed to PyCMethod_New
+Objects/descrobject.c	163	member_get	FAITHFUL	yes	yes	yes	NULL object, type check, audit with object and C name before the read, and PyMember_GetOne are fixed in order with their failures
+Objects/descrobject.c	184	getset_get	FAITHFUL	yes	yes	yes	NULL object, type check, getter with closure and the 'is not readable' text without a getter are fixed
+Objects/descrobject.c	217	descr_setcheck	FAITHFUL	yes	yes	yes	same check and text as descr_check, value not looked at, no state changed
+Objects/descrobject.c	233	member_set	FAITHFUL	yes	yes	yes	check first, then PyMember_SetOne with the value or NULL, whose exception comes out
+Objects/descrobject.c	243	getset_set	FAITHFUL	yes	yes	yes	check first, then the setter with value or NULL and closure, else the 'is not writable' text
+Objects/descrobject.c	267	method_check_args	FAITHFUL	yes	yes	yes	no object, wrong type, keywords in this order, with an exception of _PyObject_FunctionStr in the place of the text and an empty kwnames accepted
+Objects/descrobject.c	298	method_enter_call	FAITHFUL	yes	yes	yes	the recursion guard runs first and its exception ends the call, else ml_meth is the answer
+Objects/descrobject.c	308	method_vectorcall_VARARGS	FAITHFUL	yes	yes	yes	checks, guard, then the C function with the object and the other arguments; keywords refused
+Objects/descrobject.c	333	method_vectorcall_VARARGS_KEYWORDS	FAITHFUL	yes	yes	yes	as VARARGS without the keyword check, and NULL (not an empty dict) for no keywords
+Objects/descrobject.c	369	method_vectorcall_FASTCALL_KEYWORDS_METHOD	FAITHFUL	yes	yes	yes	the class handed on is d_type and not the type of the object; kwnames go on unchanged, an empty tuple too
+Objects/descrobject.c	389	method_vectorcall_FASTCALL	FAITHFUL	yes	yes	yes	checks, guard, then object and all other arguments; keywords refused
+Objects/descrobject.c	408	method_vectorcall_FASTCALL_KEYWORDS	FAITHFUL	yes	yes	yes	checks, guard, then object, arguments and kwnames unchanged
+Objects/descrobject.c	427	method_vectorcall_NOARGS	FAITHFUL	yes	yes	yes	the count is checked behind type and keywords and before the guard, N without the object, NULL as argument
+Objects/descrobject.c	454	method_vectorcall_O	FAITHFUL	yes	yes	yes	too few and too many arguments give the exact text before the guard; one argument is handed on
+Objects/descrobject.c	491	classmethoddescr_call	FAITHFUL	yes	yes	yes	no argument, classmethod_get(NULL, arg) with its three errors, then the bound object called with the rest and the keywords
+Objects/descrobject.c	515	wrapperdescr_raw_call	FAITHFUL	yes	yes	yes	the flag chooses the call; without it NULL and an empty dict pass and anything else is the exact TypeError
+Objects/descrobject.c	536	wrapperdescr_call	FAITHFUL	yes	yes	yes	own texts for no argument and for a wrong type, real subtype check, then the raw call with the rest
+Objects/descrobject.c	577	method_get_doc	FAITHFUL	yes	yes	yes	forwards the right name, doc and (for a signature) flags or 0 to the outside helper, answer and exception kept
+Objects/descrobject.c	584	method_get_text_signature	FAITHFUL	yes	yes	yes	forwards the right name, doc and (for a signature) flags or 0 to the outside helper, answer and exception kept
+Objects/descrobject.c	593	calculate_qualname	FAITHFUL	yes	yes	yes	name checked before the class is asked, type of the answer checked, then the two texts joined, each step's exception kept
+Objects/descrobject.c	621	descr_get_qualname	FAITHFUL	yes	yes	yes	a stored value is given without a step; else the result, or NULL after an exception, replaces what was stored in the meantime, as in 3.15.2
+Objects/descrobject.c	656	member_get_doc	FAITHFUL	yes	yes	yes	None for a NULL doc, else a str of the whole C text; both branches fixed
+Objects/descrobject.c	672	getset_get_doc	FAITHFUL	yes	yes	yes	None for a NULL doc, else a str of the whole C text; both branches fixed
+Objects/descrobject.c	688	wrapperdescr_get_doc	FAITHFUL	yes	yes	yes	forwards the right name, doc and (for a signature) flags or 0 to the outside helper, answer and exception kept
+Objects/descrobject.c	695	wrapperdescr_get_text_signature	FAITHFUL	yes	yes	yes	forwards the right name, doc and (for a signature) flags or 0 to the outside helper, answer and exception kept
+Objects/descrobject.c	907	descr_new	FAITHFUL	yes	yes	yes	interned name, class and NULL qualname; a failed intern comes out and nothing is made
+Objects/descrobject.c	927	PyDescr_NewMethod	FAITHFUL	yes	yes	yes	the mask 0x28F and the seven conventions are fixed both ways, any other choice is the SystemError before anything is made
+Objects/descrobject.c	973	PyDescr_NewClassMethod	FAITHFUL	yes	yes	yes	descr_new with its own kind, name and structure, without a check
+Objects/descrobject.c	985	PyDescr_NewMember	FAITHFUL	yes	yes	yes	Py_RELATIVE_OFFSET refused first with the exact text, else descr_new with the member
+Objects/descrobject.c	1003	PyDescr_NewGetSet	FAITHFUL	yes	yes	yes	descr_new with its own kind, name and structure, without a check
+Objects/descrobject.c	1015	PyDescr_NewWrapper	FAITHFUL	yes	yes	yes	descr_new with its own kind, name and structure, without a check
+Objects/descrobject.c	1029	PyDescr_IsData	FAITHFUL	yes	yes	yes	the slot tp_descr_set of the type of the argument, no other step
+Objects/descrobject.c	1045	mappingproxy_len	FAITHFUL	yes	yes	yes	one-line forwarder; the operation, its argument (the mapping, not the proxy) and its result are fixed
+Objects/descrobject.c	1052	mappingproxy_getitem	FAITHFUL	yes	yes	yes	one-line forwarder; the operation, its argument (the mapping, not the proxy) and its result are fixed
+Objects/descrobject.c	1065	mappingproxy_or	FAITHFUL	yes	yes	yes	each side is unwrapped once when it is a proxy, order of the sides kept, result of PyNumber_Or kept
+Objects/descrobject.c	1077	mappingproxy_ior	FAITHFUL	yes	yes	yes	always the exact TypeError, the other operand not looked at
+Objects/descrobject.c	1089	mappingproxy_contains	FAITHFUL	yes	yes	yes	PyDict_Contains for an exact dict and PySequence_Contains for all else
+Objects/descrobject.c	1112	mappingproxy_get	FAITHFUL	yes	yes	yes	0, 1, 2 and more arguments have a conjunct each, None as default for the short call
+Objects/descrobject.c	1131	mappingproxy_keys	FAITHFUL	yes	yes	yes	one-line forwarder; the method name, no arguments and the unchanged answer are fixed
+Objects/descrobject.c	1138	mappingproxy_values	FAITHFUL	yes	yes	yes	one-line forwarder; the method name, no arguments and the unchanged answer are fixed
+Objects/descrobject.c	1145	mappingproxy_items	FAITHFUL	yes	yes	yes	one-line forwarder; the method name, no arguments and the unchanged answer are fixed
+Objects/descrobject.c	1152	mappingproxy_copy	FAITHFUL	yes	yes	yes	one-line forwarder; the method name, no arguments and the unchanged answer are fixed
+Objects/descrobject.c	1159	mappingproxy_reversed	FAITHFUL	yes	yes	yes	one-line forwarder; the method name, no arguments and the unchanged answer are fixed
+Objects/descrobject.c	1197	mappingproxy_getiter	FAITHFUL	yes	yes	yes	one-line forwarder; the operation, its argument (the mapping, not the proxy) and its result are fixed
+Objects/descrobject.c	1204	mappingproxy_hash	FAITHFUL	yes	yes	yes	one-line forwarder; the operation, its argument (the mapping, not the proxy) and its result are fixed
+Objects/descrobject.c	1211	mappingproxy_str	FAITHFUL	yes	yes	yes	one-line forwarder; the operation, its argument (the mapping, not the proxy) and its result are fixed
+Objects/descrobject.c	1218	mappingproxy_repr	FAITHFUL	yes	yes	yes	repr of the mapping inside 'mappingproxy(...)', its exception kept
+Objects/descrobject.c	1233	mappingproxy_richcompare	FAITHFUL	yes	yes	yes	orderings give NotImplemented without a step; the copy is made exactly for an exact dict against an object outside the four known types; operator kept
+Objects/descrobject.c	1264	mappingproxy_check_mapping	FAITHFUL	yes	yes	yes	no mp_subscript, a list or a tuple (subclasses too) give the exact text with the uncut type name
+Objects/descrobject.c	1287	mappingproxy_new_impl	FAITHFUL	yes	yes	yes	the check, then a new proxy with the very mapping
+Objects/descrobject.c	1304	PyDictProxy_New	FAITHFUL	yes	yes	yes	the check, then a new proxy with the very mapping
+Objects/descrobject.c	1383	wrapper_repr	FAITHFUL	yes	yes	yes	C name, uncut type name and the address of the object in hexadecimal are fixed
+Objects/descrobject.c	1411	wrapper_objclass	FAITHFUL	yes	yes	yes	one field: d_type of the wrapped descriptor, no state changed
+Objects/descrobject.c	1419	wrapper_name	FAITHFUL	yes	yes	yes	forwards the fields of the C structure of the wrapped descriptor, not d_name and not the object's own attributes
+Objects/descrobject.c	1427	wrapper_doc	FAITHFUL	yes	yes	yes	forwards the fields of the C structure of the wrapped descriptor, not d_name and not the object's own attributes
+Objects/descrobject.c	1434	wrapper_text_signature	FAITHFUL	yes	yes	yes	forwards the fields of the C structure of the wrapped descriptor, not d_name and not the object's own attributes
+Objects/descrobject.c	1442	wrapper_qualname	FAITHFUL	yes	yes	yes	descr_get_qualname of the wrapped descriptor, store included
+Objects/descrobject.c	1458	wrapper_call	FAITHFUL	yes	yes	yes	the raw call with the wrapper's own descriptor and object
+Objects/descrobject.c	1512	PyWrapper_New	FAITHFUL	yes	yes	yes	a new wrapper of the two arguments in the right places
+Objects/descrobject.c	1597	property_getter	HOLLOW	yes	no	yes	The English is false for a subclass whose doc was given: getter(), setter() and deleter() do not pass the doc of p on but the C field, which is None there; the Lean law is right (set by the coordinator from the reviewer's finding 1)
+Objects/descrobject.c	1607	property_setter	HOLLOW	yes	no	yes	The English is false for a subclass whose doc was given: getter(), setter() and deleter() do not pass the doc of p on but the C field, which is None there; the Lean law is right (set by the coordinator from the reviewer's finding 1)
+Objects/descrobject.c	1617	property_deleter	HOLLOW	yes	no	yes	The English is false for a subclass whose doc was given: getter(), setter() and deleter() do not pass the doc of p on but the C field, which is None there; the Lean law is right (set by the coordinator from the reviewer's finding 1)
+Objects/descrobject.c	1630	property_set_name	FAITHFUL	yes	yes	yes	two arguments store the second in the place of any old name and give None, any other number is the exact TypeError
+Objects/descrobject.c	1671	property_name	FAITHFUL	yes	yes	yes	stored name, else __name__ of the getter with AttributeError as no name, else no name; other exceptions kept
+Objects/descrobject.c	1721	property_descr_set	FAITHFUL	yes	yes	yes	value or deletion chooses the function, its call has the right arguments, and a missing one gives each of the texts with name and repr failures in order
+Objects/descrobject.c	1861	property_init_impl	FAITHFUL	yes	yes	yes	all fields forgotten, None and left-out arguments as NULL, doc given or from the getter with the note, field or attribute, and the exact condition for the forgotten AttributeError
+Objects/descrobject.c	1939	property_get__name__	FAITHFUL	yes	yes	yes	property_name with the exact AttributeError for no name, other exceptions kept
+Objects/descrobject.c	1954	property_set__name__	FAITHFUL	yes	yes	yes	any object stored, NULL for a deletion, never an exception
+Objects/descrobject.c	1962	property_get___isabstractmethod__	FAITHFUL	yes	yes	yes	getter, setter, deleter in order, each read at its time, truth asked, first true ends, exceptions kept

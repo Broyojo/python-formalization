@@ -15,3 +15,76 @@ Objects/funcobject.c	1535	cm_descr_get	FAITHFUL	yes	yes	yes	cmDescrGet mirrors :
 Objects/funcobject.c	1771	sm_dealloc	FAITHFUL	-	-	-	untracks, drops sm_callable and sm_dict, frees (:1771-1778); no weak references cleared, no finalizer of its own.
 Objects/funcobject.c	1781	sm_traverse	FAITHFUL	-	-	-	GC traversal, no-behaviour by policy (:1781-1787).
 Objects/funcobject.c	1790	sm_clear	FAITHFUL	-	-	-	tp_clear that only drops references (:1790-1796).
+Objects/funcobject.c	18	func_event_name	FAITHFUL	yes	yes	yes	All six event names are fixed for the numbers 0 to 5 of the header.
+Objects/funcobject.c	30	notify_func_watchers	FAITHFUL	yes	yes	yes	Active bits are read once, watchers are called from 0 to 7 with event, function and new value, and an exception is reported with the exact text before the next call; checked on 3.15.2.
+Objects/funcobject.c	53	handle_func_event	FAITHFUL	yes	yes	yes	Nothing without an active watcher, else the notification; only JIT and statistics are left out, by name.
+Objects/funcobject.c	82	PyFunction_AddWatcher	FAITHFUL	yes	yes	yes	First free place of 8, its bit and the number are fixed, and the RuntimeError text for a full table.
+Objects/funcobject.c	98	PyFunction_ClearWatcher	FAITHFUL	yes	yes	yes	Range check, empty-place check, both texts, and the clearing of place and bit are fixed.
+Objects/funcobject.c	116	_PyFunction_FromConstructor	FAITHFUL	yes	yes	yes	Module lookup with its exception, every field from the record, doc None, then the event CREATE.
+Objects/funcobject.c	157	PyFunction_NewWithQualName	FAITHFUL	yes	yes	yes	Doc, module, builtins, name and qualname in the C order with both failure paths; a hand-made code with CO_HAS_DOCSTRING and no constants is not named as a limit (see notes).
+Objects/funcobject.c	376	PyFunction_New	FAITHFUL	yes	yes	yes	The same as NewWithQualName with NULL for the qualname; the same unnamed exotic code object (see notes).
+Objects/funcobject.c	382	PyFunction_GetCode	FAITHFUL	yes	yes	yes	SystemError with file and line for a non-function, else the field itself.
+Objects/funcobject.c	392	PyFunction_GetGlobals	FAITHFUL	yes	yes	yes	SystemError with file and line for a non-function, else the field itself.
+Objects/funcobject.c	402	PyFunction_GetModule	FAITHFUL	yes	yes	yes	SystemError with file and line for a non-function, else the field itself or NULL without an exception.
+Objects/funcobject.c	412	PyFunction_GetDefaults	FAITHFUL	yes	yes	yes	SystemError with file and line for a non-function, else the field itself or NULL without an exception.
+Objects/funcobject.c	422	PyFunction_SetDefaults	FAITHFUL	yes	yes	yes	Both checks with texts, NULL refused, None as no value, the event before the store.
+Objects/funcobject.c	450	PyFunction_SetVectorcall	FAITHFUL	yes	yes	yes	The one visible store is fixed; the version reset is left out by name.
+Objects/funcobject.c	461	PyFunction_GetKwDefaults	FAITHFUL	yes	yes	yes	SystemError with file and line for a non-function, else the field itself or NULL without an exception.
+Objects/funcobject.c	471	PyFunction_SetKwDefaults	FAITHFUL	yes	yes	yes	Both checks with texts, NULL refused, None as no value, the event before the store.
+Objects/funcobject.c	500	PyFunction_GetClosure	FAITHFUL	yes	yes	yes	SystemError with file and line for a non-function, else the field itself or NULL without an exception.
+Objects/funcobject.c	510	PyFunction_SetClosure	FAITHFUL	yes	yes	yes	Non-function, None, tuple and the text with the name cut at 100 bytes are fixed, without an event and without a length check.
+Objects/funcobject.c	539	func_get_annotation_dict	FAITHFUL	yes	yes	yes	Stored dict, exact tuple turned into a new stored dict, __annotate__(1) with its type check and caching, and None are all fixed with failure paths.
+Objects/funcobject.c	586	PyFunction_GetAnnotations	FAITHFUL	yes	yes	yes	SystemError for a non-function, else exactly func_get_annotation_dict, None included.
+Objects/funcobject.c	596	PyFunction_SetAnnotations	FAITHFUL	yes	yes	yes	Both checks with texts, the store, and __annotate__ cleared, without an event.
+Objects/funcobject.c	644	func_get_code	FAITHFUL	yes	yes	yes	Audit event with function and name first, its exception kept, then the field (None when NULL where C does so) read after the hook.
+Objects/funcobject.c	655	func_set_code	FAITHFUL	yes	yes	yes	Type check, audit, free-variable count with text, warning on the three kind flags, event, store, in the C order; the stack level of the warning is not told.
+Objects/funcobject.c	709	func_get_name	FAITHFUL	yes	yes	yes	The stored object itself with no other effect.
+Objects/funcobject.c	716	func_set_name	FAITHFUL	yes	yes	yes	Deletion and non-str give the exact TypeError, a str is stored, and no event is told.
+Objects/funcobject.c	736	func_get_qualname	FAITHFUL	yes	yes	yes	The stored object itself with no other effect.
+Objects/funcobject.c	743	func_set_qualname	FAITHFUL	yes	yes	yes	Deletion and non-str give the exact TypeError, the event comes before the store.
+Objects/funcobject.c	764	func_get_doc	FAITHFUL	yes	yes	yes	The stored object, or None for NULL.
+Objects/funcobject.c	775	func_set_doc	FAITHFUL	yes	yes	yes	Any object is stored and a deletion stores NULL.
+Objects/funcobject.c	789	func_get_module	FAITHFUL	yes	yes	yes	The stored object, or None for NULL.
+Objects/funcobject.c	800	func_set_module	FAITHFUL	yes	yes	yes	Any object is stored and a deletion stores NULL.
+Objects/funcobject.c	814	func_get_defaults	FAITHFUL	yes	yes	yes	Audit event with function and name first, its exception kept, then the field (None when NULL where C does so) read after the hook.
+Objects/funcobject.c	827	func_set_defaults	FAITHFUL	yes	yes	yes	None equals deletion, type check, setattr or delattr audit event, watcher event, store, in the C order.
+Objects/funcobject.c	861	func_get_kwdefaults	FAITHFUL	yes	yes	yes	Audit event with function and name first, its exception kept, then the field (None when NULL where C does so) read after the hook.
+Objects/funcobject.c	875	func_set_kwdefaults	FAITHFUL	yes	yes	yes	None equals deletion, type check, setattr or delattr audit event, watcher event, store, in the C order.
+Objects/funcobject.c	917	function___annotate___get_impl	FAITHFUL	yes	yes	yes	The stored object, or None for NULL.
+Objects/funcobject.c	934	function___annotate___set_impl	FAITHFUL	yes	yes	yes	Deletion, None (annotations kept), a callable (annotations dropped) and the rest are fixed with both texts.
+Objects/funcobject.c	967	function___annotations___get_impl	FAITHFUL	yes	yes	yes	A new stored empty dict when there is nothing to ask, else the shared helper; the hypothesis Sound is a type invariant.
+Objects/funcobject.c	989	function___annotations___set_impl	FAITHFUL	yes	yes	yes	Type check with text, None and deletion as NULL, __annotate__ cleared.
+Objects/funcobject.c	1016	function___type_params___get_impl	FAITHFUL	yes	yes	yes	The stored tuple or the empty tuple.
+Objects/funcobject.c	1035	function___type_params___set_impl	FAITHFUL	yes	yes	yes	Deletion and non-tuple give the exact TypeError, else the store.
+Objects/funcobject.c	1050	_Py_set_function_type_params	FAITHFUL	yes	yes	yes	The tuple is stored and the same function is returned.
+Objects/funcobject.c	1105	func_new_impl	FAITHFUL	yes	yes	yes	All six checks in order with exact texts, first wrong cell, audit event, then the fields replaced after CREATE; the same unnamed exotic code object (see notes).
+Objects/funcobject.c	1237	func_repr	FAITHFUL	yes	yes	yes	The text with the qualname and the address is fixed.
+Objects/funcobject.c	1320	_PyFunction_VerifyStateless	FAITHFUL	yes	yes	yes	The five checks in order with texts and a raising repr, then the check of the code with its arguments.
+Objects/funcobject.c	1378	functools_copy_attr	FAITHFUL	yes	yes	yes	A missing attribute is left out, any other exception of the read and every one of the set comes out.
+Objects/funcobject.c	1391	functools_wraps	FAITHFUL	yes	yes	yes	Exactly the four attributes in order, each set before the next is read, stopping at an exception.
+Objects/funcobject.c	1412	descriptor_get_wrapped_attribute	FAITHFUL	yes	yes	yes	Dictionary first, then the attribute of the function, stored before it is returned, with each failure path.
+Objects/funcobject.c	1442	descriptor_set_wrapped_attribute	FAITHFUL	yes	yes	yes	Store or deletion in the dictionary only, KeyError turned into the exact AttributeError, other exceptions kept.
+Objects/funcobject.c	1544	cm_set_callable	FAITHFUL	yes	yes	yes	The same function does nothing; another is stored first and then its attributes are copied.
+Objects/funcobject.c	1557	cm_new	FAITHFUL	yes	yes	yes	Keyword check, argument count, new object of the given type, function and attributes, with exact texts and order.
+Objects/funcobject.c	1580	cm_init	FAITHFUL	yes	yes	yes	The same two checks with texts, then the store on the existing object, a no-op for the same function.
+Objects/funcobject.c	1601	cm_get___isabstractmethod__	FAITHFUL	yes	yes	yes	Optional attribute of the function, its truth as a bool, False when missing, both exceptions kept.
+Objects/funcobject.c	1615	cm_get___annotations__	FAITHFUL	yes	yes	yes	The helper is fixed for the function held and for this very name, caching included.
+Objects/funcobject.c	1622	cm_set___annotations__	FAITHFUL	yes	yes	yes	The helper is fixed for this very name and type name, deletion included.
+Objects/funcobject.c	1628	cm_get___annotate__	FAITHFUL	yes	yes	yes	The helper is fixed for the function held and for this very name, caching included.
+Objects/funcobject.c	1635	cm_set___annotate__	FAITHFUL	yes	yes	yes	The helper is fixed for this very name and type name, deletion included.
+Objects/funcobject.c	1655	cm_repr	FAITHFUL	yes	yes	yes	The exact text around repr(f), whose exception comes out.
+Objects/funcobject.c	1727	PyClassMethod_New	FAITHFUL	yes	yes	yes	A new object of the type itself with the function stored and its attributes copied, exceptions kept.
+Objects/funcobject.c	1799	sm_descr_get	FAITHFUL	yes	yes	yes	The function itself for every object and type.
+Objects/funcobject.c	1806	sm_set_callable	FAITHFUL	yes	yes	yes	The same function does nothing; another is stored first and then its attributes are copied.
+Objects/funcobject.c	1819	sm_new	FAITHFUL	yes	yes	yes	Keyword check, argument count, new object of the given type, function and attributes, with exact texts and order.
+Objects/funcobject.c	1842	sm_init	FAITHFUL	yes	yes	yes	The same two checks with texts, then the store on the existing object, a no-op for the same function.
+Objects/funcobject.c	1857	sm_call	FAITHFUL	yes	yes	yes	The function is called with the same arguments and keywords, and its answer or exception comes out.
+Objects/funcobject.c	1870	sm_get___isabstractmethod__	FAITHFUL	yes	yes	yes	Optional attribute of the function, its truth as a bool, False when missing, both exceptions kept.
+Objects/funcobject.c	1884	sm_get___annotations__	FAITHFUL	yes	yes	yes	The helper is fixed for the function held and for this very name, caching included.
+Objects/funcobject.c	1891	sm_set___annotations__	FAITHFUL	yes	yes	yes	The helper is fixed for this very name and type name, deletion included.
+Objects/funcobject.c	1897	sm_get___annotate__	FAITHFUL	yes	yes	yes	The helper is fixed for the function held and for this very name, caching included.
+Objects/funcobject.c	1904	sm_set___annotate__	FAITHFUL	yes	yes	yes	The helper is fixed for this very name and type name, deletion included.
+Objects/funcobject.c	1923	sm_repr	FAITHFUL	yes	yes	yes	The exact text around repr(f), whose exception comes out.
+Objects/funcobject.c	1993	PyStaticMethod_New	FAITHFUL	yes	yes	yes	A new object of the type itself with the function stored and its attributes copied, exceptions kept.
+Objects/funcobject.c	2009	_PyClassMethod_GetFunc	FAITHFUL	yes	yes	yes	The function held is returned itself.
+Objects/funcobject.c	2016	_PyStaticMethod_GetFunc	FAITHFUL	yes	yes	yes	The function held is returned itself.

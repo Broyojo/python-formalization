@@ -6,3 +6,21 @@ Objects/classobject.c	281	method_hash	FAITHFUL	yes	yes	yes	methodHashC mirrors :
 Objects/classobject.c	298	method_traverse	FAITHFUL	-	-	-	Exclusion holds: Py_VISIT of im_func and im_self only; GC traversal policy.
 Objects/classobject.c	415	instancemethod_dealloc	FAITHFUL	-	-	-	Exclusion holds: untrack, Py_DECREF of the function and PyObject_GC_Del only; no PyObject_ClearWeakRefs and no finalizer call.
 Objects/classobject.c	422	instancemethod_traverse	FAITHFUL	-	-	-	Exclusion holds: Py_VISIT of the function only; GC traversal policy.
+Objects/classobject.c	26	PyMethod_Function	FAITHFUL	yes	yes	yes	SystemError with file and line for another object, else the right field.
+Objects/classobject.c	36	PyMethod_Self	FAITHFUL	yes	yes	yes	SystemError with file and line for another object, else the right field.
+Objects/classobject.c	47	method_vectorcall	FAITHFUL	yes	yes	yes	The object goes in front of the arguments, keywords are kept, answer and exception come out.
+Objects/classobject.c	65	PyMethod_New	FAITHFUL	yes	yes	yes	NULL gives the SystemError, anything else (None too) a new method with both fields.
+Objects/classobject.c	91	method___reduce___impl	FAITHFUL	yes	yes	yes	Name, private-name test, mangling with the right class and the pair are fixed; names with dots, only underscores and a non-str agree with symtable.c and with 3.15.2.
+Objects/classobject.c	143	method_get_doc	FAITHFUL	yes	yes	yes	__doc__ of the function is asked, and its exception comes out.
+Objects/classobject.c	155	method_getattro	FAITHFUL	yes	yes	yes	Type first, bound with object and type when it is a descriptor, else as it is, then the function; no exception is swallowed.
+Objects/classobject.c	253	method_repr	FAITHFUL	yes	yes	yes	__qualname__, then __name__ only when it is missing, ? for a non-str, then repr of the object, exceptions in order.
+Objects/classobject.c	307	method_descr_get	FAITHFUL	yes	yes	yes	The method itself for every argument.
+Objects/classobject.c	347	PyInstanceMethod_New	FAITHFUL	yes	yes	yes	A new object of any function, without a check.
+Objects/classobject.c	358	PyInstanceMethod_Function	FAITHFUL	yes	yes	yes	SystemError with file and line for another object, else the right field.
+Objects/classobject.c	376	instancemethod_get_doc	FAITHFUL	yes	yes	yes	__doc__ of the function is asked, and its exception comes out.
+Objects/classobject.c	388	instancemethod_getattro	FAITHFUL	yes	yes	yes	Type first, bound with object and type when it is a descriptor, else as it is, then the function; no exception is swallowed.
+Objects/classobject.c	428	instancemethod_call	FAITHFUL	yes	yes	yes	The function is called with the same tuple and keywords, nothing in front.
+Objects/classobject.c	434	instancemethod_descr_get	FAITHFUL	yes	yes	yes	NULL gives the function, any object a new method of both.
+Objects/classobject.c	444	instancemethod_richcompare	FAITHFUL	yes	yes	yes	NotImplemented cases, one comparison of the functions, its exception, and the bool for == and != are fixed.
+Objects/classobject.c	469	instancemethod_repr	FAITHFUL	yes	yes	yes	__name__ or ?, the address, and the SystemError line of the second report for another object.
+Objects/classobject.c	504	instancemethod_new_impl	FAITHFUL	yes	yes	yes	The callable check with its text, then a new object.
