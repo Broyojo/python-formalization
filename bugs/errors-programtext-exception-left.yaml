@@ -1,5 +1,5 @@
 id: errors-programtext-exception-left
-title: "PyErr_ProgramTextObject() gives a line and leaves a UnicodeDecodeError set"
+title: "PyErr_ProgramTextObject() gives a line, or NULL for a missing line, and leaves a UnicodeDecodeError set"
 priority: P4
 kind: internal-error
 status: known
@@ -10,7 +10,9 @@ summary: |
   To find the encoding of the file, the tokenizer reads its first two lines. When it has found one (a byte order mark or a
   coding cookie) and then meets a byte that is no UTF-8, it leaves a UnicodeDecodeError set and still returns the encoding.
   _PyErr_ProgramDecodedTextObject() clears the exception only when no encoding was found, so it returns the line with an
-  exception set.
+  exception set. For a line number above the lines of the file, and when lseek() fails (a pipe), it returns NULL with the
+  exception set, against the same sentence of the documentation. A file with a byte order mark and one line that is no
+  comment has it too.
 likelihood: |
   Low. It takes a damaged source file. A SyntaxError of compile() for the name of such a file is not disturbed.
 maybe_intended: |
@@ -27,12 +29,18 @@ reproducer: |
       try:
           print(repr(text(name, 1)))
       except UnicodeDecodeError as e:
-          print(e)
+          print("line 1:", e)
+          try:
+              print("line 9:", text(name, 9))
+          except UnicodeDecodeError as e:
+              print("line 9:", e)
+          except ValueError as e:  # ctypes: NULL without an exception
+              print("line 9:", e)
           print("REPRODUCED errors-programtext-exception-left")
 expected: |
-  '# coding: utf-8\n', without an exception.
+  '# coding: utf-8\n', without an exception, for line 1; NULL without an exception for line 9.
 observed: |
-  UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 2: invalid start byte
+  UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 2: invalid start byte, for line 1 and for line 9.
   python3 3.15.2 and python3.14 3.14.4, twice each: REPRODUCED. main (3.16.0a2+dev), twice: the line, no exception.
 promised_by: |
   Doc/c-api/exceptions.rst:362-363: "On success, this function returns a Python string object with the found line. On

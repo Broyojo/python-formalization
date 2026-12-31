@@ -1,5 +1,5 @@
 id: traceback-dump-cut-silently
-title: "faulthandler ends a stack of more than 100 frames without a word: the text \"plus N frames\" cannot be reached"
+title: "Regression in 3.13: faulthandler ends a stack of more than 100 frames without a word: the text \"plus N frames\" cannot be reached"
 priority: P4
 kind: wrong-result
 status: new
@@ -10,12 +10,13 @@ summary: |
   dump_traceback() writes at most 100 frames. The source has a text for the rest, "plus N frames", but only for a depth
   above 100, and the loop ends at 100, so nothing is ever written. A stack of exactly 100 frames and one of 1000 look
   alike, while the dump says so when it leaves out threads ("..."), characters of a name ("...") or C calls
-  ("<truncated rest of calls>").
+  ("<truncated rest of calls>"). This is a regression: 3.11 and 3.12 write "  ..." there.
 likelihood: |
   High for a crash in deep recursion, which is where faulthandler is used; the harm is small: a reader may take the
   hundredth frame for the outermost one.
 maybe_intended: |
-  The limit is documented; that nothing tells of it is not. The branch with the text shows that it was meant to be told.
+  No. The limit is documented; that nothing tells of it is not. 3.12 told of it, the commit that took this away is about
+  other things and does not mention it, and the branch with the text shows that it was meant to be told.
 reproducer: |
   import faulthandler, tempfile
   def f(n):
@@ -39,11 +40,15 @@ promised_by: |
   100 frames per thread, and 100 threads".
 cause: |
   Python/traceback.c:1135-1142: depth grows by one in each turn and the loop breaks as soon as MAX_FRAME_DEPTH <= depth, so
-  that MAX_FRAME_DEPTH < depth is never true there.
+  that MAX_FRAME_DEPTH < depth is never true there. Until 3.12 the line was PUTS(fd, "  ...\n") (v3.12.0, traceback.c:1240).
+  Commit 17b73ab99ef12f89d41acec7500a244e68b1aaa4 (GH-113944, "GH-113655: Lower the C recursion limit on various
+  platforms", 2024-01-16, first in 3.13) put the branch in its place.
 possible_fix: |
   Count the frames that are left, with a limit, or write "  ...\n" when the depth is reached and a frame is left.
 duplicates:
-  issues: []
+  issues:
+    - "python/cpython#124265 and its pull request GH-124272 (both closed): near, but about another line of the same loop, the test `if (frame == NULL) break;` behind frame = frame->previous. The author proposed to delete it as redundant; the tests of faulthandler failed without it, a member answered that the test is needed, and the issue was closed as not planned. The branch \"plus N frames\" stands in the code that it quotes and is not discussed."
+    - "python/cpython#113655 and GH-113944 (merged): the change that brought the branch; neither names it."
   queries:
     - "gh search issues --include-prs MAX_FRAME_DEPTH traceback"
     - "gh search issues --include-prs faulthandler truncated frames"

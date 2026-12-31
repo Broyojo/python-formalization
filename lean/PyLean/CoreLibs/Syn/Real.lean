@@ -78,8 +78,8 @@ def world : World V Out where
   fopen f := match file G f with | some f => ret f.bytes | none => raiseX 25 [] .none
   findEncoding f := fun s => match file G f with
     | none => (.ok none, s)
-    | some f => if f.enc = some (codes "utf-8") ∧ bad f.bytes = true ∧ (f.bytes.take 3 = [239, 187, 191] → (line f.bytes).2 ≠ []) then
-        -- A file of one line behind a byte order mark is not checked.
+    | some f => if f.enc = some (codes "utf-8") ∧ bad f.bytes = true ∧ (f.bytes.take 3 = [239, 187, 191] → (line f.bytes).2 ≠ [] ∨ f.bytes.getD 3 35 ≠ 35) then
+        -- A file of one line behind a byte order mark is not checked when this line is a comment.
         -- The tokenizer reads on after the cookie, and its UnicodeDecodeError stays set.
         let (e, s) := newExc ⟨7, [], .none, [], false⟩ s; (.ok f.enc, { s with cur := some e })
       else (.ok f.enc, s)

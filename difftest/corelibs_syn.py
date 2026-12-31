@@ -181,6 +181,8 @@ def gen_case(rng):
             b += rng.choice([[10], [10], [10], [13], [13, 10], [10, 10]])
         if rng.random() < 0.4:
             b += [35] + chars()
+        if b[:3] == [239, 187, 191] and b[3:4] == [35] and rng.random() < 0.3:
+            b[3] = 120
         files.append({"name": name, "bytes": b, "enc": cookie})
     classes = []
     for k in range(rng.choice([0, 1, 2, 3])):
