@@ -9,7 +9,7 @@ Objects/typevarobject.c	162	167	constevaluator_clear	constevaluator_clear(PyObje
 Objects/typevarobject.c	170	174	constevaluator_repr	constevaluator_repr(PyObject *self)	todo		
 Objects/typevarobject.c	177	225	constevaluator_call	constevaluator_call(PyObject *self, PyObject *args, PyObject *kwargs)	todo		
 Objects/typevarobject.c	228	240	constevaluator_alloc	constevaluator_alloc(PyObject *value)	todo		
-Objects/typevarobject.c	268	332	_Py_typing_type_repr	_Py_typing_type_repr(PyUnicodeWriter *writer, PyObject *p)	todo		
+Objects/typevarobject.c	268	332	_Py_typing_type_repr	_Py_typing_type_repr(PyUnicodeWriter *writer, PyObject *p)	todo	typing-type-repr	awaiting re-review: new model, Gal/
 Objects/typevarobject.c	336	351	call_typing_func_object	call_typing_func_object(const char *name, PyObject **args, size_t nargs)	todo		
 Objects/typevarobject.c	354	368	type_check	type_check(PyObject *arg, const char *msg)	todo		
 Objects/typevarobject.c	379	388	make_union	make_union(PyObject *self, PyObject *other)	todo		changed-in-3.15:

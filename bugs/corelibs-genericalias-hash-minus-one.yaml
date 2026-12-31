@@ -1,0 +1,49 @@
+id: corelibs-genericalias-hash-minus-one
+title: "hash() of a types.GenericAlias is a SystemError when the hashes of origin and arguments are complements"
+priority: P3
+kind: internal-error
+status: known
+module: corelibs
+files: [Objects/genericaliasobject.c]
+functions: ["ga_hash"]
+summary: |
+  ga_hash() gives h0 ^ h1, the exclusive or of the hashes of origin and arguments. When h1 == ~h0 this is -1, which the
+  interpreter takes for an exception, and none is set: hash(alias) is a SystemError.
+likelihood: |
+  Very low by chance. It takes an origin whose hash is chosen, such as an int or a class whose metaclass has __hash__.
+maybe_intended: |
+  No. Reported and fixed upstream after 3.15.2 was released.
+reproducer: |
+  from types import GenericAlias
+  args = (6,)
+  a = GenericAlias(~hash(args), args)
+  try:
+      print(hash(a))
+  except SystemError as e:
+      print(e)
+      print('REPRODUCED corelibs-genericalias-hash-minus-one')
+expected: |
+  A number.
+observed: |
+  SystemError: <built-in function hash> returned NULL without setting an exception
+  python3 3.15.2, main (3.16.0a2+dev, build of October 2026, before the fix) and python3.14 3.14.4, twice each: REPRODUCED.
+promised_by: |
+  Doc/c-api/typeobj.rst:1004-1006, tp_hash: "The value -1 should not be returned as a normal return value; when an error
+  occurs during the computation of the hash value, the function should set an exception and return -1."
+cause: |
+  Objects/genericaliasobject.c:642 returns h0 ^ h1 without a look at -1.
+possible_fix: |
+  Done upstream: `return result == -1 ? -2 : result`.
+duplicates:
+  issues:
+    - "python/cpython#164370 (closed 2026-12-23): the same finding, with a metaclass. Fixed by GH-164371; backports GH-164406 (3.15) and GH-164407 (3.14)."
+  queries:
+    - "gh search issues --include-prs GenericAlias hash: gh-164370 and its pull requests"
+    - "gh search issues --include-prs GenericAlias hash SystemError"
+    - "gh search issues --include-prs ga_hash"
+    - "gh search issues --include-prs GenericAlias returned NULL without setting"
+  main: |
+    Objects/genericaliasobject.c of main, read on 2026-12-31: fixed.
+lean:
+  property: PyLean.CoreLibs.Gal.HashIsAnswer
+  theorem: PyLean.CoreLibs.Gal.hashIsAnswer_refuted
