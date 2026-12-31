@@ -5,6 +5,7 @@ After each call the test shows the answer, the exception that is set, what the m
 _PyErr_RaiseSyntaxError() is reached through _PyErr_EmitSyntaxWarning(): python3 does not export it."""
 
 import atexit
+import gc
 import importlib.util
 import os
 import shutil
@@ -94,7 +95,12 @@ def step(o):
         a = null(dec(o[2]))
         if op == "decoded":
             b, nums = raw(o[4]), [o[3]]
-    r, S.cur = [N if x is shim.NULL else x for x in shim.run(op, cur, a, b, *nums, *[0] * (4 - len(nums)))]
+    # A collection that runs while the exception of the tokenizer is left set (errors-programtext-exception-left) reports and drops it, at a time that no case fixes.
+    gc.disable()
+    try:
+        r, S.cur = [N if x is shim.NULL else x for x in shim.run(op, cur, a, b, *nums, *[0] * (4 - len(nums)))]
+    finally:
+        gc.enable()
     if type(S.cur) is UnicodeDecodeError:
         # the one of the tokenizer, whose args are not compared
         S.cur.args = ()
