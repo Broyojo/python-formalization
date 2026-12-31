@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Objects/call.c	14	21	null_error	null_error(PyThreadState *tstate)	todo	ccall-results	awaiting re-review 2026-12-31: both cases, with an exception set already and without, in model, law, callers and difftest
+Objects/call.c	14	21	null_error	null_error(PyThreadState *tstate)	modelled	ccall-results	
 Objects/call.c	25	71	_Py_CheckFunctionResult	_Py_CheckFunctionResult(PyThreadState *tstate, PyObject *callable, PyObject *result, const char *where)	modelled	ccall-results	
 Objects/call.c	75	95	_Py_CheckSlotResult	_Py_CheckSlotResult(PyObject *obj, const char *slot_name, int success)	modelled	ccall-results	
 Objects/call.c	102	107	PyObject_CallNoArgs	PyObject_CallNoArgs(PyObject *func)	modelled	ccall-vectorcall	

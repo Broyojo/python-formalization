@@ -6,7 +6,7 @@ Objects/genericaliasobject.c	91	ga_repr	FAITHFUL	yes	yes	yes	Star, origin, exact
 Objects/genericaliasobject.c	150	tuple_index	FAITHFUL	yes	yes	yes	First place by identity among the first len places, else -1, with NULL places admitted.
 Objects/genericaliasobject.c	161	tuple_add	FAITHFUL	yes	yes	yes	Writes at place len and gives 1 for a new object, else changes nothing and gives 0.
 Objects/genericaliasobject.c	171	tuple_extend	FAITHFUL	yes	yes	yes	The size, the places written and the next index are fixed for every tuple with one free place, which is the shape that both callers have.
-Objects/genericaliasobject.c	187	_Py_make_parameters	HOLLOW	yes	no	yes	The English says that the answer is a new tuple, which is false without type variables: list[int].__parameters__ is dict[int, int].__parameters__, the one empty tuple; the Lean law does not claim it (set by the coordinator from the reviewer's note)
+Objects/genericaliasobject.c	187	_Py_make_parameters	FAITHFUL	yes	yes	yes	The step law fixes order, recursion, attributes asked and what is kept; the sentence about the empty tuple is true and the deep laws cover parameters that are not made yet.
 Objects/genericaliasobject.c	278	subs_tvars	FAITHFUL	yes	yes	yes	The values passed to obj[...] are fixed by a separate specification (picked), TypeVarTuple values spliced and foreign parameters kept; obj[...] itself is outside, and the deep law has no nested alias (note).
 Objects/genericaliasobject.c	329	_is_unpacked_typevartuple	FAITHFUL	yes	yes	yes	Class gives false without a question, a missing attribute false, else the truth, exceptions come out.
 Objects/genericaliasobject.c	344	_unpacked_tuple_args	FAITHFUL	yes	yes	yes	The fast path for a starred tuple alias, the attribute otherwise and None as nothing are all fixed.
@@ -24,8 +24,8 @@ Objects/genericaliasobject.c	775	ga_instancecheck	FAITHFUL	yes	yes	yes	Constant 
 Objects/genericaliasobject.c	783	ga_subclasscheck	FAITHFUL	yes	yes	yes	Constant body with exact text, arguments not looked at, state unchanged.
 Objects/genericaliasobject.c	791	ga_reduce	FAITHFUL	yes	yes	yes	Both forms with the order alias, iterator, builtin next, and the type of the alias in the plain form.
 Objects/genericaliasobject.c	809	ga_dir	FAITHFUL	yes	yes	yes	The nine names in order, each asked for and appended when missing, exceptions come out.
-Objects/genericaliasobject.c	863	ga_parameters_lock_held	HOLLOW	yes	no	yes	The English says that the answer is a new tuple, which is false without type variables: list[int].__parameters__ is dict[int, int].__parameters__, the one empty tuple; the Lean law does not claim it (set by the coordinator from the reviewer's note)
-Objects/genericaliasobject.c	877	ga_parameters	HOLLOW	yes	no	yes	The English says that the answer is a new tuple, which is false without type variables: list[int].__parameters__ is dict[int, int].__parameters__, the one empty tuple; the Lean law does not claim it (set by the coordinator from the reviewer's note)
+Objects/genericaliasobject.c	863	ga_parameters_lock_held	FAITHFUL	yes	yes	yes	The step law fixes order, recursion, attributes asked and what is kept; the sentence about the empty tuple is true and the deep laws cover parameters that are not made yet.
+Objects/genericaliasobject.c	877	ga_parameters	FAITHFUL	yes	yes	yes	The step law fixes order, recursion, attributes asked and what is kept; the sentence about the empty tuple is true and the deep laws cover parameters that are not made yet.
 Objects/genericaliasobject.c	887	ga_unpacked_tuple_args	FAITHFUL	yes	yes	yes	The arguments for a starred tuple alias, None for each other one.
 Objects/genericaliasobject.c	906	setup_ga	FAITHFUL	yes	yes	yes	A tuple or an instance of a subclass is taken itself, anything else becomes a tuple of one, and the five fields are fixed.
 Objects/genericaliasobject.c	933	ga_new	FAITHFUL	yes	yes	yes	Keywords before the count, both texts, the class of the call kept.

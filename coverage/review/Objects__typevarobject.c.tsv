@@ -1,2 +1,106 @@
 file	line	name	verdict	mirror	property	settled	reason
 Objects/typevarobject.c	268	_Py_typing_type_repr	FAITHFUL	yes	yes	yes	Each branch in order, __args__ only after __origin__, None or missing names to repr(), builtins without module, and each exception comes out.
+Objects/typevarobject.c	78	NoDefault_repr	FAITHFUL	yes	yes	yes	constant body: exact str or exception for every argument, arguments not looked at, state unchanged but for the new str
+Objects/typevarobject.c	84	NoDefault_reduce	FAITHFUL	yes	yes	yes	constant body: exact str or exception for every argument, arguments not looked at, state unchanged but for the new str
+Objects/typevarobject.c	95	nodefault_new	FAITHFUL	yes	yes	yes	empty args and keywords give the one NoDefault, anything else the exact TypeError
+Objects/typevarobject.c	105	nodefault_dealloc	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	140	constevaluator_dealloc	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	154	constevaluator_traverse	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	162	constevaluator_clear	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	170	constevaluator_repr	FAITHFUL	yes	yes	yes	the repr of the value inside the fixed text, with the exception of that repr
+Objects/typevarobject.c	177	constevaluator_call	FAITHFUL	yes	yes	yes	keyword check, argument count, C int range with three texts, format 4 with the tuple loop, any other int gives the value itself; matches the interpreter
+Objects/typevarobject.c	228	constevaluator_alloc	FAITHFUL	yes	yes	yes	a new evaluator that holds this value, tied to later reads by Deep.bounded
+Objects/typevarobject.c	336	call_typing_func_object	FAITHFUL	yes	yes	yes	import, attribute and call in this order with these arguments, each exception comes out
+Objects/typevarobject.c	354	type_check	FAITHFUL	yes	yes	yes	None gives its class without typing, everything else goes to typing._type_check(arg, msg)
+Objects/typevarobject.c	379	make_union	FAITHFUL	yes	yes	yes	union of the new tuple (left, right), and its exception
+Objects/typevarobject.c	391	caller	FAITHFUL	yes	yes	yes	all four ways to None and the module of the function are in CallerAt
+Objects/typevarobject.c	409	unpack	FAITHFUL	yes	yes	yes	typing.Unpack[x] with the three failure points
+Objects/typevarobject.c	427	contains_typevartuple	FAITHFUL	yes	yes	yes	true exactly when an item has the exact class TypeVarTuple
+Objects/typevarobject.c	441	unpack_typevartuples	FAITHFUL	yes	yes	yes	the same tuple without a TypeVarTuple, else a new one with Unpack[Ts] in place, first exception in the order of the items
+Objects/typevarobject.c	474	typevar_dealloc	FAITHFUL	yes	yes	yes	fields given back in order, then the dict, then the weak references, then the memory
+Objects/typevarobject.c	496	typevar_traverse	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	511	typevar_clear	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	526	typevar_repr	FAITHFUL	yes	yes	yes	the name itself with infer_variance, else +, - or ~ before the text of the name, covariant first
+Objects/typevarobject.c	547	typevar_bound	FAITHFUL	yes	yes	yes	value, else evaluator called once and its answer kept, NULL written behind an exception, right answer when both are missing; re-entrant reads confirmed on 3.15.2
+Objects/typevarobject.c	562	typevar_default	FAITHFUL	yes	yes	yes	value, else evaluator called once and its answer kept, NULL written behind an exception, right answer when both are missing; re-entrant reads confirmed on 3.15.2
+Objects/typevarobject.c	577	typevar_constraints	FAITHFUL	yes	yes	yes	value, else evaluator called once and its answer kept, NULL written behind an exception, right answer when both are missing; re-entrant reads confirmed on 3.15.2
+Objects/typevarobject.c	592	typevar_evaluate_bound	FAITHFUL	yes	yes	yes	evaluator itself, else a new constant evaluator for the value, else None, nothing computed
+Objects/typevarobject.c	605	typevar_evaluate_constraints	FAITHFUL	yes	yes	yes	evaluator itself, else a new constant evaluator for the value, else None, nothing computed
+Objects/typevarobject.c	618	typevar_evaluate_default	FAITHFUL	yes	yes	yes	evaluator itself, else a new constant evaluator for the value, else None, nothing computed
+Objects/typevarobject.c	641	typevar_alloc	FAITHFUL	yes	yes	yes	every field of the new object is fixed, and __module__ is set only when a module is given, with its exception
+Objects/typevarobject.c	694	typevar_new_impl	FAITHFUL	yes	yes	yes	name, flags, bound through typing, one constraint, constraints with bound, in the order of the source with exact texts and defaults of the short call
+Objects/typevarobject.c	761	typevar_typing_subst_impl	FAITHFUL	yes	yes	yes	call of the named function of typing with exactly these arguments, exceptions come out
+Objects/typevarobject.c	779	typevar_typing_prepare_subst_impl	FAITHFUL	yes	yes	yes	index, length, the three cases i<n, i=n, i>n, lazy default and concatenation, and the text with str() of the alias that can raise
+Objects/typevarobject.c	835	typevar_reduce_impl	FAITHFUL	yes	yes	yes	gives the name field itself and changes nothing
+Objects/typevarobject.c	848	typevar_has_default_impl	FAITHFUL	yes	yes	yes	True for an evaluator or a value other than NoDefault, else False, nothing computed
+Objects/typevarobject.c	859	typevar_mro_entries	FAITHFUL	yes	yes	yes	constant body: exact str or exception for every argument, arguments not looked at, state unchanged but for the new str
+Objects/typevarobject.c	953	paramspecattr_dealloc	FAITHFUL	yes	yes	yes	origin given back, then the weak references, then the memory
+Objects/typevarobject.c	968	paramspecattr_traverse	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	976	paramspecattr_clear	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	984	paramspecattr_richcompare	FAITHFUL	yes	yes	yes	exact class and operator tests, else NotImplemented; the comparison of the origins is given on as it is
+Objects/typevarobject.c	1003	paramspecattr_new	FAITHFUL	yes	yes	yes	a new object of the given class with this origin
+Objects/typevarobject.c	1015	paramspecargs_repr	FAITHFUL	yes	yes	yes	name of an exact ParamSpec without sign, else repr of the origin with its exception, and the right suffix
+Objects/typevarobject.c	1037	paramspecargs_new_impl	FAITHFUL	yes	yes	yes	a new object of the given class with this origin
+Objects/typevarobject.c	1044	paramspecargs_mro_entries	FAITHFUL	yes	yes	yes	constant body: exact str or exception for every argument, arguments not looked at, state unchanged but for the new str
+Objects/typevarobject.c	1095	paramspeckwargs_repr	FAITHFUL	yes	yes	yes	name of an exact ParamSpec without sign, else repr of the origin with its exception, and the right suffix
+Objects/typevarobject.c	1117	paramspeckwargs_new_impl	FAITHFUL	yes	yes	yes	a new object of the given class with this origin
+Objects/typevarobject.c	1124	paramspeckwargs_mro_entries	FAITHFUL	yes	yes	yes	constant body: exact str or exception for every argument, arguments not looked at, state unchanged but for the new str
+Objects/typevarobject.c	1175	paramspec_dealloc	FAITHFUL	yes	yes	yes	fields given back in order, then the dict, then the weak references, then the memory
+Objects/typevarobject.c	1194	paramspec_traverse	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	1206	paramspec_clear	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	1218	paramspec_repr	FAITHFUL	yes	yes	yes	the name itself with infer_variance, else +, - or ~ before the text of the name, covariant first
+Objects/typevarobject.c	1240	paramspec_args	FAITHFUL	yes	yes	yes	a new object of the right class at each read, with the ParamSpec as origin
+Objects/typevarobject.c	1247	paramspec_kwargs	FAITHFUL	yes	yes	yes	a new object of the right class at each read, with the ParamSpec as origin
+Objects/typevarobject.c	1254	paramspec_default	FAITHFUL	yes	yes	yes	value, else evaluator called once and its answer kept, NULL written behind an exception, right answer when both are missing; re-entrant reads confirmed on 3.15.2
+Objects/typevarobject.c	1269	paramspec_evaluate_default	FAITHFUL	yes	yes	yes	evaluator itself, else a new constant evaluator for the value, else None, nothing computed
+Objects/typevarobject.c	1290	paramspec_alloc	FAITHFUL	yes	yes	yes	every field of the new object is fixed, and __module__ is set only when a module is given, with its exception
+Objects/typevarobject.c	1331	paramspec_new_impl	FAITHFUL	yes	yes	yes	name and flag checks in order, bound and default taken unchecked, defaults of the short call and module of the caller fixed
+Objects/typevarobject.c	1364	paramspec_typing_subst_impl	FAITHFUL	yes	yes	yes	call of the named function of typing with exactly these arguments, exceptions come out
+Objects/typevarobject.c	1382	paramspec_typing_prepare_subst_impl	FAITHFUL	yes	yes	yes	call of the named function of typing with exactly these arguments, exceptions come out
+Objects/typevarobject.c	1398	paramspec_reduce_impl	FAITHFUL	yes	yes	yes	gives the name field itself and changes nothing
+Objects/typevarobject.c	1410	paramspec_has_default_impl	FAITHFUL	yes	yes	yes	True for an evaluator or a value other than NoDefault, else False, nothing computed
+Objects/typevarobject.c	1421	paramspec_mro_entries	FAITHFUL	yes	yes	yes	constant body: exact str or exception for every argument, arguments not looked at, state unchanged but for the new str
+Objects/typevarobject.c	1517	typevartuple_dealloc	FAITHFUL	yes	yes	yes	fields given back in order, then the dict, then the weak references, then the memory
+Objects/typevarobject.c	1535	unpack_iter	FAITHFUL	yes	yes	yes	iterator of a new tuple with the one item Unpack[self], failure paths included
+Objects/typevarobject.c	1553	typevartuple_repr	FAITHFUL	yes	yes	yes	the name itself with infer_variance, else +, - or ~ before the text of the name, covariant first
+Objects/typevarobject.c	1575	typevartuple_alloc	FAITHFUL	yes	yes	yes	every field of the new object is fixed, and __module__ is set only when a module is given, with its exception
+Objects/typevarobject.c	1617	typevartuple_impl	FAITHFUL	yes	yes	yes	name and flag checks in order, bound and default taken unchecked, defaults of the short call and module of the caller fixed
+Objects/typevarobject.c	1649	typevartuple_typing_subst_impl	FAITHFUL	yes	yes	yes	constant body: exact str or exception for every argument, arguments not looked at, state unchanged but for the new str
+Objects/typevarobject.c	1666	typevartuple_typing_prepare_subst_impl	FAITHFUL	yes	yes	yes	call of the named function of typing with exactly these arguments, exceptions come out
+Objects/typevarobject.c	1682	typevartuple_reduce_impl	FAITHFUL	yes	yes	yes	gives the name field itself and changes nothing
+Objects/typevarobject.c	1695	typevartuple_has_default_impl	FAITHFUL	yes	yes	yes	True for an evaluator or a value other than NoDefault, else False, nothing computed
+Objects/typevarobject.c	1706	typevartuple_mro_entries	FAITHFUL	yes	yes	yes	constant body: exact str or exception for every argument, arguments not looked at, state unchanged but for the new str
+Objects/typevarobject.c	1714	typevartuple_traverse	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	1726	typevartuple_clear	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	1738	typevartuple_default	FAITHFUL	yes	yes	yes	value, else evaluator called once and its answer kept, NULL written behind an exception, right answer when both are missing; re-entrant reads confirmed on 3.15.2
+Objects/typevarobject.c	1753	typevartuple_evaluate_default	FAITHFUL	yes	yes	yes	evaluator itself, else a new constant evaluator for the value, else None, nothing computed
+Objects/typevarobject.c	1845	_Py_make_typevar	FAITHFUL	yes	yes	yes	all fields of the object for the compiler are fixed: infer_variance, evaluators as given, no value and no module
+Objects/typevarobject.c	1852	_Py_make_paramspec	FAITHFUL	yes	yes	yes	all fields of the object for the compiler are fixed: infer_variance, evaluators as given, no value and no module
+Objects/typevarobject.c	1859	_Py_make_typevartuple	FAITHFUL	yes	yes	yes	all fields of the object for the compiler are fixed: infer_variance, evaluators as given, no value and no module
+Objects/typevarobject.c	1866	get_type_param_default	FAITHFUL	yes	yes	yes	exact class picks the lazy default, any other object gives the TypeError with its repr or what that raises
+Objects/typevarobject.c	1884	typealias_dealloc	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	1900	typealias_get_value	FAITHFUL	yes	yes	yes	value there or function called and answer kept, nothing written behind an exception; the hypothesis is the invariant of both constructors
+Objects/typevarobject.c	1923	typealias_repr	FAITHFUL	yes	yes	yes	gives the qualname field itself and changes nothing
+Objects/typevarobject.c	1936	typealias_value	FAITHFUL	yes	yes	yes	value there or function called and answer kept, nothing written behind an exception; the hypothesis is the invariant of both constructors
+Objects/typevarobject.c	1943	typealias_evaluate_value	FAITHFUL	yes	yes	yes	the function itself, else a new constant evaluator for the value
+Objects/typevarobject.c	1954	typealias_parameters	FAITHFUL	yes	yes	yes	empty tuple for NULL, else the unpacked parameters with their failure paths
+Objects/typevarobject.c	1964	typealias_type_params	FAITHFUL	yes	yes	yes	empty tuple for NULL, else the tuple itself
+Objects/typevarobject.c	1974	typealias_module	FAITHFUL	yes	yes	yes	module field, else module of the function, else None, in this order
+Objects/typevarobject.c	1997	typealias_set_module	FAITHFUL	yes	yes	yes	writes the object or NULL for del, never fails, other fields unchanged
+Objects/typevarobject.c	2019	typealias_check_type_params	FAITHFUL	yes	yes	yes	empty tuple is NULL, lazy defaults in order, class check, text for a parameter without default with the exception of its repr
+Objects/typevarobject.c	2063	typealias_convert_type_params	FAITHFUL	yes	yes	yes	NULL exactly for NULL, None and the empty tuple, else the same object
+Objects/typevarobject.c	2078	typealias_alloc	FAITHFUL	yes	yes	yes	all six fields of the new alias are fixed
+Objects/typevarobject.c	2096	typealias_traverse	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	2109	typealias_clear	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	2127	typealias_reduce_impl	FAITHFUL	yes	yes	yes	gives the name field itself and changes nothing
+Objects/typevarobject.c	2134	typealias_subscript	FAITHFUL	yes	yes	yes	the exact TypeError without parameters, else the generic alias of self and the argument with its exception
+Objects/typevarobject.c	2165	typealias_new_impl	FAITHFUL	yes	yes	yes	tuple check, parameters, qualname, module of the caller in the order of the source, defaults of the short call and the name for a None qualname
+Objects/typevarobject.c	2258	_Py_make_typealias	FAITHFUL	yes	yes	yes	qualified name of the code, converted parameters, function kept and not called, no module
+Objects/typevarobject.c	2314	call_typing_args_kwargs	FAITHFUL	yes	yes	yes	import, attribute, new tuple with the class in front, call with the keywords as given
+Objects/typevarobject.c	2349	generic_init_subclass	FAITHFUL	yes	yes	yes	the right function of typing with class, arguments and keywords
+Objects/typevarobject.c	2356	generic_class_getitem	FAITHFUL	yes	yes	yes	the right function of typing with class, arguments and keywords
+Objects/typevarobject.c	2363	_Py_subscript_generic	FAITHFUL	yes	yes	yes	SystemError before all else without Generic, then unpacked parameters, then typing._GenericAlias(Generic, params)
+Objects/typevarobject.c	2391	generic_dealloc	FAITHFUL	-	-	-	the exclusion holds: the body only visits, drops references or gives memory back, and makes no explicit call that a program can see
+Objects/typevarobject.c	2416	_Py_initialize_generic	FAITHFUL	-	-	-	the exclusion holds: start-up or shut-down of the interpreter only
+Objects/typevarobject.c	2438	_Py_clear_generic_types	FAITHFUL	-	-	-	the exclusion holds: start-up or shut-down of the interpreter only
+Objects/typevarobject.c	2450	_Py_set_typeparam_default	FAITHFUL	yes	yes	yes	stores the evaluator and gives the same object for the three exact classes, else the TypeError with the repr

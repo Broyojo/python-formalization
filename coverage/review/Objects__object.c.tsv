@@ -92,3 +92,57 @@ Objects/object.c	3429	PyRefTracer_GetTracer	FAITHFUL	yes	yes	yes	whole body :342
 Objects/object.c	3453	_Py_GetConstant_Init	FAITHFUL	-	-	-	Exclusion honest: runs only while an interpreter or its static types are set up or torn down.
 Objects/object.c	3489	PyUnstable_IsImmortal	FAITHFUL	yes	yes	yes	whole body :3489-3495 over the 64-bit reference count as INCREF and DECREF leave it; unique, wrong functions refuted
 Objects/object.c	3498	PyUnstable_Object_IsUniquelyReferenced	FAITHFUL	-	-	-	Exclusion honest: answers whether the count is 1, to C callers only.
+Objects/object.c	579	PyObject_CallFinalizer	FAITHFUL	yes	yes	yes	The test of the slot, of the mark, the call, the mark behind it and the answer are as in C; each heap class of a program has the GC flag (run).
+Objects/object.c	596	PyObject_CallFinalizerFromDealloc	FAITHFUL	yes	yes	yes	The test of the slot, of the mark, the call, the mark behind it and the answer are as in C; each heap class of a program has the GC flag (run).
+Objects/object.c	634	PyObject_Print	FAITHFUL	yes	yes	yes	Mirror, exact step law and statement agree with the C body, failure paths and order of calls included.
+Objects/object.c	722	PyObject_Dump	HOLLOW	yes	no	yes	The statement says that six lines are written, but for an ordinary object such as 5 it is five (address, refcount, type, type name, repr), in C, in the model and in the run; the Lean law is right.
+Objects/object.c	844	PyObject_ASCII	FAITHFUL	yes	yes	yes	Mirror, exact step law and statement agree with the C body, failure paths and order of calls included.
+Objects/object.c	871	PyObject_Bytes	HOLLOW	yes	no	yes	The statement says that bytes(x) asks more for a str and an int 'before it comes here', but bytes(x) never calls PyObject_Bytes() (bytesobject.c:2907-2910) and asks for __bytes__ before str and int; the Lean law is right.
+Objects/object.c	962	_PyObject_FunctionStr	FAITHFUL	yes	yes	yes	Mirror, exact step law and statement agree with the C body, failure paths and order of calls included.
+Objects/object.c	1151	PyObject_HashNotImplemented	FAITHFUL	yes	yes	yes	Mirror and law give the exact answer, text and unchanged state of the C body.
+Objects/object.c	1159	PyObject_Hash	HOLLOW	yes	no	yes	Deep.unhashable says that `__hash__ = None` leaves a class without tp_hash, but its tp_hash is PyObject_HashNotImplemented (run), so this deep law speaks of no ordinary class and its sentence is false; the step law is right.
+Objects/object.c	1180	PyObject_GetAttrString	FAITHFUL	yes	yes	yes	The C-string slot first, else a new str and the function for a str, with swallowed, reported and passed exceptions as in C.
+Objects/object.c	1195	PyObject_HasAttrStringWithError	FAITHFUL	yes	yes	yes	The C-string slot first, else a new str and the function for a str, with swallowed, reported and passed exceptions as in C.
+Objects/object.c	1205	PyObject_HasAttrString	FAITHFUL	yes	yes	yes	The C-string slot first, else a new str and the function for a str, with swallowed, reported and passed exceptions as in C.
+Objects/object.c	1219	PyObject_SetAttrString	FAITHFUL	yes	yes	yes	The C-string slot first, else a new str and the function for a str, with swallowed, reported and passed exceptions as in C.
+Objects/object.c	1246	PyObject_DelAttrString	FAITHFUL	yes	yes	yes	The C-string slot first, else a new str and the function for a str, with swallowed, reported and passed exceptions as in C.
+Objects/object.c	1252	_PyObject_IsAbstract	FAITHFUL	yes	yes	yes	Mirror and law give the exact answer, text and unchanged state of the C body.
+Objects/object.c	1269	_PyObject_GetAttrId	FAITHFUL	yes	yes	yes	The C-string slot first, else a new str and the function for a str, with swallowed, reported and passed exceptions as in C.
+Objects/object.c	1283	_PyObject_SetAttributeErrorContext	FAITHFUL	yes	yes	yes	Branches, texts, the context of the AttributeError and what is swallowed or reported are as in C.
+Objects/object.c	1348	_PyObject_GetAttrStackRef	FAITHFUL	yes	yes	yes	Branches, texts, the context of the AttributeError and what is swallowed or reported are as in C.
+Objects/object.c	1461	PyObject_GetOptionalAttrString	FAITHFUL	yes	yes	yes	The C-string slot first, else a new str and the function for a str, with swallowed, reported and passed exceptions as in C.
+Objects/object.c	1486	PyObject_HasAttrWithError	FAITHFUL	yes	yes	yes	Branches, texts, the context of the AttributeError and what is swallowed or reported are as in C.
+Objects/object.c	1495	PyObject_HasAttr	FAITHFUL	yes	yes	yes	Branches, texts, the context of the AttributeError and what is swallowed or reported are as in C.
+Objects/object.c	1509	PyObject_SetAttr	FAITHFUL	yes	yes	yes	Misuse with an exception, name check, interning, both slots and the four texts are as in C.
+Objects/object.c	1568	PyObject_DelAttr	FAITHFUL	yes	yes	yes	Misuse with an exception, name check, interning, both slots and the four texts are as in C.
+Objects/object.c	1574	_PyObject_ComputedDictPointer	FAITHFUL	yes	yes	yes	The address for zero, positive and negative offsets, or for a static builtin class, is as in C modulo 2**64.
+Objects/object.c	1626	PyObject_SelfIter	FAITHFUL	yes	yes	yes	Mirror and law give the exact answer, text and unchanged state of the C body.
+Objects/object.c	1637	_PyObject_NextNotImplemented	FAITHFUL	yes	yes	yes	Mirror and law give the exact answer, text and unchanged state of the C body.
+Objects/object.c	2011	PyObject_GenericGetAttr	FAITHFUL	yes	yes	yes	Branches, texts, the context of the AttributeError and what is swallowed or reported are as in C.
+Objects/object.c	2017	_PyObject_GenericSetAttrWithDict	HOLLOW	yes	no	yes	Deep.kept needs Plain.absent, that deleting a missing attribute from inline values is a KeyError, but store_instance_attr_lock_held() (dictobject.c:7454-7459) raises the AttributeError itself, so no ordinary object satisfies Plain; the step law is right.
+Objects/object.c	2119	PyObject_GenericSetAttr	HOLLOW	yes	no	yes	Deep.kept is about this function and its hypothesis Plain.absent (a KeyError for `del c.a` on `class C: pass`) is false in CPython, which raises AttributeError in dictobject.c:7454-7459, so the law says nothing about ordinary objects; the step law is right.
+Objects/object.c	2125	PyObject_GenericSetDict	FAITHFUL	yes	yes	yes	Deletion refused with the exact text, else _PyObject_SetDict(), and the context is not looked at.
+Objects/object.c	2167	PyObject_Not	FAITHFUL	yes	yes	yes	Mirror and law give the exact answer, text and unchanged state of the C body.
+Objects/object.c	2179	PyCallable_Check	FAITHFUL	yes	yes	yes	Mirror and law give the exact answer, text and unchanged state of the C body.
+Objects/object.c	2189	_dir_locals	FAITHFUL	yes	yes	yes	Order of lookup, call, new list and sort, both sources of the locals, and all error texts are as in C.
+Objects/object.c	2235	_dir_object	FAITHFUL	yes	yes	yes	Order of lookup, call, new list and sort, both sources of the locals, and all error texts are as in C.
+Objects/object.c	2268	PyObject_Dir	FAITHFUL	yes	yes	yes	Order of lookup, call, new list and sort, both sources of the locals, and all error texts are as in C.
+Objects/object.c	2281	none_repr	FAITHFUL	yes	yes	yes	The exact value or error of the body for all arguments, with no change of state.
+Objects/object.c	2297	none_new	FAITHFUL	yes	yes	yes	The exact value or error of the body for all arguments, with no change of state.
+Objects/object.c	2307	none_bool	FAITHFUL	yes	yes	yes	The exact value or error of the body for all arguments, with no change of state.
+Objects/object.c	2312	none_hash	FAITHFUL	yes	yes	yes	The exact value or error of the body for all arguments, with no change of state.
+Objects/object.c	2406	NotImplemented_repr	FAITHFUL	yes	yes	yes	The exact value or error of the body for all arguments, with no change of state.
+Objects/object.c	2412	NotImplemented_reduce	FAITHFUL	yes	yes	yes	The exact value or error of the body for all arguments, with no change of state.
+Objects/object.c	2423	notimplemented_new	FAITHFUL	yes	yes	yes	The exact value or error of the body for all arguments, with no change of state.
+Objects/object.c	2443	notimplemented_bool	FAITHFUL	yes	yes	yes	The exact value or error of the body for all arguments, with no change of state.
+Objects/object.c	2893	PyUnstable_SetImmortal	HOLLOW	-	-	-	Wrong exclusion: the function answers 0 for a str or a shared object and else 1 and makes the object immortal, which sys._is_immortal() and PyUnstable_IsImmortal() (a modelled row) show, so it has an observable result.
+Objects/object.c	3108	Py_ReprEnter	FAITHFUL	yes	yes	yes	Lookup, creation, identity test from the end, append or deletion, dropped errors and kept exception are as in C.
+Objects/object.c	3142	Py_ReprLeave	FAITHFUL	yes	yes	yes	Lookup, creation, identity test from the end, append or deletion, dropped errors and kept exception are as in C.
+Objects/object.c	3355	PyObject_GET_WEAKREFS_LISTPTR	FAITHFUL	yes	yes	yes	The address for zero, positive and negative offsets, or for a static builtin class, is as in C modulo 2**64.
+Objects/object.c	3384	Py_Is	FAITHFUL	yes	yes	yes	The exact answer for all arguments, by identity, and the SystemError behind the table.
+Objects/object.c	3389	Py_IsNone	FAITHFUL	yes	yes	yes	The exact answer for all arguments, by identity, and the SystemError behind the table.
+Objects/object.c	3394	Py_IsTrue	FAITHFUL	yes	yes	yes	The exact answer for all arguments, by identity, and the SystemError behind the table.
+Objects/object.c	3399	Py_IsFalse	FAITHFUL	yes	yes	yes	The exact answer for all arguments, by identity, and the SystemError behind the table.
+Objects/object.c	3469	Py_GetConstant	FAITHFUL	yes	yes	yes	The exact answer for all arguments, by identity, and the SystemError behind the table.
+Objects/object.c	3482	Py_GetConstantBorrowed	FAITHFUL	yes	yes	yes	The exact answer for all arguments, by identity, and the SystemError behind the table.
+Objects/object.c	3506	_PyObject_VisitType	FAITHFUL	-	-	-	Allowed: it only visits the class for the garbage collector, which the GC policy of AGENTS.md excludes.

@@ -1,6 +1,6 @@
 file	line	name	verdict	mirror	property	settled	reason
 Objects/call.c	1105	PyVectorcall_NARGS	FAITHFUL	yes	yes	yes	n & ~PY_VECTORCALL_ARGUMENTS_OFFSET (abstract.h:32-36), bit 63 of a size_t, is n mod 2^63; VectorcallNargs gives the value for n below 2^63 and for n + 2^63, together every size_t, so the function is determined: returning n, n - 2^63 always, or clearing another bit fail.
-Objects/call.c	14	null_error	HOLLOW	yes	no	yes	The body's only branch is the test for an exception that is set already, and model, law and difftest leave that case out, so a function that always sets the SystemError passes although a C program that hands on NULL from a failed lookup keeps its own exception.
+Objects/call.c	14	null_error	FAITHFUL	yes	yes	yes	Both cases, with and without an exception set, are now in mirror, law, wrong functions and difftest, and the callers hand the exception on.
 Objects/call.c	25	_Py_CheckFunctionResult	FAITHFUL	yes	yes	yes	All four kinds of result, both texts, callee or place, a repr() that raises and the SystemError's cause are fixed.
 Objects/call.c	75	_Py_CheckSlotResult	FAITHFUL	yes	yes	yes	Both fatal texts and the answer 1 are fixed for each pair of success and exception; that it is not difftested is named and it cannot be run without ending the process.
 Objects/call.c	102	PyObject_CallNoArgs	FAITHFUL	yes	yes	yes	The call with NULL, 0 and NULL by vectorcall or tp_call, with the check behind it, is fixed.

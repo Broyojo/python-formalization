@@ -6,7 +6,7 @@ Objects/genericaliasobject.c	91	146	ga_repr	ga_repr(PyObject *self)	modelled	gen
 Objects/genericaliasobject.c	150	158	tuple_index	tuple_index(PyObject *self, Py_ssize_t len, PyObject *item)	modelled	genericalias-parameters	
 Objects/genericaliasobject.c	161	168	tuple_add	tuple_add(PyObject *self, Py_ssize_t len, PyObject *item)	modelled	genericalias-parameters	
 Objects/genericaliasobject.c	171	184	tuple_extend	tuple_extend(PyObject **dst, Py_ssize_t dstindex, PyObject **src, Py_ssize_t count)	modelled	genericalias-subscript	
-Objects/genericaliasobject.c	187	270	_Py_make_parameters	_Py_make_parameters(PyObject *args)	todo	genericalias-parameters	awaiting re-review 2026-12-31: the statement says that without a type variable the answer is the one empty tuple; the deep laws now begin with parameters that are made or not and take aliases, lists, tuples and *Ts inside
+Objects/genericaliasobject.c	187	270	_Py_make_parameters	_Py_make_parameters(PyObject *args)	modelled	genericalias-parameters	
 Objects/genericaliasobject.c	278	326	subs_tvars	subs_tvars(PyObject *obj, PyObject *params, PyObject **argitems, Py_ssize_t nargs)	modelled	genericalias-subscript	
 Objects/genericaliasobject.c	329	341	_is_unpacked_typevartuple	_is_unpacked_typevartuple(PyObject *arg)	modelled	genericalias-subscript	
 Objects/genericaliasobject.c	344	365	_unpacked_tuple_args	_unpacked_tuple_args(PyObject *arg)	modelled	genericalias-subscript	
@@ -24,8 +24,8 @@ Objects/genericaliasobject.c	775	780	ga_instancecheck	ga_instancecheck(PyObject 
 Objects/genericaliasobject.c	783	788	ga_subclasscheck	ga_subclasscheck(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	genericalias-object	
 Objects/genericaliasobject.c	791	806	ga_reduce	ga_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	genericalias-object	
 Objects/genericaliasobject.c	809	844	ga_dir	ga_dir(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	genericalias-object	
-Objects/genericaliasobject.c	863	874	ga_parameters_lock_held	ga_parameters_lock_held(PyObject *self)	todo	genericalias-parameters	awaiting re-review 2026-12-31: the statement says that without a type variable the answer is the one empty tuple; the deep laws now begin with parameters that are made or not and take aliases, lists, tuples and *Ts inside
-Objects/genericaliasobject.c	877	884	ga_parameters	ga_parameters(PyObject *self, void *unused)	todo	genericalias-parameters	awaiting re-review 2026-12-31: the statement says that without a type variable the answer is the one empty tuple; the deep laws now begin with parameters that are made or not and take aliases, lists, tuples and *Ts inside
+Objects/genericaliasobject.c	863	874	ga_parameters_lock_held	ga_parameters_lock_held(PyObject *self)	modelled	genericalias-parameters	
+Objects/genericaliasobject.c	877	884	ga_parameters	ga_parameters(PyObject *self, void *unused)	modelled	genericalias-parameters	
 Objects/genericaliasobject.c	887	894	ga_unpacked_tuple_args	ga_unpacked_tuple_args(PyObject *self, void *unused)	modelled	genericalias-subscript	
 Objects/genericaliasobject.c	906	930	setup_ga	setup_ga(gaobject *alias, PyObject *origin, PyObject *args) {	modelled	genericalias-make	
 Objects/genericaliasobject.c	933	952	ga_new	ga_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	genericalias-make	
