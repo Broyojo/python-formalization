@@ -53,38 +53,38 @@ Objects/funcobject.c	1237	1242	func_repr	func_repr(PyObject *self)	todo
 Objects/funcobject.c	1245	1263	func_traverse	func_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
 Objects/funcobject.c	1267	1273	func_descr_get	func_descr_get(PyObject *func, PyObject *obj, PyObject *type)	modelled	typeobj-func-descr-get-binds	
 Objects/funcobject.c	1320	1374	_PyFunction_VerifyStateless	_PyFunction_VerifyStateless(PyThreadState *tstate, PyObject *func)	todo		
-Objects/funcobject.c	1378	1387	functools_copy_attr	functools_copy_attr(PyObject *wrapper, PyObject *wrapped, PyObject *name)	todo		
-Objects/funcobject.c	1391	1407	functools_wraps	functools_wraps(PyObject *wrapper, PyObject *wrapped)	todo		
-Objects/funcobject.c	1412	1439	descriptor_get_wrapped_attribute	descriptor_get_wrapped_attribute(PyObject *wrapped, PyObject *obj, PyObject *name)	todo		
-Objects/funcobject.c	1442	1472	descriptor_set_wrapped_attribute	descriptor_set_wrapped_attribute(PyObject *oobj, PyObject *name, PyObject *value, char *type_name)	todo		changed-in-3.15:
+Objects/funcobject.c	1378	1387	functools_copy_attr	functools_copy_attr(PyObject *wrapper, PyObject *wrapped, PyObject *name)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1391	1407	functools_wraps	functools_wraps(PyObject *wrapper, PyObject *wrapped)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1412	1439	descriptor_get_wrapped_attribute	descriptor_get_wrapped_attribute(PyObject *wrapped, PyObject *obj, PyObject *name)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1442	1472	descriptor_set_wrapped_attribute	descriptor_set_wrapped_attribute(PyObject *oobj, PyObject *name, PyObject *value, char *type_name)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
 Objects/funcobject.c	1506	1513	cm_dealloc	cm_dealloc(PyObject *self)	excluded		no-behaviour: deallocation and reference counting
 Objects/funcobject.c	1516	1522	cm_traverse	cm_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
 Objects/funcobject.c	1525	1531	cm_clear	cm_clear(PyObject *self)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
 Objects/funcobject.c	1535	1541	cm_descr_get	cm_descr_get(PyObject *self, PyObject *obj, PyObject *type)	modelled	typeobj-classmethod-get,typeobj-classmethod-bindings-agree	
-Objects/funcobject.c	1544	1554	cm_set_callable	cm_set_callable(classmethod *cm, PyObject *callable)	todo		changed-in-3.15: new function
-Objects/funcobject.c	1557	1577	cm_new	cm_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		changed-in-3.15:
-Objects/funcobject.c	1580	1592	cm_init	cm_init(PyObject *self, PyObject *args, PyObject *kwds)	todo		changed-in-3.15:
-Objects/funcobject.c	1601	1612	cm_get___isabstractmethod__	cm_get___isabstractmethod__(PyObject *self, void *closure)	todo		
-Objects/funcobject.c	1615	1619	cm_get___annotations__	cm_get___annotations__(PyObject *self, void *closure)	todo		
-Objects/funcobject.c	1622	1625	cm_set___annotations__	cm_set___annotations__(PyObject *self, PyObject *value, void *closure)	todo		
-Objects/funcobject.c	1628	1632	cm_get___annotate__	cm_get___annotate__(PyObject *self, void *closure)	todo		
-Objects/funcobject.c	1635	1638	cm_set___annotate__	cm_set___annotate__(PyObject *self, PyObject *value, void *closure)	todo		
-Objects/funcobject.c	1655	1659	cm_repr	cm_repr(PyObject *self)	todo		
-Objects/funcobject.c	1727	1739	PyClassMethod_New	PyClassMethod_New(PyObject *callable)	todo		changed-in-3.15:
+Objects/funcobject.c	1544	1554	cm_set_callable	cm_set_callable(classmethod *cm, PyObject *callable)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1557	1577	cm_new	cm_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1580	1592	cm_init	cm_init(PyObject *self, PyObject *args, PyObject *kwds)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1601	1612	cm_get___isabstractmethod__	cm_get___isabstractmethod__(PyObject *self, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1615	1619	cm_get___annotations__	cm_get___annotations__(PyObject *self, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1622	1625	cm_set___annotations__	cm_set___annotations__(PyObject *self, PyObject *value, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1628	1632	cm_get___annotate__	cm_get___annotate__(PyObject *self, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1635	1638	cm_set___annotate__	cm_set___annotate__(PyObject *self, PyObject *value, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1655	1659	cm_repr	cm_repr(PyObject *self)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1727	1739	PyClassMethod_New	PyClassMethod_New(PyObject *callable)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
 Objects/funcobject.c	1771	1778	sm_dealloc	sm_dealloc(PyObject *self)	excluded		no-behaviour: deallocation and reference counting
 Objects/funcobject.c	1781	1787	sm_traverse	sm_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
 Objects/funcobject.c	1790	1796	sm_clear	sm_clear(PyObject *self)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
-Objects/funcobject.c	1799	1803	sm_descr_get	sm_descr_get(PyObject *self, PyObject *obj, PyObject *type)	todo		changed-in-3.15:
-Objects/funcobject.c	1806	1816	sm_set_callable	sm_set_callable(staticmethod *sm, PyObject *callable)	todo		changed-in-3.15: new function
-Objects/funcobject.c	1819	1839	sm_new	sm_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		changed-in-3.15:
-Objects/funcobject.c	1842	1854	sm_init	sm_init(PyObject *self, PyObject *args, PyObject *kwds)	todo		changed-in-3.15:
-Objects/funcobject.c	1857	1861	sm_call	sm_call(PyObject *callable, PyObject *args, PyObject *kwargs)	todo		
-Objects/funcobject.c	1870	1881	sm_get___isabstractmethod__	sm_get___isabstractmethod__(PyObject *self, void *closure)	todo		
-Objects/funcobject.c	1884	1888	sm_get___annotations__	sm_get___annotations__(PyObject *self, void *closure)	todo		
-Objects/funcobject.c	1891	1894	sm_set___annotations__	sm_set___annotations__(PyObject *self, PyObject *value, void *closure)	todo		
-Objects/funcobject.c	1897	1901	sm_get___annotate__	sm_get___annotate__(PyObject *self, void *closure)	todo		
-Objects/funcobject.c	1904	1907	sm_set___annotate__	sm_set___annotate__(PyObject *self, PyObject *value, void *closure)	todo		
-Objects/funcobject.c	1923	1927	sm_repr	sm_repr(PyObject *self)	todo		
-Objects/funcobject.c	1993	2006	PyStaticMethod_New	PyStaticMethod_New(PyObject *callable)	todo		changed-in-3.15:
-Objects/funcobject.c	2009	2013	_PyClassMethod_GetFunc	_PyClassMethod_GetFunc(PyObject *self)	todo		
-Objects/funcobject.c	2016	2020	_PyStaticMethod_GetFunc	_PyStaticMethod_GetFunc(PyObject *self)	todo		
+Objects/funcobject.c	1799	1803	sm_descr_get	sm_descr_get(PyObject *self, PyObject *obj, PyObject *type)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1806	1816	sm_set_callable	sm_set_callable(staticmethod *sm, PyObject *callable)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1819	1839	sm_new	sm_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1842	1854	sm_init	sm_init(PyObject *self, PyObject *args, PyObject *kwds)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1857	1861	sm_call	sm_call(PyObject *callable, PyObject *args, PyObject *kwargs)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1870	1881	sm_get___isabstractmethod__	sm_get___isabstractmethod__(PyObject *self, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1884	1888	sm_get___annotations__	sm_get___annotations__(PyObject *self, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1891	1894	sm_set___annotations__	sm_set___annotations__(PyObject *self, PyObject *value, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1897	1901	sm_get___annotate__	sm_get___annotate__(PyObject *self, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1904	1907	sm_set___annotate__	sm_set___annotate__(PyObject *self, PyObject *value, void *closure)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1923	1927	sm_repr	sm_repr(PyObject *self)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1993	2006	PyStaticMethod_New	PyStaticMethod_New(PyObject *callable)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	2009	2013	_PyClassMethod_GetFunc	_PyClassMethod_GetFunc(PyObject *self)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	2016	2020	_PyStaticMethod_GetFunc	_PyStaticMethod_GetFunc(PyObject *self)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row

@@ -38,6 +38,7 @@ import PyLean.CoreLibs.ValMod
 import PyLean.CoreLibs.Blt
 import PyLean.CoreLibs.Mobj
 import PyLean.CoreLibs.Dsc
+import PyLean.CoreLibs.Fnc
 import PyLean.CoreLibs.SubprocMod
 import PyLean.CoreLibs.PstatsMod
 import PyLean.CoreLibs.ProfMod
@@ -122,6 +123,6 @@ def entries : List Entry :=
   EmailMod.entries ++
   EmailRest.entries ++
   SubprocMod.entries ++ PstatsMod.entries ++ ProfMod.entries ++ TraceMod.entries ++ SymMod.entries ++ LsprofMod.entries ++ SelectMod.entries ++ SockServMod.entries ++ ThreadMod.entries ++ FutMod.entries ++ NetMod.entries ++ ValMod.entries ++
-  Easy.entries ++ Blt.entries ++ Mobj.entries ++ Dsc.entries
+  Easy.entries ++ Blt.entries ++ Mobj.entries ++ Dsc.entries ++ Fnc.entries
 
 end PyLean.CoreLibs
