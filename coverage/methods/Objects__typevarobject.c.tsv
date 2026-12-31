@@ -15,8 +15,8 @@ Objects/typevarobject.c	354	368	type_check	type_check(PyObject *arg, const char 
 Objects/typevarobject.c	379	388	make_union	make_union(PyObject *self, PyObject *other)	todo	typevar-methods	awaiting re-review 2026-12-31
 Objects/typevarobject.c	391	406	caller	caller(void)	todo	typevar-new	awaiting re-review 2026-12-31
 Objects/typevarobject.c	409	424	unpack	unpack(PyObject *self)	todo	typevar-methods	awaiting re-review 2026-12-31
-Objects/typevarobject.c	427	438	contains_typevartuple	contains_typevartuple(PyTupleObject *params)	todo		
-Objects/typevarobject.c	441	471	unpack_typevartuples	unpack_typevartuples(PyObject *params)	todo		
+Objects/typevarobject.c	427	438	contains_typevartuple	contains_typevartuple(PyTupleObject *params)	todo	typealias-methods	awaiting re-review 2026-12-31
+Objects/typevarobject.c	441	471	unpack_typevartuples	unpack_typevartuples(PyObject *params)	todo	typealias-methods	awaiting re-review 2026-12-31
 Objects/typevarobject.c	474	493	typevar_dealloc	typevar_dealloc(PyObject *self)	todo	typevar-methods	awaiting re-review 2026-12-31
 Objects/typevarobject.c	496	508	typevar_traverse	typevar_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the fields and the attributes
 Objects/typevarobject.c	511	523	typevar_clear	typevar_clear(PyObject *op)	excluded		no-behaviour: tp_clear, drops the references to the fields and the attributes
@@ -78,29 +78,29 @@ Objects/typevarobject.c	1845	1849	_Py_make_typevar	_Py_make_typevar(PyObject *na
 Objects/typevarobject.c	1852	1856	_Py_make_paramspec	_Py_make_paramspec(PyThreadState *Py_UNUSED(ignored), PyObject *v)	todo	typevar-new	awaiting re-review 2026-12-31
 Objects/typevarobject.c	1859	1863	_Py_make_typevartuple	_Py_make_typevartuple(PyThreadState *Py_UNUSED(ignored), PyObject *v)	todo	typevar-new	awaiting re-review 2026-12-31
 Objects/typevarobject.c	1866	1881	get_type_param_default	get_type_param_default(PyThreadState *ts, PyObject *typeparam) {	todo	typevar-lazy	awaiting re-review 2026-12-31
-Objects/typevarobject.c	1884	1897	typealias_dealloc	typealias_dealloc(PyObject *self)	todo		changed-in-3.15:
-Objects/typevarobject.c	1900	1920	typealias_get_value	typealias_get_value(typealiasobject *ta)	todo		changed-in-3.15:
-Objects/typevarobject.c	1923	1927	typealias_repr	typealias_repr(PyObject *self)	todo		changed-in-3.15:
-Objects/typevarobject.c	1936	1940	typealias_value	typealias_value(PyObject *self, void *Py_UNUSED(closure))	todo		
-Objects/typevarobject.c	1943	1951	typealias_evaluate_value	typealias_evaluate_value(PyObject *self, void *Py_UNUSED(closure))	todo		
-Objects/typevarobject.c	1954	1961	typealias_parameters	typealias_parameters(PyObject *self, void *Py_UNUSED(closure))	todo		
-Objects/typevarobject.c	1964	1971	typealias_type_params	typealias_type_params(PyObject *self, void *Py_UNUSED(closure))	todo		
-Objects/typevarobject.c	1974	1994	typealias_module	typealias_module(PyObject *self, void *Py_UNUSED(closure))	todo		changed-in-3.15:
-Objects/typevarobject.c	1997	2007	typealias_set_module	typealias_set_module(PyObject *self, PyObject *value, void *Py_UNUSED(closure))	todo		changed-in-3.15: new function
-Objects/typevarobject.c	2019	2060	typealias_check_type_params	typealias_check_type_params(PyObject *type_params, int *err) {	todo		
-Objects/typevarobject.c	2063	2075	typealias_convert_type_params	typealias_convert_type_params(PyObject *type_params)	todo		changed-in-3.15: new function
-Objects/typevarobject.c	2078	2093	typealias_alloc	typealias_alloc(PyObject *name, PyObject *qualname, PyObject *type_params, PyObject *compute_value, PyObject *value, PyObject *module)	todo		changed-in-3.15:
-Objects/typevarobject.c	2096	2106	typealias_traverse	typealias_traverse(PyObject *op, visitproc visit, void *arg)	todo		changed-in-3.15:
-Objects/typevarobject.c	2109	2119	typealias_clear	typealias_clear(PyObject *op)	todo		changed-in-3.15:
-Objects/typevarobject.c	2127	2131	typealias_reduce_impl	typealias_reduce_impl(typealiasobject *self) /*[clinic end generated code: output=913724f92ad3b39b input=4f06fbd9472ec0f1]*/	todo		
-Objects/typevarobject.c	2134	2143	typealias_subscript	typealias_subscript(PyObject *op, PyObject *args)	todo		
-Objects/typevarobject.c	2165	2199	typealias_new_impl	typealias_new_impl(PyTypeObject *type, PyObject *name, PyObject *value, PyObject *type_params, PyObject *qualname) /*[clinic end generated code: output=b7f6d9f1c577cd9c input=6516623275f87b5e]*/	todo		changed-in-3.15:
-Objects/typevarobject.c	2258	2275	_Py_make_typealias	_Py_make_typealias(PyThreadState* unused, PyObject *args)	todo		changed-in-3.15:
-Objects/typevarobject.c	2314	2346	call_typing_args_kwargs	call_typing_args_kwargs(const char *name, PyTypeObject *cls, PyObject *args, PyObject *kwargs)	todo		
-Objects/typevarobject.c	2349	2353	generic_init_subclass	generic_init_subclass(PyObject *cls, PyObject *args, PyObject *kwargs)	todo		
-Objects/typevarobject.c	2356	2360	generic_class_getitem	generic_class_getitem(PyObject *cls, PyObject *args, PyObject *kwargs)	todo		
-Objects/typevarobject.c	2363	2378	_Py_subscript_generic	_Py_subscript_generic(PyThreadState* unused, PyObject *params)	todo		changed-in-3.15:
-Objects/typevarobject.c	2391	2397	generic_dealloc	generic_dealloc(PyObject *self)	todo		
-Objects/typevarobject.c	2416	2436	_Py_initialize_generic	int _Py_initialize_generic(PyInterpreterState *interp)	todo		
-Objects/typevarobject.c	2438	2447	_Py_clear_generic_types	void _Py_clear_generic_types(PyInterpreterState *interp)	todo		
+Objects/typevarobject.c	1884	1897	typealias_dealloc	typealias_dealloc(PyObject *self)	excluded		no-behaviour: drops the references to the fields and gives the memory back; it calls no weak references and no attributes
+Objects/typevarobject.c	1900	1920	typealias_get_value	typealias_get_value(typealiasobject *ta)	todo	typealias-lazy	awaiting re-review 2026-12-31
+Objects/typevarobject.c	1923	1927	typealias_repr	typealias_repr(PyObject *self)	todo	typealias-methods	awaiting re-review 2026-12-31
+Objects/typevarobject.c	1936	1940	typealias_value	typealias_value(PyObject *self, void *Py_UNUSED(closure))	todo	typealias-lazy	awaiting re-review 2026-12-31
+Objects/typevarobject.c	1943	1951	typealias_evaluate_value	typealias_evaluate_value(PyObject *self, void *Py_UNUSED(closure))	todo	typealias-lazy	awaiting re-review 2026-12-31
+Objects/typevarobject.c	1954	1961	typealias_parameters	typealias_parameters(PyObject *self, void *Py_UNUSED(closure))	todo	typealias-methods	awaiting re-review 2026-12-31
+Objects/typevarobject.c	1964	1971	typealias_type_params	typealias_type_params(PyObject *self, void *Py_UNUSED(closure))	todo	typealias-methods	awaiting re-review 2026-12-31
+Objects/typevarobject.c	1974	1994	typealias_module	typealias_module(PyObject *self, void *Py_UNUSED(closure))	todo	typealias-methods	awaiting re-review 2026-12-31
+Objects/typevarobject.c	1997	2007	typealias_set_module	typealias_set_module(PyObject *self, PyObject *value, void *Py_UNUSED(closure))	todo	typealias-methods	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2019	2060	typealias_check_type_params	typealias_check_type_params(PyObject *type_params, int *err) {	todo	typealias-new	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2063	2075	typealias_convert_type_params	typealias_convert_type_params(PyObject *type_params)	todo	typealias-new	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2078	2093	typealias_alloc	typealias_alloc(PyObject *name, PyObject *qualname, PyObject *type_params, PyObject *compute_value, PyObject *value, PyObject *module)	todo	typealias-new	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2096	2106	typealias_traverse	typealias_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the fields
+Objects/typevarobject.c	2109	2119	typealias_clear	typealias_clear(PyObject *op)	excluded		no-behaviour: tp_clear, drops the references to the fields
+Objects/typevarobject.c	2127	2131	typealias_reduce_impl	typealias_reduce_impl(typealiasobject *self) /*[clinic end generated code: output=913724f92ad3b39b input=4f06fbd9472ec0f1]*/	todo	typealias-methods	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2134	2143	typealias_subscript	typealias_subscript(PyObject *op, PyObject *args)	todo	typealias-methods	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2165	2199	typealias_new_impl	typealias_new_impl(PyTypeObject *type, PyObject *name, PyObject *value, PyObject *type_params, PyObject *qualname) /*[clinic end generated code: output=b7f6d9f1c577cd9c input=6516623275f87b5e]*/	todo	typealias-new	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2258	2275	_Py_make_typealias	_Py_make_typealias(PyThreadState* unused, PyObject *args)	todo	typealias-new	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2314	2346	call_typing_args_kwargs	call_typing_args_kwargs(const char *name, PyTypeObject *cls, PyObject *args, PyObject *kwargs)	todo	typealias-generic	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2349	2353	generic_init_subclass	generic_init_subclass(PyObject *cls, PyObject *args, PyObject *kwargs)	todo	typealias-generic	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2356	2360	generic_class_getitem	generic_class_getitem(PyObject *cls, PyObject *args, PyObject *kwargs)	todo	typealias-generic	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2363	2378	_Py_subscript_generic	_Py_subscript_generic(PyThreadState* unused, PyObject *params)	todo	typealias-generic	awaiting re-review 2026-12-31
+Objects/typevarobject.c	2391	2397	generic_dealloc	generic_dealloc(PyObject *self)	excluded		no-behaviour: gives the memory of an object without fields back
+Objects/typevarobject.c	2416	2436	_Py_initialize_generic	int _Py_initialize_generic(PyInterpreterState *interp)	excluded		internal-bootstrap: makes the seven classes of this file from their specs when an interpreter starts
+Objects/typevarobject.c	2438	2447	_Py_clear_generic_types	void _Py_clear_generic_types(PyInterpreterState *interp)	excluded		internal-bootstrap: drops the references to the seven classes when an interpreter ends
 Objects/typevarobject.c	2450	2468	_Py_set_typeparam_default	_Py_set_typeparam_default(PyThreadState *ts, PyObject *typeparam, PyObject *evaluate_default)	todo	typevar-lazy	awaiting re-review 2026-12-31
