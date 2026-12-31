@@ -1,37 +1,37 @@
 file	line	endline	name	signature	status	entry	note
-Lib/asyncio/base_events.py	73	79	_format_handle	_format_handle(handle)	todo		
-Lib/asyncio/base_events.py	82	88	_format_pipe	_format_pipe(fd)	todo		
-Lib/asyncio/base_events.py	91	99	_set_reuseport	_set_reuseport(sock)	todo		
-Lib/asyncio/base_events.py	102	158	_ipaddr_info	_ipaddr_info(host, port, family, type, proto, flowinfo=0, scopeid=0)	todo		
-Lib/asyncio/base_events.py	161	180	_interleave_addrinfos	_interleave_addrinfos(addrinfos, first_address_family_count=1)	todo		
-Lib/asyncio/base_events.py	183	190	_run_until_complete_cb	_run_until_complete_cb(fut)	todo		
-Lib/asyncio/base_events.py	194	198	_set_nodelay	_set_nodelay(sock)	todo		
-Lib/asyncio/base_events.py	200	201	_set_nodelay	_set_nodelay(sock)	todo		
-Lib/asyncio/base_events.py	204	206	_check_ssl_socket	_check_ssl_socket(sock)	todo		
-Lib/asyncio/base_events.py	210	222	_SendfileFallbackProtocol.__init__	__init__(self, transp)	todo		
-Lib/asyncio/base_events.py	224	230	_SendfileFallbackProtocol.drain	drain(self)	todo		
-Lib/asyncio/base_events.py	232	234	_SendfileFallbackProtocol.connection_made	connection_made(self, transport)	todo		
-Lib/asyncio/base_events.py	236	245	_SendfileFallbackProtocol.connection_lost	connection_lost(self, exc)	todo		
-Lib/asyncio/base_events.py	247	250	_SendfileFallbackProtocol.pause_writing	pause_writing(self)	todo		
-Lib/asyncio/base_events.py	252	256	_SendfileFallbackProtocol.resume_writing	resume_writing(self)	todo		
-Lib/asyncio/base_events.py	258	259	_SendfileFallbackProtocol.data_received	data_received(self, data)	todo		
-Lib/asyncio/base_events.py	261	262	_SendfileFallbackProtocol.eof_received	eof_received(self)	todo		
-Lib/asyncio/base_events.py	264	274	_SendfileFallbackProtocol.restore	restore(self)	todo		
-Lib/asyncio/base_events.py	279	294	Server.__init__	__init__(self, loop, sockets, protocol_factory, ssl_context, backlog, ssl_handshake_timeout, ssl_shutdown_timeout=None)	todo		changed-in-3.15:
-Lib/asyncio/base_events.py	296	297	Server.__repr__	__repr__(self)	todo		
-Lib/asyncio/base_events.py	299	301	Server._attach	_attach(self, transport)	todo		
-Lib/asyncio/base_events.py	303	306	Server._detach	_detach(self, transport)	todo		
-Lib/asyncio/base_events.py	308	313	Server._wakeup	_wakeup(self)	todo		
-Lib/asyncio/base_events.py	315	324	Server._start_serving	_start_serving(self)	todo		changed-in-3.15:
-Lib/asyncio/base_events.py	326	327	Server.get_loop	get_loop(self)	todo		
-Lib/asyncio/base_events.py	329	330	Server.is_serving	is_serving(self)	todo		
-Lib/asyncio/base_events.py	333	336	Server.sockets	sockets(self)	todo		
-Lib/asyncio/base_events.py	338	355	Server.close	close(self)	todo		
-Lib/asyncio/base_events.py	357	359	Server.close_clients	close_clients(self)	todo		
-Lib/asyncio/base_events.py	361	363	Server.abort_clients	abort_clients(self)	todo		
-Lib/asyncio/base_events.py	365	369	Server.start_serving	start_serving(self)	todo		
-Lib/asyncio/base_events.py	371	391	Server.serve_forever	serve_forever(self)	todo		
-Lib/asyncio/base_events.py	393	418	Server.wait_closed	wait_closed(self)	todo		
+Lib/asyncio/base_events.py	73	79	_format_handle	_format_handle(handle)	todo	aiobe-small	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	82	88	_format_pipe	_format_pipe(fd)	todo	aiobe-small	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	91	99	_set_reuseport	_set_reuseport(sock)	todo	aiobe-small	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	102	158	_ipaddr_info	_ipaddr_info(host, port, family, type, proto, flowinfo=0, scopeid=0)	todo	aiobe-address	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	161	180	_interleave_addrinfos	_interleave_addrinfos(addrinfos, first_address_family_count=1)	todo	aiobe-interleave	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	183	190	_run_until_complete_cb	_run_until_complete_cb(fut)	todo	aiobe-small	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	194	198	_set_nodelay	_set_nodelay(sock)	todo	aiobe-small	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	200	201	_set_nodelay	_set_nodelay(sock)	todo	aiobe-small	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	204	206	_check_ssl_socket	_check_ssl_socket(sock)	todo	aiobe-small	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	210	222	_SendfileFallbackProtocol.__init__	__init__(self, transp)	todo	aiobe-sendfile-protocol	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	224	230	_SendfileFallbackProtocol.drain	drain(self)	todo	aiobe-sendfile-protocol	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	232	234	_SendfileFallbackProtocol.connection_made	connection_made(self, transport)	todo	aiobe-sendfile-protocol	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	236	245	_SendfileFallbackProtocol.connection_lost	connection_lost(self, exc)	todo	aiobe-sendfile-protocol	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	247	250	_SendfileFallbackProtocol.pause_writing	pause_writing(self)	todo	aiobe-sendfile-protocol	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	252	256	_SendfileFallbackProtocol.resume_writing	resume_writing(self)	todo	aiobe-sendfile-protocol	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	258	259	_SendfileFallbackProtocol.data_received	data_received(self, data)	todo	aiobe-sendfile-protocol	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	261	262	_SendfileFallbackProtocol.eof_received	eof_received(self)	todo	aiobe-sendfile-protocol	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	264	274	_SendfileFallbackProtocol.restore	restore(self)	todo	aiobe-sendfile-protocol	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	279	294	Server.__init__	__init__(self, loop, sockets, protocol_factory, ssl_context, backlog, ssl_handshake_timeout, ssl_shutdown_timeout=None)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	296	297	Server.__repr__	__repr__(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	299	301	Server._attach	_attach(self, transport)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	303	306	Server._detach	_detach(self, transport)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	308	313	Server._wakeup	_wakeup(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	315	324	Server._start_serving	_start_serving(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	326	327	Server.get_loop	get_loop(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	329	330	Server.is_serving	is_serving(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	333	336	Server.sockets	sockets(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	338	355	Server.close	close(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	357	359	Server.close_clients	close_clients(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	361	363	Server.abort_clients	abort_clients(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	365	369	Server.start_serving	start_serving(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	371	391	Server.serve_forever	serve_forever(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
+Lib/asyncio/base_events.py	393	418	Server.wait_closed	wait_closed(self)	todo	aiobe-server	awaiting re-review: new model of 2026-12-30
 Lib/asyncio/base_events.py	423	453	BaseEventLoop.__init__	__init__(self)	todo	aiobe-running	awaiting re-review: new model of 2026-12-30
 Lib/asyncio/base_events.py	455	459	BaseEventLoop.__repr__	__repr__(self)	todo	aiobe-running	awaiting re-review: new model of 2026-12-30
 Lib/asyncio/base_events.py	461	463	BaseEventLoop.create_future	create_future(self)	todo	aiobe-tasks	awaiting re-review: new model of 2026-12-30
