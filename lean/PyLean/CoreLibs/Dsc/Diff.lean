@@ -402,7 +402,7 @@ def goDs (j : Json) : D Json := do
   out := [x]
   if s.descrs ≠ [] then
     for o in (← (← field j "ops").getArr?) do
-      let N := ds c s 4
+      let N := ds c s 6
       let d := V.d 1
       let R := rec' s d
       let l ← o.getArr?
@@ -433,7 +433,7 @@ def goReal (j : Json) : D Json := do
   let t := if isObj then V.cls 3 else .cls 0
   let mk := makeD (ds c s 0) kind t (← getStr j "name") (← (← field j "flags").getNat?) (← strO (← field j "doc")) 0 0
   let (_, s) := done (mk.run 50 s) s
-  let N := { ds c s 4 with tpName := fun _ _ => (match getStr j "type" with | .ok t => t | _ => "?") }
+  let N := { ds c s 6 with tpName := fun _ _ => (match getStr j "type" with | .ok t => t | _ => "?") }
   let R := rec' s (.d 1)
   let r {α : Type} (out : α → Json) (m : L X St α) : Json := (res out (done (m.run 50 s) s)).1
   return Json.mkObj [("ok", arr ([r (fun t => arr ["s", t]) (reprOf N R (.d 1)), r enc (docOf N R (.d 1)), r enc (sigOfD N R (.d 1)), r enc (qualname_ N (.d 1))]))]
