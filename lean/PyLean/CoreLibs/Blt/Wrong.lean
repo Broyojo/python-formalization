@@ -61,8 +61,8 @@ def tiny : World Ob Nat Sm where
   hasAnext | .n 60 => true | _ => false
   aiter x s := if x = .n 60 then (.ok x, say "aiter" [x] s) else (.error 9, s)
   anext x s := (.ok (.n 61), say "anext" [x] s)
-  toList x s := if x = .n 90 then (.error 7, s) else (.ok [i 2, i 1], say "list" [x] s)
-  sort l kw s := (.ok l.reverse, say "sort" (l ++ kw.map (·.2)) s)
+  toList x s := if x = .n 90 then (.error 7, s) else (.ok (.n 80), say "list" [x] s)
+  sort l kw s := (.ok (), say "sort" (l :: kw.map (·.2)) s)
   ofInt v := i v
   ofFlt x := .k (.flt x)
   ofCplx a b := .k (.cplx a b)
@@ -261,11 +261,20 @@ theorem max_wrong3 : ¬MinMaxLaw @builtinMin @max3 := fun l => no_law (s := st [
 
 /-! ### sorted -/
 /-- The list is sorted only when there are names -/
-def sorted1 (W : World O E S) (args : List O) (kw : Option (List (String × O))) : L E S (List O) := match args, kw with | [x], none => op (W.toList x) | _, _ => builtinSorted W args kw
+def sorted1 (W : World O E S) (args : List O) (kw : Option (List (String × O))) : L E S O := match args, kw with | [x], none => op (W.toList x) | _, _ => builtinSorted W args kw
 /-- reverse is dropped -/
-def sorted2 (W : World O E S) (args : List O) (kw : Option (List (String × O))) : L E S (List O) := builtinSorted W args (some ((kw.getD []).filter fun p => p.1 ≠ "reverse"))
+def sorted2 (W : World O E S) (args : List O) (kw : Option (List (String × O))) : L E S O := builtinSorted W args (some ((kw.getD []).filter fun p => p.1 ≠ "reverse"))
 /-- A second argument is a key, as cmp was -/
-def sorted3 (W : World O E S) (args : List O) (kw : Option (List (String × O))) : L E S (List O) := match args with | [x, k] => builtinSorted W [x] (some [("key", k)]) | _ => builtinSorted W args kw
+def sorted3 (W : World O E S) (args : List O) (kw : Option (List (String × O))) : L E S O := match args with | [x, k] => builtinSorted W [x] (some [("key", k)]) | _ => builtinSorted W args kw
+/-- What is given is sorted in its place, and is the answer -/
+def sorted4 (W : World O E S) (args : List O) (kw : Option (List (String × O))) : L E S O := match args with | [x] => do let _ ← op (W.sort x (kw.getD [])); return x | _ => builtinSorted W args kw
+theorem sorted_wrong4 : ¬SortedLaw @sorted4 := fun l => no_law (s := st []) (fun _ => sorted_iff) 9 (by decide +kernel) fun y => l _ _ _ tiny [.n 50] none _ y
+/-- 80 is the list that `tiny` makes; everything else is there before. -/
+theorem sorted_wrong5 : ¬SortedNew @sorted4 := fun l => l _ _ _ tiny (fun _ x => x ≠ .n 80) [.n 50] none (st []) (.n 50) _ (by
+  intro x s l s' h
+  by_cases e : x = .n 90
+  · simp [tiny, e] at h
+  · simp [tiny, e] at h; simp [h.1]) ⟨9, rfl⟩ (by decide)
 theorem sorted_wrong3 : ¬SortedLaw @sorted1 := fun l => no_law (s := st []) (fun _ => sorted_iff) 9 (by decide +kernel) fun y => l _ _ _ tiny [.n 50] none _ y
 theorem sorted_wrong1 : ¬SortedLaw @sorted2 := fun l => no_law (s := st []) (fun _ => sorted_iff) 9 (by decide +kernel) fun y => l _ _ _ tiny [.n 50] (some [("reverse", i 1)]) _ y
 theorem sorted_wrong2 : ¬SortedLaw @sorted3 := fun l => no_law (s := st []) (fun _ => sorted_iff) 9 (by decide +kernel) fun y => l _ _ _ tiny [.n 50, .n 41] none _ y

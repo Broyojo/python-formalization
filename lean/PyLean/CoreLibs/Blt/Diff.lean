@@ -122,7 +122,7 @@ def suggest (known : List String) (k : String) : Option String :=
   let t := [("strct", "strict"), ("stric", "strict"), ("Strict", "strict"), ("keys", "key"), ("kee", "key"), ("Key", "key"), ("defalt", "default"), ("defaults", "default"), ("revers", "reverse")]
   match t.lookup k with | some g => if known.contains g then some g else none | none => none
 /-- list.sort() for the items that the test gives it -/
-def sort (l : List V) (kw : List (String × V)) (s : St) : Except X (List V) × St :=
+def sortItems (l : List V) (kw : List (String × V)) (s : St) : Except X (List V) × St :=
   if 2 < kw.length then (te (manyKeywords "sort" 2 kw.length), s) else
   match kw.find? fun p => p.1 ≠ "key" ∧ p.1 ≠ "reverse" with
   | some (k, _) => (te (match suggest ["key", "reverse"] k with | some g => s!"sort() got an unexpected keyword argument '{k}'. Did you mean '{g}'?" | none => s!"sort() got an unexpected keyword argument '{k}'"), s)
@@ -144,6 +144,9 @@ def sort (l : List V) (kw : List (String × V)) (s : St) : Except X (List V) × 
         | .ok _ =>
           let r := ps.mergeSort fun a b => match (less false b.1 a.1 s).1 with | .ok (.b true) => false | _ => true
           (.ok ((if rev then r.reverse else r).map (·.2)), s)
+def sort (v : V) (kw : List (String × V)) (s : St) : Except X Unit × St := match v with
+  | .l k => (match sortItems s.lists[k]! kw s with | (.ok r, s) => (.ok (), { s with lists := s.lists.set! k r }) | (.error e, s) => (.error e, s))
+  | _ => (te "NO LIST", s)
 def world : World V X St where
   none := .none
   boolT := .boolT
@@ -163,7 +166,9 @@ def world : World V X St where
   hasAnext | .x _ => true | _ => false
   aiter v s := match v with | .x _ => asX (pop "aiter" [v] [] (.val v) s) | _ => (te s!"'{cut200 (tname v)}' object is not an async iterable", s)
   anext v s := pop "anext" [v] [] (.val .none) s
-  toList v s := match iter v s with | (.ok it, s) => drain it 5000 [] s | (.error e, s) => (.error e, s)
+  toList v s := match iter v s with
+    | (.ok it, s) => (match drain it 5000 [] s with | (.ok r, s) => (.ok (.l s.lists.size), { s with lists := s.lists.push r }) | (.error e, s) => (.error e, s))
+    | (.error e, s) => (.error e, s)
   sort := sort
   ofInt := .i
   ofFlt := .f
@@ -256,7 +261,7 @@ def handler : Handler := fun fn j => some do
   | "anext", [x, d] => return ok (one madeE (builtinAnext world x (some d)) s)
   | "min", _ => return ok (one enc (builtinMin world args kw) s)
   | "max", _ => return ok (one enc (builtinMax world args kw) s)
-  | "sorted", _ => return ok (one (fun s l => arr ["new", arr (l.map (enc s))]) (builtinSorted world args kw) s)
+  | "sorted", _ => return ok (one enc (builtinSorted world args kw) s)
   | "sum", [x] => return ok (one enc (builtinSum world x none) s)
   | "sum", [x, d] => return ok (one enc (builtinSum world x (some d)) s)
   | "filter", _ =>

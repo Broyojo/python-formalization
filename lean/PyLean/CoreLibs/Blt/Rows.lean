@@ -83,8 +83,11 @@ theorem setstateLaw : SetstateLaw @mapSetstate @zipSetstate := fun _ _ _ W x s =
 def MinMaxLaw (f g : ∀ {O E S : Type} [DecidableEq O], World O E S → List O → Option (List (String × O)) → L E S O) : Prop := ∀ (O E S : Type) [DecidableEq O] (W : World O E S) args kw (s : S) y,
   (MinMaxAt W "min" W.lt args kw s y ↔ Gives (f W args kw) s y) ∧ (MinMaxAt W "max" W.gt args kw s y ↔ Gives (g W args kw) s y)
 theorem minMaxLaw : MinMaxLaw @builtinMin @builtinMax := fun _ _ _ _ _ _ _ _ _ => ⟨minMax_iff (less := true), minMax_iff (less := false)⟩
-def SortedLaw (f : ∀ {O E S : Type}, World O E S → List O → Option (List (String × O)) → L E S (List O)) : Prop := ∀ (O E S : Type) (W : World O E S) args kw (s : S) y, SortedAt W args kw s y ↔ Gives (f W args kw) s y
+def SortedLaw (f : ∀ {O E S : Type}, World O E S → List O → Option (List (String × O)) → L E S O) : Prop := ∀ (O E S : Type) (W : World O E S) args kw (s : S) y, SortedAt W args kw s y ↔ Gives (f W args kw) s y
 theorem sortedLaw : SortedLaw @builtinSorted := fun _ _ _ _ _ _ _ _ => sorted_iff
+/-- The answer was not there before the call. -/
+def SortedNew (f : ∀ {O E S : Type}, World O E S → List O → Option (List (String × O)) → L E S O) : Prop := ∀ (O E S : Type) (W : World O E S) (there : S → O → Prop) args kw (s : S) r s', NewLists W there → Gives (f W args kw) s (.ok r, s') → ¬there s r
+theorem sortedNew : SortedNew @builtinSorted := fun _ _ _ _ _ _ _ _ _ _ => sorted_new
 def SumLaw (f : ∀ {O E S : Type}, World O E S → O → Option O → L E S O) : Prop := ∀ (O E S : Type) (W : World O E S) x start (s : S) y, SumAt W x start s y ↔ Gives (f W x start) s y
 theorem sumLaw : SumLaw @builtinSum := fun _ _ _ _ _ _ _ _ => sum_iff
 
@@ -103,8 +106,8 @@ def StateLaws : Prop := ReduceLaw @filterReduce @mapReduce @zipReduce ∧ Setsta
 theorem stateLaws : StateLaws := ⟨reduceLaw, setstateLaw⟩
 def MinMaxLaws : Prop := MinMaxLaw @builtinMin @builtinMax ∧ MinMaxClosed @builtinMin @builtinMax
 theorem minMaxLaws : MinMaxLaws := ⟨minMaxLaw, minMaxClosed⟩
-def SortLaws : Prop := SortedLaw @builtinSorted
-theorem sortLaws : SortLaws := sortedLaw
+def SortLaws : Prop := SortedLaw @builtinSorted ∧ SortedNew @builtinSorted
+theorem sortLaws : SortLaws := ⟨sortedLaw, sortedNew⟩
 def SumLaws : Prop := SumLaw @builtinSum ∧ SumInts @builtinSum ∧ SumFloats @builtinSum
 theorem sumLaws : SumLaws := ⟨sumLaw, sumInts, sumFloats⟩
 def CsLaws : Prop := CsLaw csFromDouble csAdd csToDouble

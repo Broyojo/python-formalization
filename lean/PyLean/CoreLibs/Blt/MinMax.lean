@@ -85,20 +85,35 @@ def MinMaxAt (W : World O E S) (name : String) (c : O → O → Op E S O) (args 
 
 /-! ### sorted -/
 /-- The names go to list.sort() as they are. -/
-def builtinSorted (W : World O E S) (args : List O) (kwnames : Option (List (String × O))) : L E S (List O) := do
+def builtinSorted (W : World O E S) (args : List O) (kwnames : Option (List (String × O))) : L E S O := do
   let _ ← checkArgs "sorted" args.length 1 1
   match args with
-  | [seq] => do let newlist ← op (W.toList seq); let newlist ← op (W.sort newlist (kwnames.getD [])); return newlist
+  | [seq] => do let newlist ← op (W.toList seq); let _ ← op (W.sort newlist (kwnames.getD [])); return newlist
   | _ => fail "SystemError" "NOT REACHED"
-def SortedAt (W : World O E S) (args : List O) (kw : Option (List (String × O))) (s : S) (y : Res E S (List O)) : Prop :=
+def SortedAt (W : World O E S) (args : List O) (kw : Option (List (String × O))) (s : S) (y : Res E S O) : Prop :=
   (args.length ≠ 1 → y = (.error (.new "TypeError" s!"sorted expected 1 argument, got {args.length}"), s)) ∧
-  ∀ x, args = [x] → Ask (W.toList x s) y fun l s => Ask (W.sort l (kw.getD []) s) y fun r s => y = (.ok r, s)
+  ∀ x, args = [x] → Ask (W.toList x s) y fun l s => Ask (W.sort l (kw.getD []) s) y fun _ s => y = (.ok l, s)
 theorem sorted_iff {W : World O E S} {args kw s y} : SortedAt W args kw s y ↔ Gives (builtinSorted W args kw) s y := by
   unfold SortedAt builtinSorted
   match args with
   | [x] => rw [check_ok (by simp)]; refine Iff.trans ⟨fun l => l.2 x rfl, fun l => ⟨fun q => absurd rfl q, fun _ e => by cases e; exact l⟩⟩ ?_; bl
   | [] => rw [← check_bad (by simp), text11]; exact ⟨fun l => l.1 (by simp), fun l => ⟨fun _ => l, nofun⟩⟩
   | _ :: _ :: _ => rw [← check_bad (by simp), text11]; exact ⟨fun l => l.1 (by simp), fun l => ⟨fun _ => l, nofun⟩⟩
+
+/-- PySequence_List() gives an object that was not there before; `there` tells what is there in a state. -/
+def NewLists (W : World O E S) (there : S → O → Prop) : Prop := ∀ x s l s', W.toList x s = (.ok l, s') → ¬there s l
+theorem sorted_new {W : World O E S} {there args kw s r s'} (n : NewLists W there) (g : Gives (builtinSorted W args kw) s (.ok r, s')) : ¬there s r := by
+  have l := sorted_iff.2 g
+  by_cases h : args.length = 1
+  · obtain ⟨x, rfl⟩ := List.length_eq_one_iff.1 h
+    have l := l.2 x rfl
+    rcases hl : W.toList x s with ⟨e | a, s1⟩ <;> rw [hl] at l
+    · cases l
+    · unfold Ask at l; dsimp only at l
+      rcases hs : W.sort a (kw.getD []) s1 with ⟨e | _, s2⟩ <;> rw [hs] at l
+      · cases l
+      · cases l; exact n _ _ _ _ hl
+  · cases l.1 h
 
 theorem many2 {name : String} {n : Nat} : manyKeywords name 2 n = s!"{name}() takes at most 2 keyword arguments ({n} given)" := by
   have h : "() takes at most 2 keyword arguments (" = "() takes at most " ++ ("2" ++ (" keyword argument" ++ ("s" ++ " ("))) := by decide

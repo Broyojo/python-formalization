@@ -6,8 +6,8 @@ namespace PyLean.CoreLibs.Blt
 
 open PyLean.Binary64 (F64)
 
-/-- What the checks for a type tell of an object: `intExact` is PyLong_CheckExact(), `bool` PyBool_Check(), `intSub` another subclass of int, `fltSub` and
-`cplxSub` a subclass of float and complex; str, bytes and bytearray with their subclasses. -/
+/-- What the checks for a type tell of an object: `intExact` is PyLong_CheckExact(), `bool` PyBool_Check(), `intSub` another subclass of int, `flt` an exact
+float, `fltSub` a subclass of float, `cplx` an exact complex; str, bytes and bytearray with their subclasses. `other` is everything else, a subclass of complex too. -/
 inductive Kind | intExact (i : Int) | bool (b : Bool) | intSub (i : Int) | flt (x : F64) | fltSub (x : F64) | cplx (re im : F64) | str | bytes | bytearray | other
   deriving DecidableEq
 
@@ -18,7 +18,7 @@ structure World (O E S : Type) where
   boolT : O
   ofBool : Bool → O
   kind : O → Kind
-  /-- `type(x).__name__` as tp_name has it now -/
+  /-- Py_TYPE(x)->tp_name as it is now: for many types of C code the module is in it, 'collections.deque' -/
   tname : O → S → String
   /-- PyErr_ExceptionMatches(PyExc_StopIteration) -/
   isStop : E → Bool
@@ -43,10 +43,10 @@ structure World (O E S : Type) where
   /-- PyObject_GetAIter() and the slot am_anext -/
   aiter : O → Op E S O
   anext : O → Op E S O
-  /-- PySequence_List(): the members of a new list -/
-  toList : O → Op E S (List O)
-  /-- the method sort of a list with these members, called with arguments by name: the members of the same list behind the call -/
-  sort : List O → List (String × O) → Op E S (List O)
+  /-- PySequence_List(): a new list object -/
+  toList : O → Op E S O
+  /-- the method sort of this list object, called with arguments by name; its answer is dropped -/
+  sort : O → List (String × O) → Op E S Unit
   /-- a new int, float, complex -/
   ofInt : Int → O
   ofFlt : F64 → O
