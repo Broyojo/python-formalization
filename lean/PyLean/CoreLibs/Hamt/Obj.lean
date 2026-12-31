@@ -222,8 +222,11 @@ theorem does_bind {p : L E S α} {k : α → L E S β} {s} {P : Res E S α → P
 theorem does_lift {p : M E S α} {k : α → L E S β} {s} {Q : Res E S β → Prop} (g : match p s with | (.ok a, s) => Does (k a) s Q | (.error e, s) => Q (.error e, s)) : Does (lift p >>= k) s Q :=
   does_bind (P := fun y => y = p s) ⟨p s, ⟨0, rfl⟩, rfl⟩ fun y e => by rw [e]; exact g
 
+omit [DecidableEq O] in
 theorem hash_keeps {W : World O E S} (f : Frozen W) {k s r s'} (e : W.hash k s = (r, s')) : Keeps W s s' := by have := f.hash k s; rw [e] at this; exact this
+omit [DecidableEq O] in
 theorem eq_keeps {W : World O E S} (f : Frozen W) {a b s r s'} (e : W.eq a b s = (r, s')) : Keeps W s s' := by have := f.eq a b s; rw [e] at this; exact this
+omit [DecidableEq O] in
 theorem asks_keeps {W : World O E S} (f : Frozen W) {H A s s'} (a : Asks W.toKeys H A s s') : Keeps W s s' := by
   induction a with
   | refl => exact fun o e => ⟨e, rfl⟩
@@ -240,6 +243,7 @@ theorem good_steady {W : World O E S} {h q K} (g : Good W h q K) {H : O → Prop
 omit [DecidableEq O] in
 theorem fails_first {W : World O E S} {H : O → Prop} {A : O → O → Prop} {s s1 : S} {y : Res E S β} (a : Asks W.toKeys H A s s1) (f : Fails W H A s1 y) : Fails W H A s y := by
   obtain ⟨e, s0, s', b, c, d⟩ := f; exact ⟨e, s0, s', b, a.trans c, d⟩
+omit [DecidableEq O] in
 theorem fails_map {W : World O E S} {H : O → Prop} {A : O → O → Prop} {s : S} {e s'} (f : Fails W H A s (β := α) (.error e, s')) : Fails W H A s (β := β) (.error e, s') := by
   obtain ⟨e', s0, s'', b, c, d⟩ := f; cases b; exact ⟨_, s0, _, rfl, c, d⟩
 
@@ -384,6 +388,7 @@ theorem without_does (g : Good W h q K) (f : Frozen W) {o k s} (w : Wf W h q K o
     | false => rfl
     | true => have := (k2 _ z).1; rw [(f.new t' _ s2).1] at this; cases this
 
+omit [DecidableEq O] in
 theorem init_open {t : Node O} (sh : Shape h maxDepth 0 0#32 t) : Open (iterInit_ t) 1 ∧ rest (iterInit_ t) 1 = t.pairs := by
   refine ⟨⟨rfl, fun i l => ?_⟩, ?_⟩
   · have : i = 0 := by omega
@@ -394,6 +399,7 @@ theorem init_open {t : Node O} (sh : Shape h maxDepth 0 0#32 t) : Open (iterInit
     | bitmap _ _ => rw [pairs_bitmap]; rfl
     | array _ _ => rw [pairs_array]; rfl
     | collision _ _ => rw [pairs_collision]; rfl
+omit [DecidableEq O] in
 theorem walk_does {st : ItState O} {m} (o : Open st m) (l : m ≤ 8) {s : S} : Does (walk st : L E S _) s fun y => ∃ r st' m', y = (.ok (r, st'), s) ∧ Open st' m' ∧ m' ≤ 8 ∧
     match rest st m with | [] => r = .ended ∧ m' = 0 | p :: l => r = .item p ∧ rest st' m' = l := by
   obtain ⟨r, st', m', e, a⟩ := next_ok (turns st m + 1) st m o (Nat.lt_succ_self _) l
@@ -405,6 +411,7 @@ theorem newIter_does (f : Frozen W) {kind o s} (w : Wf W h q K o s) : Does (base
 omit [DecidableEq O] in
 theorem yield_gives {kd : Kind} {k v : O} {s : S} : Gives (yield_ W kd k v) s (match kd with
     | .items => (.ok (W.pair k v s).1, (W.pair k v s).2) | .keys => (.ok k, s) | .values => (.ok v, s)) := by cases kd <;> exact ⟨0, rfl⟩
+omit [DecidableEq O] in
 theorem next_does (f : Frozen W) {i l s} (hs : Has W i l s) : Does (iternext_ W i) s (NextAt W i l s) := by
   obtain ⟨m, m8, o, e⟩ := hs
   unfold iternext_
@@ -432,6 +439,7 @@ theorem next_does (f : Frozen W) {i l s} (hs : Has W i l s) : Does (iternext_ W 
       | .values => (.ok v, W.putIter i { W.iter i s with st := st' } s), ?_, _, p2, by rw [p1], by rw [p1], nofun, fun k' v' l' e => by cases e; exact ⟨hs, rfl⟩⟩
     exact yield_gives
 
+omit [DecidableEq O] in
 theorem fails_keeps (f : Frozen W) {H A s} {e : Exc E} {s'} (x : Fails W H A s (β := β) (.error e, s')) : Keeps W s s' := by
   obtain ⟨e', s0, s'', a, b, c⟩ := x; cases a
   refine (asks_keeps f b).trans ?_
