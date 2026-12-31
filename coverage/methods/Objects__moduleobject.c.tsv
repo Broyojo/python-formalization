@@ -1,24 +1,24 @@
 file	line	endline	name	signature	status	entry	note
-Objects/moduleobject.c	33	51	assert_def_missing_or_redundant	assert_def_missing_or_redundant(PyModuleObject *m)	todo		changed-in-3.15: new function
+Objects/moduleobject.c	33	51	assert_def_missing_or_redundant	assert_def_missing_or_redundant(PyModuleObject *m)	excluded		platform: the body stands in #ifndef NDEBUG (Objects/moduleobject.c:38-50) and consists of asserts; in the release build it is empty
 Objects/moduleobject.c	63	78	_PyModule_IsExtension	_PyModule_IsExtension(PyObject *obj)	modelled	mobjdef-fields	
-Objects/moduleobject.c	82	144	PyModuleDef_Init	PyModuleDef_Init(PyModuleDef* def)	todo		changed-in-3.15:
+Objects/moduleobject.c	82	144	PyModuleDef_Init	PyModuleDef_Init(PyModuleDef* def)	todo	mobjnew-definition	awaiting re-review: the body as it is written, for the build with the GIL
 Objects/moduleobject.c	147	169	module_init_dict	module_init_dict(PyModuleObject *mod, PyObject *md_dict, PyObject *name, PyObject *doc)	modelled	mobj-object	
-Objects/moduleobject.c	172	197	new_module_notrack	new_module_notrack(PyTypeObject *mt)	todo		changed-in-3.15:
-Objects/moduleobject.c	204	216	module_dict_watcher	module_dict_watcher(PyDict_WatchEvent event, PyObject *dict, PyObject *key, PyObject *new_value)	todo		changed-in-3.15: new function
-Objects/moduleobject.c	219	225	_PyModule_InitModuleDictWatcher	_PyModule_InitModuleDictWatcher(PyInterpreterState *interp)	todo		changed-in-3.15: new function
-Objects/moduleobject.c	228	234	track_module	track_module(PyModuleObject *m)	todo		changed-in-3.15:
-Objects/moduleobject.c	237	244	new_module	new_module(PyTypeObject *mt, PyObject *args, PyObject *kws)	todo		
+Objects/moduleobject.c	172	197	new_module_notrack	new_module_notrack(PyTypeObject *mt)	todo	mobjnew-empty	awaiting re-review: a law of its own on the fields, the dict, the watcher and the tracking of the new object
+Objects/moduleobject.c	204	216	module_dict_watcher	module_dict_watcher(PyDict_WatchEvent event, PyObject *dict, PyObject *key, PyObject *new_value)	todo	mobjnew-watcher	awaiting re-review: a law of its own: when dk_version becomes 0, and the place of the watcher
+Objects/moduleobject.c	219	225	_PyModule_InitModuleDictWatcher	_PyModule_InitModuleDictWatcher(PyInterpreterState *interp)	todo	mobjnew-watcher	awaiting re-review: a law of its own: when dk_version becomes 0, and the place of the watcher
+Objects/moduleobject.c	228	234	track_module	track_module(PyModuleObject *m)	todo	mobjnew-empty	awaiting re-review: a law of its own on the fields, the dict, the watcher and the tracking of the new object
+Objects/moduleobject.c	237	244	new_module	new_module(PyTypeObject *mt, PyObject *args, PyObject *kws)	todo	mobjnew-empty	awaiting re-review: a law of its own on the fields, the dict, the watcher and the tracking of the new object
 Objects/moduleobject.c	247	260	PyModule_NewObject	PyModule_NewObject(PyObject *name)	modelled	mobj-object	
 Objects/moduleobject.c	263	272	PyModule_New	PyModule_New(const char *name)	modelled	mobj-object	
 Objects/moduleobject.c	279	292	check_api_version	check_api_version(const char *name, int module_api_version)	modelled	mobjdef-version	
 Objects/moduleobject.c	295	321	_add_methods_to_object	_add_methods_to_object(PyObject *module, PyObject *name, PyMethodDef *functions)	modelled	mobjdef-functions	
-Objects/moduleobject.c	324	332	PyModule_Create2	PyModule_Create2(PyModuleDef* module, int module_api_version)	todo		
-Objects/moduleobject.c	335	343	module_copy_members_from_deflike	module_copy_members_from_deflike( PyModuleObject *md, PyModuleDef *def_like /* not necessarily a valid Python object */)	todo		changed-in-3.15: new function
-Objects/moduleobject.c	346	398	_PyModule_CreateInitialized	_PyModule_CreateInitialized(PyModuleDef* module, int module_api_version)	todo		changed-in-3.15:
-Objects/moduleobject.c	403	667	module_from_slots_and_spec	module_from_slots_and_spec( const PySlot *slots, PyObject *spec, int module_api_version, PyModuleDef* original_def /* NULL if not defined by a def */)	todo		changed-in-3.15: new function
-Objects/moduleobject.c	670	674	PyModule_FromDefAndSpec2	PyModule_FromDefAndSpec2(PyModuleDef* def, PyObject *spec, int module_api_version)	todo		changed-in-3.15:
-Objects/moduleobject.c	677	688	PyModule_FromSlotsAndSpec	PyModule_FromSlotsAndSpec(const PySlot *slots, PyObject *spec)	todo		changed-in-3.15: new function
-Objects/moduleobject.c	692	701	PyUnstable_Module_SetGIL	PyUnstable_Module_SetGIL(PyObject *module, void *gil)	todo		changed-in-3.15:
+Objects/moduleobject.c	324	332	PyModule_Create2	PyModule_Create2(PyModuleDef* module, int module_api_version)	todo	mobjnew-create	awaiting re-review: all steps in their order with each refusal and its text
+Objects/moduleobject.c	335	343	module_copy_members_from_deflike	module_copy_members_from_deflike( PyModuleObject *md, PyModuleDef *def_like /* not necessarily a valid Python object */)	todo	mobjnew-create	awaiting re-review: all steps in their order with each refusal and its text
+Objects/moduleobject.c	346	398	_PyModule_CreateInitialized	_PyModule_CreateInitialized(PyModuleDef* module, int module_api_version)	todo	mobjnew-create	awaiting re-review: all steps in their order with each refusal and its text
+Objects/moduleobject.c	403	667	module_from_slots_and_spec	module_from_slots_and_spec( const PySlot *slots, PyObject *spec, int module_api_version, PyModuleDef* original_def /* NULL if not defined by a def */)	todo	mobjnew-slots	awaiting re-review: all steps in their order with each refusal and its text; the slots come from slotiter-next
+Objects/moduleobject.c	670	674	PyModule_FromDefAndSpec2	PyModule_FromDefAndSpec2(PyModuleDef* def, PyObject *spec, int module_api_version)	todo	mobjnew-slots	awaiting re-review: all steps in their order with each refusal and its text; the slots come from slotiter-next
+Objects/moduleobject.c	677	688	PyModule_FromSlotsAndSpec	PyModule_FromSlotsAndSpec(const PySlot *slots, PyObject *spec)	todo	mobjnew-slots	awaiting re-review: all steps in their order with each refusal and its text; the slots come from slotiter-next
+Objects/moduleobject.c	692	701	PyUnstable_Module_SetGIL	PyUnstable_Module_SetGIL(PyObject *module, void *gil)	excluded		platform: the function stands in #ifdef Py_GIL_DISABLED (Objects/moduleobject.c:690-702) and is not compiled in the build with the GIL
 Objects/moduleobject.c	705	725	run_exec_func	run_exec_func(PyObject *module, int (*exec)(PyObject *))	modelled	mobjdef-exec	
 Objects/moduleobject.c	728	749	alloc_state	alloc_state(PyObject *module)	modelled	mobjdef-exec	
 Objects/moduleobject.c	752	768	PyModule_Exec	PyModule_Exec(PyObject *module)	modelled	mobjdef-exec	
@@ -41,7 +41,7 @@ Objects/moduleobject.c	1032	1039	PyModule_GetState	PyModule_GetState(PyObject* m
 Objects/moduleobject.c	1042	1047	_PyModule_Clear	_PyModule_Clear(PyObject *m)	modelled	mobjdef-clear	
 Objects/moduleobject.c	1050	1111	_PyModule_ClearDict	_PyModule_ClearDict(PyObject *d)	modelled	mobjdef-clear	
 Objects/moduleobject.c	1133	1137	module___init___impl	module___init___impl(PyModuleObject *self, PyObject *name, PyObject *doc) /*[clinic end generated code: output=e7e721c26ce7aad7 input=57f9e177401e5e1e]*/	modelled	mobj-object	
-Objects/moduleobject.c	1140	1165	module_dealloc	module_dealloc(PyObject *self)	todo		changed-in-3.15:
+Objects/moduleobject.c	1140	1165	module_dealloc	module_dealloc(PyObject *self)	todo	mobjnew-end	awaiting re-review: what is called at the end of a module and in a traversal; the references that are dropped are not told
 Objects/moduleobject.c	1168	1173	module_repr	module_repr(PyObject *self)	modelled	mobj-annotations	
 Objects/moduleobject.c	1178	1190	_PyModuleSpec_IsInitializing	_PyModuleSpec_IsInitializing(PyObject *spec)	modelled	mobj-spec	
 Objects/moduleobject.c	1196	1209	_PyModuleSpec_IsUninitializedSubmodule	_PyModuleSpec_IsUninitializedSubmodule(PyObject *spec, PyObject *name)	modelled	mobj-spec	
@@ -50,7 +50,7 @@ Objects/moduleobject.c	1243	1314	_PyModule_IsPossiblyShadowing	_PyModule_IsPossi
 Objects/moduleobject.c	1317	1331	module_get_resolved_dict_item	module_get_resolved_dict_item(PyObject *dict, PyObject *name, PyObject **result)	modelled	mobj-getattr	
 Objects/moduleobject.c	1334	1520	_Py_module_getattro_impl	_Py_module_getattro_impl(PyModuleObject *m, PyObject *name, int suppress)	modelled	mobj-getattr	
 Objects/moduleobject.c	1524	1528	_Py_module_getattro	_Py_module_getattro(PyObject *self, PyObject *name)	modelled	mobj-getattr	
-Objects/moduleobject.c	1531	1546	module_traverse	module_traverse(PyObject *self, visitproc visit, void *arg)	todo		changed-in-3.15:
+Objects/moduleobject.c	1531	1546	module_traverse	module_traverse(PyObject *self, visitproc visit, void *arg)	todo	mobjnew-end	awaiting re-review: what is called at the end of a module and in a traversal; the references that are dropped are not told
 Objects/moduleobject.c	1549	1569	module_clear	module_clear(PyObject *self)	modelled	mobjdef-clear	
 Objects/moduleobject.c	1572	1602	module_dir	module_dir(PyObject *self, PyObject *args)	modelled	mobj-annotations	
 Objects/moduleobject.c	1611	1623	module_load_dict	module_load_dict(PyModuleObject *m)	modelled	mobj-annotations	
