@@ -83,9 +83,9 @@ Objects/descrobject.c	1434	wrapper_text_signature	FAITHFUL	yes	yes	yes	forwards 
 Objects/descrobject.c	1442	wrapper_qualname	FAITHFUL	yes	yes	yes	descr_get_qualname of the wrapped descriptor, store included
 Objects/descrobject.c	1458	wrapper_call	FAITHFUL	yes	yes	yes	the raw call with the wrapper's own descriptor and object
 Objects/descrobject.c	1512	PyWrapper_New	FAITHFUL	yes	yes	yes	a new wrapper of the two arguments in the right places
-Objects/descrobject.c	1597	property_getter	HOLLOW	yes	no	yes	The English is false for a subclass whose doc was given: getter(), setter() and deleter() do not pass the doc of p on but the C field, which is None there; the Lean law is right (set by the coordinator from the reviewer's finding 1)
-Objects/descrobject.c	1607	property_setter	HOLLOW	yes	no	yes	The English is false for a subclass whose doc was given: getter(), setter() and deleter() do not pass the doc of p on but the C field, which is None there; the Lean law is right (set by the coordinator from the reviewer's finding 1)
-Objects/descrobject.c	1617	property_deleter	HOLLOW	yes	no	yes	The English is false for a subclass whose doc was given: getter(), setter() and deleter() do not pass the doc of p on but the C field, which is None there; the Lean law is right (set by the coordinator from the reviewer's finding 1)
+Objects/descrobject.c	1597	property_getter	FAITHFUL	yes	yes	yes	CopyAt with the new getter fixes the four arguments, None keeping the old one, the C field as doc and the name; the English now says the field and is true for subclasses (run)
+Objects/descrobject.c	1607	property_setter	FAITHFUL	yes	yes	yes	CopyAt with the new setter fixes the four arguments, the C field as doc and the name; the example with a subclass in the English gives what it says (run)
+Objects/descrobject.c	1617	property_deleter	FAITHFUL	yes	yes	yes	CopyAt with the new deleter fixes the four arguments, None keeping the old one, the C field as doc and the name; the English is true for subclasses
 Objects/descrobject.c	1630	property_set_name	FAITHFUL	yes	yes	yes	two arguments store the second in the place of any old name and give None, any other number is the exact TypeError
 Objects/descrobject.c	1671	property_name	FAITHFUL	yes	yes	yes	stored name, else __name__ of the getter with AttributeError as no name, else no name; other exceptions kept
 Objects/descrobject.c	1721	property_descr_set	FAITHFUL	yes	yes	yes	value or deletion chooses the function, its call has the right arguments, and a missing one gives each of the texts with name and repr failures in order

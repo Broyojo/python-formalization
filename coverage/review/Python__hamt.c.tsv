@@ -1,0 +1,81 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/hamt.c	372	_hamt_node_array_validate	FAITHFUL	-	-	-	the body stands inside #ifdef Py_DEBUG, so the release build does not have it
+Python/hamt.c	395	hamt_hash	FAITHFUL	yes	yes	yes	HashAt fixes each of the 32 bits, -2 for -1 and the exception of hash
+Python/hamt.c	430	hamt_mask	FAITHFUL	yes	yes	yes	the value is five bits of the hash at the shift, for all hashes and shifts
+Python/hamt.c	436	hamt_bitpos	FAITHFUL	yes	yes	yes	each bit of the result is fixed: only the one of the digit is set
+Python/hamt.c	442	hamt_bitindex	FAITHFUL	yes	yes	yes	the number of set bits below the bit, for each of the 32 bits
+Python/hamt.c	452	_hamt_dump_ident	FAITHFUL	-	-	-	the body stands inside #ifdef Py_DEBUG, so the release build does not have it
+Python/hamt.c	491	hamt_node_bitmap_new	FAITHFUL	yes	yes	yes	zero bits and n empty cells, for all n; the shared empty node is named in the English
+Python/hamt.c	529	hamt_node_bitmap_count	FAITHFUL	yes	yes	yes	the number of slots, for every list of slots
+Python/hamt.c	535	hamt_node_bitmap_clone	FAITHFUL	yes	yes	yes	bits and all cells are fixed, over a mirror that copies cell by cell
+Python/hamt.c	556	hamt_node_bitmap_clone_without	FAITHFUL	yes	yes	yes	both cells and the bit go, everything else stays in order, for each bit
+Python/hamt.c	586	hamt_node_new_bitmap_or_collision	FAITHFUL	yes	yes	yes	BocAt has the second hash of the stored key, its exception, the order in a collision node and both stores with the flag handed on
+Python/hamt.c	644	hamt_node_bitmap_assoc	FAITHFUL	yes	yes	yes	BmAssocAt has every branch: subnode, same value, new value, other key, free slot below 16 and the array node at 16 with each rehash
+Python/hamt.c	905	hamt_node_bitmap_without	HOLLOW	yes	no	yes	the field bitmapWithout assumes that rec gives W_EMPTY for no node at all, which is false for the real hamt_node_without() at every depth above 0 (a bitmap node with only this key), so it never applies to the function that C calls, and the notes wrongly call this an invariant shown by the deep laws
+Python/hamt.c	1044	hamt_node_bitmap_find	FAITHFUL	yes	yes	yes	missing bit, subnode with shift + 5, key == stored key and its exception are fixed
+Python/hamt.c	1095	hamt_node_bitmap_traverse	FAITHFUL	-	-	-	only visits references for the collector, a stated limit of the project
+Python/hamt.c	1106	hamt_node_bitmap_dealloc	FAITHFUL	-	-	-	only untracks, drops references and frees memory, no explicit effect that a program can see
+Python/hamt.c	1137	hamt_node_bitmap_dump	FAITHFUL	-	-	-	the body stands inside #ifdef Py_DEBUG, so the release build does not have it
+Python/hamt.c	1216	hamt_node_collision_new	FAITHFUL	yes	yes	yes	the hash and n empty cells, for all n
+Python/hamt.c	1245	hamt_node_collision_find_index	FAITHFUL	yes	yes	yes	IndexAt has the order from the left, identity first, key == stored key, the exception and the place
+Python/hamt.c	1272	hamt_node_collision_assoc	FAITHFUL	yes	yes	yes	same hash (append, same value, new value) and other hash (new bitmap node around it) are fixed with the flag
+Python/hamt.c	1376	hamt_node_collision_count	FAITHFUL	yes	yes	yes	the number of pairs, for every list
+Python/hamt.c	1382	hamt_node_collision_without	FAITHFUL	yes	yes	yes	other hash, not found, empty, the bitmap node with the pair that is left and the smaller collision node are fixed; the undefined shift by 35 is named
+Python/hamt.c	1470	hamt_node_collision_find	FAITHFUL	yes	yes	yes	the value at the first equal key, not found, or the exception; the hash is not compared, as in C
+Python/hamt.c	1496	hamt_node_collision_traverse	FAITHFUL	-	-	-	only visits references for the collector, a stated limit of the project
+Python/hamt.c	1507	hamt_node_collision_dealloc	FAITHFUL	-	-	-	only untracks, drops references and frees memory, no explicit effect that a program can see
+Python/hamt.c	1523	hamt_node_collision_dump	FAITHFUL	-	-	-	the body stands inside #ifdef Py_DEBUG, so the release build does not have it
+Python/hamt.c	1564	hamt_node_array_new	FAITHFUL	yes	yes	yes	the count and 32 empty places, for all counts
+Python/hamt.c	1585	hamt_node_array_clone	FAITHFUL	yes	yes	yes	the count and all 32 children, over a mirror that copies place by place
+Python/hamt.c	1608	hamt_node_array_assoc	FAITHFUL	yes	yes	yes	empty place with count + 1 and existing child are fixed, and that the node is always new (line 1672 compares with self)
+Python/hamt.c	1691	hamt_node_array_without	FAITHFUL	yes	yes	yes	not found, new child, empty, 16 or more, and the bitmap node with its bits and merged children are fixed
+Python/hamt.c	1845	hamt_node_array_find	FAITHFUL	yes	yes	yes	empty place is not found, else the child is asked with shift + 5
+Python/hamt.c	1865	hamt_node_array_traverse	FAITHFUL	-	-	-	only visits references for the collector, a stated limit of the project
+Python/hamt.c	1876	hamt_node_array_dealloc	FAITHFUL	-	-	-	only untracks, drops references and frees memory, no explicit effect that a program can see
+Python/hamt.c	1889	hamt_node_array_dump	FAITHFUL	-	-	-	the body stands inside #ifdef Py_DEBUG, so the release build does not have it
+Python/hamt.c	1937	hamt_node_assoc	FAITHFUL	yes	yes	yes	the law says for each kind of node which function runs, at each depth
+Python/hamt.c	1971	hamt_node_without	FAITHFUL	yes	yes	yes	the law says for each kind of node which function runs, at each depth, and withoutDeep fixes what the whole gives
+Python/hamt.c	1998	hamt_node_find	FAITHFUL	yes	yes	yes	the law says for each kind of node which function runs, at each depth
+Python/hamt.c	2036	hamt_node_dump	FAITHFUL	-	-	-	the body stands inside #ifdef Py_DEBUG, so the release build does not have it
+Python/hamt.c	2070	hamt_iterator_init	FAITHFUL	yes	yes	yes	level 0, the root in place 0, all places 0 and no other node
+Python/hamt.c	2084	hamt_iterator_bitmap_next	FAITHFUL	yes	yes	yes	end of the node, pair and child are fixed with the new state
+Python/hamt.c	2121	hamt_iterator_collision_next	FAITHFUL	yes	yes	yes	end of the node and pair are fixed with the new state
+Python/hamt.c	2145	hamt_iterator_array_next	FAITHFUL	yes	yes	yes	no child left and the first child from the place on are fixed with the new state
+Python/hamt.c	2186	hamt_iterator_next	FAITHFUL	yes	yes	yes	I_END below level 0 and the dispatch are fixed, and nextDeep gives the pairs in order for each open walk
+Python/hamt.c	2213	_PyHamt_Assoc	FAITHFUL	yes	yes	yes	AssocX fixes hash, exception, the same object, the new root and the count; assocDeep and assocFind give the mapping law from any well-formed hamt
+Python/hamt.c	2250	_PyHamt_Without	FAITHFUL	yes	yes	yes	WithoutX fixes all four outcomes; withoutDeep and withoutFind give the mapping law from any well-formed hamt
+Python/hamt.c	2291	hamt_find	FAITHFUL	yes	yes	yes	FindX has the empty hamt without a hash, the exception and the search; findDeep gives the value of the key
+Python/hamt.c	2307	_PyHamt_Find	FAITHFUL	yes	yes	yes	the same outcomes as hamt_find, with -1, 0 and 1 for exception, not found and found
+Python/hamt.c	2324	_PyHamt_Eq	FAITHFUL	yes	yes	yes	identity, counts, each turn of the walk with lookup and == of the values in the order v, w, and the exceptions are fixed; eqPairs gives the meaning
+Python/hamt.c	2388	_PyHamt_Len	FAITHFUL	yes	yes	yes	the count of the object, state unchanged
+Python/hamt.c	2394	hamt_alloc	FAITHFUL	-	-	-	allocator plumbing: both callers fill root and count at once, and the new object is told by newTree in their laws
+Python/hamt.c	2412	_PyHamt_New	FAITHFUL	yes	yes	yes	always the one empty hamt, state unchanged
+Python/hamt.c	2421	hamt_dump	FAITHFUL	-	-	-	the body stands inside #ifdef Py_DEBUG, so the release build does not have it
+Python/hamt.c	2450	hamt_baseiter_tp_clear	FAITHFUL	yes	yes	yes	object dropped and level -1, the rest kept, as in 3.15.2; iternextEnd and iterLen say what follows
+Python/hamt.c	2462	hamt_baseiter_tp_dealloc	FAITHFUL	-	-	-	only untracks, drops references and frees memory, no explicit effect that a program can see
+Python/hamt.c	2470	hamt_baseiter_tp_traverse	FAITHFUL	-	-	-	only visits references for the collector, a stated limit of the project
+Python/hamt.c	2478	hamt_baseiter_tp_iternext	FAITHFUL	yes	yes	yes	iternextX fixes the kept place, StopIteration without argument and what each kind gives; iternext gives the next pair
+Python/hamt.c	2501	hamt_baseiter_tp_len	FAITHFUL	yes	yes	yes	0 without the object, else the count of the hamt, however far the walk is
+Python/hamt.c	2516	hamt_baseiter_new	FAITHFUL	yes	yes	yes	object, start of the walk and kind of the new iterator are fixed; baseiterNewDeep says that it has all pairs to give
+Python/hamt.c	2555	hamt_iter_yield_items	FAITHFUL	yes	yes	yes	a new pair of key and value in this order
+Python/hamt.c	2561	_PyHamt_NewIterItems	FAITHFUL	yes	yes	yes	a new iterator of the kind items over the hamt
+Python/hamt.c	2578	hamt_iter_yield_keys	FAITHFUL	yes	yes	yes	the key itself, state unchanged
+Python/hamt.c	2584	_PyHamt_NewIterKeys	FAITHFUL	yes	yes	yes	a new iterator of the kind keys over the hamt
+Python/hamt.c	2601	hamt_iter_yield_values	FAITHFUL	yes	yes	yes	the value itself, state unchanged
+Python/hamt.c	2607	_PyHamt_NewIterValues	FAITHFUL	yes	yes	yes	a new iterator of the kind values over the hamt
+Python/hamt.c	2626	hamt_tp_new	FAITHFUL	yes	yes	yes	the one empty hamt for all types, arguments and keywords (run with keywords on 3.15.2)
+Python/hamt.c	2632	hamt_tp_clear	FAITHFUL	-	-	-	only drops the reference to the root, a stated limit of the project
+Python/hamt.c	2641	hamt_tp_traverse	FAITHFUL	-	-	-	only visits references for the collector, a stated limit of the project
+Python/hamt.c	2649	hamt_tp_dealloc	FAITHFUL	yes	yes	yes	nothing for the empty hamt, else weak references cleared before the memory is freed
+Python/hamt.c	2671	hamt_tp_richcompare	FAITHFUL	yes	yes	yes	NotImplemented for another type or operator, else the answer of _PyHamt_Eq or its opposite, and its exception
+Python/hamt.c	2695	hamt_tp_contains	FAITHFUL	yes	yes	yes	True, False or the exception of the search
+Python/hamt.c	2703	hamt_tp_subscript	FAITHFUL	yes	yes	yes	the value, the exception, or KeyError made by PyErr_SetObject() of the key
+Python/hamt.c	2722	hamt_tp_len	FAITHFUL	yes	yes	yes	the count of the object, state unchanged
+Python/hamt.c	2729	hamt_tp_iter	FAITHFUL	yes	yes	yes	a new iterator of the kind keys
+Python/hamt.c	2736	hamt_py_set	FAITHFUL	yes	yes	yes	the TypeError text for each other number of arguments, else AssocX
+Python/hamt.c	2750	hamt_py_get	FAITHFUL	yes	yes	yes	both TypeError texts, the short call with None and the call with a default have their conjuncts
+Python/hamt.c	2778	hamt_py_delete	FAITHFUL	yes	yes	yes	WithoutX for the key, so no KeyError for a missing one
+Python/hamt.c	2785	hamt_py_items	FAITHFUL	yes	yes	yes	a new iterator of the kind items
+Python/hamt.c	2792	hamt_py_values	FAITHFUL	yes	yes	yes	a new iterator of the kind values
+Python/hamt.c	2799	hamt_py_keys	FAITHFUL	yes	yes	yes	a new iterator of the kind keys
+Python/hamt.c	2807	hamt_py_dump	FAITHFUL	-	-	-	the body stands inside #ifdef Py_DEBUG, so the release build does not have it
