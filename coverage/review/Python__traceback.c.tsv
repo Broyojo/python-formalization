@@ -1,0 +1,43 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/traceback.c	80	tb_create_raw	FAITHFUL	yes	yes	yes	Both checks with the SystemError of line 86, and the four fields, are mirrored and fixed by CreateAt.
+Python/traceback.c	113	tb_new_impl	FAITHFUL	yes	yes	yes	None, the wrong type with its uncut name and the pass to tb_create_raw() agree with C and with a run; the argument converter is another function and is named as outside.
+Python/traceback.c	130	tb_dir	FAITHFUL	yes	yes	yes	A new list of the four names in this order, for all arguments.
+Python/traceback.c	143	traceback_tb_next_get_impl	FAITHFUL	yes	yes	yes	The same object, or None for NULL.
+Python/traceback.c	154	tb_get_lineno	FAITHFUL	yes	yes	yes	The line of the code of the frame at tb_lasti; the lookup itself is another row.
+Python/traceback.c	163	tb_lineno_get	FAITHFUL	yes	yes	yes	Only -1 is looked up, a negative answer is None, and -2 is given as it is (run).
+Python/traceback.c	184	traceback_tb_next_set_impl	FAITHFUL	yes	yes	yes	Delete, wrong type, None, the loop check and its text agree with a run, and the deep laws hold for chains that end.
+Python/traceback.c	242	tb_dealloc	FAITHFUL	-	-	-	Allowed exclusion: tp_dealloc that only untracks and drops references.
+Python/traceback.c	252	tb_traverse	FAITHFUL	-	-	-	Allowed exclusion: GC traversal.
+Python/traceback.c	261	tb_clear	FAITHFUL	-	-	-	Allowed exclusion: tp_clear that only drops references.
+Python/traceback.c	312	_PyTraceBack_FromFrame	FAITHFUL	yes	yes	yes	Two bytes for each instruction, line -1 and the given next one are fixed through CreateAt.
+Python/traceback.c	322	PyTraceBack_Here	FAITHFUL	yes	yes	yes	The old traceback becomes tb_next, the same exception is set again, and the failure path chains it as context.
+Python/traceback.c	340	_PyTraceback_Add	FAITHFUL	yes	yes	yes	Dict, code and frame in this order, each failure chained, the exception set again before PyTraceBack_Here().
+Python/traceback.c	377	_Py_FindSourceFile	FAITHFUL	yes	yes	yes	Tail, order of lookups, skipped items, the 4096 limit and each cleared exception agree with C; a folder whose name is no UTF-8 falls under an open() that raises.
+Python/traceback.c	469	_Py_WriteIndent	FAITHFUL	yes	yes	yes	Tens and then the rest, 0 or -1 at the first failure.
+Python/traceback.c	486	display_source_line	HOLLOW	yes	no	yes	The statement says that for the name '<' alone the answer is 0 and nothing is written, but C (:509-514) asks for '>' as the last character and opens the file: a file '<' is shown (run), and without one the answer is -1; the Lean law is right.
+Python/traceback.c	637	_Py_DisplaySourceLine	HOLLOW	yes	no	yes	Shares the false sentence on the name '<' alone: a run of this function with a file '<' writes its line, and without the file C gives -1; the Lean law is right.
+Python/traceback.c	648	ignore_source_errors	FAITHFUL	yes	yes	yes	KeyboardInterrupt and subclasses stay with -1, all else is cleared with 0.
+Python/traceback.c	659	tb_displayline	FAITHFUL	yes	yes	yes	The text of the line, NULL, the failure of the first write and the lost failure of the source line are as in C.
+Python/traceback.c	696	tb_print_line_repeated	FAITHFUL	yes	yes	yes	n - 3 with time for 1 or less and times above, and -1 on failure.
+Python/traceback.c	713	tb_printinternal	FAITHFUL	yes	yes	yes	Depth, skipped first members, identity of file and name, the count of 3, the note, signals and errors are as in C.
+Python/traceback.c	778	_PyTraceBack_Print	FAITHFUL	yes	yes	yes	NULL, wrong type with line 787, all kinds of tracebacklimit, header and errors are as in C.
+Python/traceback.c	818	PyTraceBack_Print	FAITHFUL	yes	yes	yes	The same with the header of pycore_traceback.h.
+Python/traceback.c	830	_Py_DumpDecimal	FAITHFUL	yes	yes	yes	Writes leaves one text only, for each size_t.
+Python/traceback.c	854	dump_hexadecimal	FAITHFUL	yes	yes	yes	Width up to 16, negative widths and stripped zeros are fixed by Writes.
+Python/traceback.c	885	_Py_DumpHexadecimal	FAITHFUL	yes	yes	yes	As dump_hexadecimal() without stripping.
+Python/traceback.c	892	dump_pointer	FAITHFUL	yes	yes	yes	0x and the digits without zeros before them.
+Python/traceback.c	900	dump_char	FAITHFUL	yes	yes	yes	One write of one byte.
+Python/traceback.c	907	_Py_DumpASCII	FAITHFUL	yes	yes	yes	The three escapes, the cut at 500, one write for plain text, no str and no data are as in C.
+Python/traceback.c	1040	dump_frame	FAITHFUL	yes	yes	yes	Each ??? with its -1, the frame of the interpreter and the missing code are as in C; a line of None gives ??? and -1 (run).
+Python/traceback.c	1093	tstate_is_freed	FAITHFUL	yes	yes	yes	The three checks with all their constants are as in pycore_pymem.h.
+Python/traceback.c	1109	interp_is_freed	FAITHFUL	yes	yes	yes	The check of the address with all its constants.
+Python/traceback.c	1116	dump_traceback	FAITHFUL	yes	yes	yes	Header, freed state, no frame, 100 frames, freed and invalid frame are as in C, and the unreachable text is told.
+Python/traceback.c	1172	PyUnstable_DumpTraceback	FAITHFUL	yes	yes	yes	The header, the frames and NULL as the answer.
+Python/traceback.c	1192	write_thread_name	FAITHFUL	yes	yes	yes	Brackets only for a name that is had and not empty, on Linux as named.
+Python/traceback.c	1245	write_thread_id	FAITHFUL	yes	yes	yes	Current or not, 16 digits, the name not asked for a freed number.
+Python/traceback.c	1269	PyUnstable_DumpTracebackThreads	FAITHFUL	yes	yes	yes	The four messages in their order, the default of 100, negative limits, garbage collection, the caller for NULL and the empty lines are as in C.
+Python/traceback.c	1353	_Py_backtrace_symbols_fd	FAITHFUL	yes	yes	yes	The three forms of a line, sign and distance are as in C.
+Python/traceback.c	1426	_Py_DumpStack	FAITHFUL	yes	yes	yes	Header, no address, 32 addresses with the sign of a cut are as in C.
+Python/traceback.c	1447	_Py_DumpStack	FAITHFUL	yes	yes	yes	The two fixed lines of a build without backtrace().
+Python/traceback.c	1455	_Py_InitDumpStack	FAITHFUL	-	-	-	Allowed exclusion: one call of backtrace() whose answer is dropped, nothing visible.
+Python/traceback.c	1466	_Py_DumpTraceback_Init	FAITHFUL	-	-	-	Allowed exclusion: the body is empty on all systems but Windows.

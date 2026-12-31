@@ -1,44 +1,44 @@
 file	line	endline	name	signature	status	entry	note
-Python/traceback.c	80	98	tb_create_raw	tb_create_raw(PyTracebackObject *next, PyFrameObject *frame, int lasti, int lineno)	todo	traceback-object-new	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	113	127	tb_new_impl	tb_new_impl(PyTypeObject *type, PyObject *tb_next, PyFrameObject *tb_frame, int tb_lasti, int tb_lineno) /*[clinic end generated code: output=fa077debd72d861a input=b88143145454cb59]*/	todo	traceback-object-new	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	130	134	tb_dir	tb_dir(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))	todo	traceback-object-fields	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	143	151	traceback_tb_next_get_impl	traceback_tb_next_get_impl(PyTracebackObject *self) /*[clinic end generated code: output=963634df7d5fc837 input=8f6345f2b73cb965]*/	todo	traceback-object-fields	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	154	160	tb_get_lineno	tb_get_lineno(PyObject *op)	todo	traceback-object-fields	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	163	174	tb_lineno_get	tb_lineno_get(PyObject *op, void *Py_UNUSED(_))	todo	traceback-object-fields	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	184	221	traceback_tb_next_set_impl	traceback_tb_next_set_impl(PyTracebackObject *self, PyObject *value) /*[clinic end generated code: output=d4868cbc48f2adac input=936201ff689c5700]*/	todo	traceback-object-fields	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	80	98	tb_create_raw	tb_create_raw(PyTracebackObject *next, PyFrameObject *frame, int lasti, int lineno)	modelled	traceback-object-new	
+Python/traceback.c	113	127	tb_new_impl	tb_new_impl(PyTypeObject *type, PyObject *tb_next, PyFrameObject *tb_frame, int tb_lasti, int tb_lineno) /*[clinic end generated code: output=fa077debd72d861a input=b88143145454cb59]*/	modelled	traceback-object-new	
+Python/traceback.c	130	134	tb_dir	tb_dir(PyObject *Py_UNUSED(self), PyObject *Py_UNUSED(ignored))	modelled	traceback-object-fields	
+Python/traceback.c	143	151	traceback_tb_next_get_impl	traceback_tb_next_get_impl(PyTracebackObject *self) /*[clinic end generated code: output=963634df7d5fc837 input=8f6345f2b73cb965]*/	modelled	traceback-object-fields	
+Python/traceback.c	154	160	tb_get_lineno	tb_get_lineno(PyObject *op)	modelled	traceback-object-fields	
+Python/traceback.c	163	174	tb_lineno_get	tb_lineno_get(PyObject *op, void *Py_UNUSED(_))	modelled	traceback-object-fields	
+Python/traceback.c	184	221	traceback_tb_next_set_impl	traceback_tb_next_set_impl(PyTracebackObject *self, PyObject *value) /*[clinic end generated code: output=d4868cbc48f2adac input=936201ff689c5700]*/	modelled	traceback-object-fields	
 Python/traceback.c	242	249	tb_dealloc	tb_dealloc(PyObject *op)	excluded		no-behaviour: tp_dealloc that only untracks the traceback and drops its references to the next traceback and to the frame
 Python/traceback.c	252	258	tb_traverse	tb_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the next traceback and the frame
 Python/traceback.c	261	267	tb_clear	tb_clear(PyObject *op)	excluded		no-behaviour: tp_clear that only drops the references to the next traceback and to the frame; the collector calls it for an unreachable traceback
-Python/traceback.c	312	318	_PyTraceBack_FromFrame	_PyTraceBack_FromFrame(PyObject *tb_next, PyFrameObject *frame)	todo	traceback-object-new	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	322	337	PyTraceBack_Here	PyTraceBack_Here(PyFrameObject *frame)	todo	traceback-object-here	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	340	374	_PyTraceback_Add	void _PyTraceback_Add(const char *funcname, const char *filename, int lineno)	todo	traceback-object-here	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	377	464	_Py_FindSourceFile	_Py_FindSourceFile(PyObject *filename, char* namebuf, size_t namelen, PyObject *io)	todo	traceback-print-find-file	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	469	483	_Py_WriteIndent	_Py_WriteIndent(int indent, PyObject *f)	todo	traceback-print-source-line	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	486	634	display_source_line	display_source_line(PyObject *f, PyObject *filename, int lineno, int indent, int *truncation, PyObject **line)	todo	traceback-print-source-line	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	637	641	_Py_DisplaySourceLine	_Py_DisplaySourceLine(PyObject *f, PyObject *filename, int lineno, int indent, int *truncation, PyObject **line)	todo	traceback-print-source-line	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	648	656	ignore_source_errors	ignore_source_errors(void) {	todo	traceback-print-entry	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	659	691	tb_displayline	tb_displayline(PyTracebackObject* tb, PyObject *f, PyObject *filename, int lineno, PyFrameObject *frame, PyObject *name)	todo	traceback-print-entry	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	696	710	tb_print_line_repeated	tb_print_line_repeated(PyObject *f, long cnt)	todo	traceback-print-entry	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	713	773	tb_printinternal	tb_printinternal(PyTracebackObject *tb, PyObject *f, long limit)	todo	traceback-print	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	778	815	_PyTraceBack_Print	_PyTraceBack_Print(PyObject *v, const char *header, PyObject *f)	todo	traceback-print	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	818	822	PyTraceBack_Print	PyTraceBack_Print(PyObject *v, PyObject *f)	todo	traceback-print	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	830	849	_Py_DumpDecimal	_Py_DumpDecimal(int fd, size_t value)	todo	traceback-dump-numbers	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	854	882	dump_hexadecimal	dump_hexadecimal(int fd, uintptr_t value, Py_ssize_t width, int strip_zeros)	todo	traceback-dump-numbers	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	885	888	_Py_DumpHexadecimal	_Py_DumpHexadecimal(int fd, uintptr_t value, Py_ssize_t width)	todo	traceback-dump-numbers	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	892	896	dump_pointer	dump_pointer(int fd, void *ptr)	todo	traceback-dump-numbers	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	900	904	dump_char	dump_char(int fd, char ch)	todo	traceback-dump-numbers	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	907	985	_Py_DumpASCII	_Py_DumpASCII(int fd, PyObject *text)	todo	traceback-dump-ascii	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	312	318	_PyTraceBack_FromFrame	_PyTraceBack_FromFrame(PyObject *tb_next, PyFrameObject *frame)	modelled	traceback-object-new	
+Python/traceback.c	322	337	PyTraceBack_Here	PyTraceBack_Here(PyFrameObject *frame)	modelled	traceback-object-here	
+Python/traceback.c	340	374	_PyTraceback_Add	void _PyTraceback_Add(const char *funcname, const char *filename, int lineno)	modelled	traceback-object-here	
+Python/traceback.c	377	464	_Py_FindSourceFile	_Py_FindSourceFile(PyObject *filename, char* namebuf, size_t namelen, PyObject *io)	modelled	traceback-print-find-file	
+Python/traceback.c	469	483	_Py_WriteIndent	_Py_WriteIndent(int indent, PyObject *f)	modelled	traceback-print-source-line	
+Python/traceback.c	486	634	display_source_line	display_source_line(PyObject *f, PyObject *filename, int lineno, int indent, int *truncation, PyObject **line)	todo		withdrawn: The statement says that for the name '<' alone the answer is 0 and nothing is written, but C (:509-514) asks for '>' as the last character and opens the file: a file '<' is shown (run), and without one the answer is -1; the Lean law is right.; entries were traceback-print-source-line
+Python/traceback.c	637	641	_Py_DisplaySourceLine	_Py_DisplaySourceLine(PyObject *f, PyObject *filename, int lineno, int indent, int *truncation, PyObject **line)	todo		withdrawn: Shares the false sentence on the name '<' alone: a run of this function with a file '<' writes its line, and without the file C gives -1; the Lean law is right.; entries were traceback-print-source-line
+Python/traceback.c	648	656	ignore_source_errors	ignore_source_errors(void) {	modelled	traceback-print-entry	
+Python/traceback.c	659	691	tb_displayline	tb_displayline(PyTracebackObject* tb, PyObject *f, PyObject *filename, int lineno, PyFrameObject *frame, PyObject *name)	modelled	traceback-print-entry	
+Python/traceback.c	696	710	tb_print_line_repeated	tb_print_line_repeated(PyObject *f, long cnt)	modelled	traceback-print-entry	
+Python/traceback.c	713	773	tb_printinternal	tb_printinternal(PyTracebackObject *tb, PyObject *f, long limit)	modelled	traceback-print	
+Python/traceback.c	778	815	_PyTraceBack_Print	_PyTraceBack_Print(PyObject *v, const char *header, PyObject *f)	modelled	traceback-print	
+Python/traceback.c	818	822	PyTraceBack_Print	PyTraceBack_Print(PyObject *v, PyObject *f)	modelled	traceback-print	
+Python/traceback.c	830	849	_Py_DumpDecimal	_Py_DumpDecimal(int fd, size_t value)	modelled	traceback-dump-numbers	
+Python/traceback.c	854	882	dump_hexadecimal	dump_hexadecimal(int fd, uintptr_t value, Py_ssize_t width, int strip_zeros)	modelled	traceback-dump-numbers	
+Python/traceback.c	885	888	_Py_DumpHexadecimal	_Py_DumpHexadecimal(int fd, uintptr_t value, Py_ssize_t width)	modelled	traceback-dump-numbers	
+Python/traceback.c	892	896	dump_pointer	dump_pointer(int fd, void *ptr)	modelled	traceback-dump-numbers	
+Python/traceback.c	900	904	dump_char	dump_char(int fd, char ch)	modelled	traceback-dump-numbers	
+Python/traceback.c	907	985	_Py_DumpASCII	_Py_DumpASCII(int fd, PyObject *text)	modelled	traceback-dump-ascii	
 Python/traceback.c	990	1029	_Py_DumpWideString	_Py_DumpWideString(int fd, wchar_t *str)	excluded		platform: compiled only when MS_WINDOWS is defined (inside an MS_WINDOWS-only preprocessor branch of Python/traceback.c); not in the Linux build this project models
-Python/traceback.c	1040	1090	dump_frame	dump_frame(int fd, _PyInterpreterFrame *frame)	todo	traceback-dump-stack	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1093	1105	tstate_is_freed	tstate_is_freed(PyThreadState *tstate)	todo	traceback-dump-stack	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1109	1112	interp_is_freed	interp_is_freed(PyInterpreterState *interp)	todo	traceback-dump-stack	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1116	1163	dump_traceback	dump_traceback(int fd, PyThreadState *tstate, int write_header)	todo	traceback-dump-stack	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1172	1176	PyUnstable_DumpTraceback	PyUnstable_DumpTraceback(int fd, PyThreadState *tstate)	todo	traceback-dump-stack	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1192	1236	write_thread_name	write_thread_name(int fd, PyThreadState *tstate)	todo	traceback-dump-threads	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1245	1260	write_thread_id	write_thread_id(int fd, PyThreadState *tstate, int is_current)	todo	traceback-dump-threads	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1269	1348	PyUnstable_DumpTracebackThreads	PyUnstable_DumpTracebackThreads(int fd, PyInterpreterState *interp, PyThreadState *current_tstate, Py_ssize_t max_threads)	todo	traceback-dump-threads	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1353	1423	_Py_backtrace_symbols_fd	_Py_backtrace_symbols_fd(int fd, void *const *array, Py_ssize_t size)	todo	traceback-dump-c-stack	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1426	1444	_Py_DumpStack	_Py_DumpStack(int fd)	todo	traceback-dump-c-stack	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	1447	1451	_Py_DumpStack	_Py_DumpStack(int fd)	todo	traceback-dump-c-stack	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	1040	1090	dump_frame	dump_frame(int fd, _PyInterpreterFrame *frame)	modelled	traceback-dump-stack	
+Python/traceback.c	1093	1105	tstate_is_freed	tstate_is_freed(PyThreadState *tstate)	modelled	traceback-dump-stack	
+Python/traceback.c	1109	1112	interp_is_freed	interp_is_freed(PyInterpreterState *interp)	modelled	traceback-dump-stack	
+Python/traceback.c	1116	1163	dump_traceback	dump_traceback(int fd, PyThreadState *tstate, int write_header)	modelled	traceback-dump-stack	
+Python/traceback.c	1172	1176	PyUnstable_DumpTraceback	PyUnstable_DumpTraceback(int fd, PyThreadState *tstate)	modelled	traceback-dump-stack	
+Python/traceback.c	1192	1236	write_thread_name	write_thread_name(int fd, PyThreadState *tstate)	modelled	traceback-dump-threads	
+Python/traceback.c	1245	1260	write_thread_id	write_thread_id(int fd, PyThreadState *tstate, int is_current)	modelled	traceback-dump-threads	
+Python/traceback.c	1269	1348	PyUnstable_DumpTracebackThreads	PyUnstable_DumpTracebackThreads(int fd, PyInterpreterState *interp, PyThreadState *current_tstate, Py_ssize_t max_threads)	modelled	traceback-dump-threads	
+Python/traceback.c	1353	1423	_Py_backtrace_symbols_fd	_Py_backtrace_symbols_fd(int fd, void *const *array, Py_ssize_t size)	modelled	traceback-dump-c-stack	
+Python/traceback.c	1426	1444	_Py_DumpStack	_Py_DumpStack(int fd)	modelled	traceback-dump-c-stack	
+Python/traceback.c	1447	1451	_Py_DumpStack	_Py_DumpStack(int fd)	modelled	traceback-dump-c-stack	
 Python/traceback.c	1455	1462	_Py_InitDumpStack	_Py_InitDumpStack(void)	excluded		no-behaviour: init plumbing: calls backtrace() once, so that the C library loads what it needs before a signal handler needs it, and drops the answer
 Python/traceback.c	1466	1479	_Py_DumpTraceback_Init	_Py_DumpTraceback_Init(void)	excluded		platform: looks up GetThreadDescription() on Windows; on other systems the body is empty

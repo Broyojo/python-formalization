@@ -1,0 +1,86 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/errors.c	25	_PyErr_SetRaisedException	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	33	_PyErr_CreateException	FAITHFUL	yes	yes	yes	the law gives the class check, issubclass(), the call, the note, the cut of the context chain and the traceback as the C body has them, failures included
+Python/errors.c	59	_PyErr_Restore	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	102	PyErr_Restore	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	109	PyErr_SetRaisedException	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	116	_PyErr_GetTopmostException	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	130	get_normalization_failure_note	FAITHFUL	yes	yes	yes	the law gives the class check, issubclass(), the call, the note, the cut of the context chain and the traceback as the C body has them, failures included
+Python/errors.c	152	_PyErr_SetObject	FAITHFUL	yes	yes	yes	the law gives the class check, issubclass(), the call, the note, the cut of the context chain and the traceback as the C body has them, failures included
+Python/errors.c	244	PyErr_SetObject	FAITHFUL	yes	yes	yes	the law gives the class check, issubclass(), the call, the note, the cut of the context chain and the traceback as the C body has them, failures included
+Python/errors.c	258	_PyErr_SetKeyError	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	278	_PyErr_SetNone	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	285	PyErr_SetNone	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	293	_PyErr_SetString	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	304	PyErr_SetString	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	311	_PyErr_SetLocaleString	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	321	PyErr_Occurred	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	332	PyErr_GivenExceptionMatches	FAITHFUL	yes	yes	yes	the law has NULL, tuples in tuples from the left, the class of an instance, identity for other objects and the end of the stack, as in the source
+Python/errors.c	374	_PyErr_ExceptionMatches	FAITHFUL	yes	yes	yes	the law has NULL, tuples in tuples from the left, the class of an instance, identity for other objects and the end of the stack, as in the source
+Python/errors.c	381	PyErr_ExceptionMatches	FAITHFUL	yes	yes	yes	the law has NULL, tuples in tuples from the left, the class of an instance, identity for other objects and the end of the stack, as in the source
+Python/errors.c	399	_PyErr_NormalizeException	FAITHFUL	yes	yes	yes	the law gives each turn with its errors, the old traceback, the RecursionError at 32, the end of the process at 34 and the headroom
+Python/errors.c	502	PyErr_NormalizeException	FAITHFUL	yes	yes	yes	the law gives each turn with its errors, the old traceback, the RecursionError at 32, the end of the process at 34 and the headroom
+Python/errors.c	510	_PyErr_GetRaisedException	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	517	PyErr_GetRaisedException	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	524	_PyErr_Fetch	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	541	PyErr_Fetch	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	549	_PyErr_Clear	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	556	PyErr_Clear	FAITHFUL	yes	yes	yes	the law fixes the whole state behind the call and the answer, with NULL, a value of another class and a traceback that is refused
+Python/errors.c	563	get_exc_type	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	577	get_exc_traceback	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	590	_PyErr_GetExcInfo	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	601	_PyErr_GetHandledException	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	612	PyErr_GetHandledException	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	619	_PyErr_SetHandledException	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	625	PyErr_SetHandledException	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	632	PyErr_GetExcInfo	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	639	PyErr_SetExcInfo	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	650	_PyErr_StackItemToExcInfoTuple	FAITHFUL	yes	yes	yes	the law fixes the place in the stack of handled exceptions and None or NULL for each case, as in the source
+Python/errors.c	680	_PyErr_ChainExceptions	FAITHFUL	yes	yes	yes	the law fixes which exception stays set and which one becomes context or cause, with NULL and the failures on the way
+Python/errors.c	717	_PyErr_ChainExceptions1Tstate	FAITHFUL	yes	yes	yes	the law fixes which exception stays set and which one becomes context or cause, with NULL and the failures on the way
+Python/errors.c	733	_PyErr_ChainExceptions1	FAITHFUL	yes	yes	yes	the law fixes which exception stays set and which one becomes context or cause, with NULL and the failures on the way
+Python/errors.c	746	_PyErr_ChainStackItem	FAITHFUL	yes	yes	yes	the law fixes which exception stays set and which one becomes context or cause, with NULL and the failures on the way
+Python/errors.c	764	_PyErr_FormatVFromCause	FAITHFUL	yes	yes	yes	the law fixes which exception stays set and which one becomes context or cause, with NULL and the failures on the way
+Python/errors.c	780	_PyErr_FormatFromCauseTstate	FAITHFUL	yes	yes	yes	the law fixes which exception stays set and which one becomes context or cause, with NULL and the failures on the way
+Python/errors.c	791	_PyErr_FormatFromCause	FAITHFUL	yes	yes	yes	the law fixes which exception stays set and which one becomes context or cause, with NULL and the failures on the way
+Python/errors.c	804	PyErr_BadArgument	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	813	PyErr_NoMemory	FAITHFUL	yes	yes	yes	the law fixes that a ready MemoryError is set whatever was set before and that the answer is NULL
+Python/errors.c	820	PyErr_SetFromErrnoWithFilenameObject	FAITHFUL	yes	yes	yes	the law fixes errno, the signal handlers, the message, the tuple for zero, one and two names and the class that is set
+Python/errors.c	826	PyErr_SetFromErrnoWithFilenameObjects	FAITHFUL	yes	yes	yes	the law fixes errno, the signal handlers, the message, the tuple for zero, one and two names and the class that is set
+Python/errors.c	924	PyErr_SetFromErrnoWithFilename	FAITHFUL	yes	yes	yes	the law fixes errno, the signal handlers, the message, the tuple for zero, one and two names and the class that is set
+Python/errors.c	941	PyErr_SetFromErrno	FAITHFUL	yes	yes	yes	the law fixes errno, the signal handlers, the message, the tuple for zero, one and two names and the class that is set
+Python/errors.c	1084	new_importerror	FAITHFUL	yes	yes	yes	the law has the two checks with their texts, None for NULL, the three keywords, the call and the setting in the order of the source
+Python/errors.c	1138	_PyErr_SetImportErrorSubclassWithNameFrom	FAITHFUL	yes	yes	yes	the law has the two checks with their texts, None for NULL, the three keywords, the call and the setting in the order of the source
+Python/errors.c	1154	PyErr_SetImportErrorSubclass	FAITHFUL	yes	yes	yes	the law has the two checks with their texts, None for NULL, the three keywords, the call and the setting in the order of the source
+Python/errors.c	1161	_PyErr_SetImportErrorWithNameFrom	FAITHFUL	yes	yes	yes	the law has the two checks with their texts, None for NULL, the three keywords, the call and the setting in the order of the source
+Python/errors.c	1167	PyErr_SetImportError	FAITHFUL	yes	yes	yes	the law has the two checks with their texts, None for NULL, the three keywords, the call and the setting in the order of the source
+Python/errors.c	1173	_PyErr_SetModuleNotFoundError	FAITHFUL	yes	yes	yes	the law has the two checks with their texts, None for NULL, the three keywords, the call and the setting in the order of the source
+Python/errors.c	1196	_PyErr_BadInternalCall	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	1208	PyErr_BadInternalCall	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	1219	_PyErr_FormatV	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	1238	PyErr_FormatV	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	1246	_PyErr_Format	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	1258	PyErr_Format	FAITHFUL	yes	yes	yes	the law fixes the order of clearing, making and setting, the class, the text and the answer, and the exception of a failed text
+Python/errors.c	1271	_PyErr_FormatNote	FAITHFUL	yes	yes	yes	the law fixes which exception stays set and which one becomes context or cause, with NULL and the failures on the way
+Python/errors.c	1297	PyErr_NewException	FAITHFUL	yes	yes	yes	the law has the last dot, the defaults, the stores into the dict, the tuple of bases and each failure in the order of the source
+Python/errors.c	1352	PyErr_NewExceptionWithDoc	FAITHFUL	yes	yes	yes	the law has the last dot, the defaults, the stores into the dict, the tuple of bases and each failure in the order of the source
+Python/errors.c	1409	_PyErr_InitTypes	FAITHFUL	yes	yes	yes	the law fixes the name, the doc, the five fields with their docs, the number 5 and the text of the failing status
+Python/errors.c	1421	_PyErr_FiniTypes	FAITHFUL	-	-	-	internal-bootstrap applies: it only frees the static type at the end of the interpreter, called from finalize_interp_types(), after which no Python code runs
+Python/errors.c	1428	make_unraisable_hook_args	FAITHFUL	yes	yes	yes	the law follows the body step by step, with each failure, its message and its object, and no exception set at the end
+Python/errors.c	1470	write_unraisable_exc_file	FAITHFUL	yes	yes	yes	the law gives each write in its order, which failures are dropped and the printer in C; the English could say that no '.' follows '<unknown>' for the module (see notes)
+Python/errors.c	1612	write_unraisable_exc	FAITHFUL	yes	yes	yes	the law gives each write in its order, which failures are dropped and which end the function, and the printer in C
+Python/errors.c	1634	_PyErr_WriteUnraisableDefaultHook	HOLLOW	yes	no	yes	the English says that for exc_type None and a failed print the caller sees SystemError '<built-in function unraisablehook> returned NULL without setting an exception', but from the second call at the same place of a program on it is 'error return without exception set' (run on 3.15.2); the Lean law is right
+Python/errors.c	1672	format_unraisable_v	FAITHFUL	yes	yes	yes	the law follows the body step by step, with each failure, its message and its object, and no exception set at the end
+Python/errors.c	1782	PyErr_FormatUnraisable	FAITHFUL	yes	yes	yes	the law follows the body step by step, with each failure, its message and its object, and no exception set at the end
+Python/errors.c	1792	format_unraisable	FAITHFUL	yes	yes	yes	the law follows the body step by step, with each failure, its message and its object, and no exception set at the end
+Python/errors.c	1802	PyErr_WriteUnraisable	FAITHFUL	yes	yes	yes	the law follows the body step by step, with each failure, its message and its object, and no exception set at the end
+Python/errors.c	1809	PyErr_SyntaxLocation	FAITHFUL	yes	yes	yes	the law fixes each attribute, its order, None for negative numbers and what is dropped, for the exception that stays the same object
+Python/errors.c	1820	PyErr_SyntaxLocationObjectEx	FAITHFUL	yes	yes	yes	the law fixes each attribute, its order, None for negative numbers and what is dropped, for the exception that stays the same object
+Python/errors.c	1924	PyErr_SyntaxLocationObject	FAITHFUL	yes	yes	yes	the law fixes each attribute, its order, None for negative numbers and what is dropped, for the exception that stays the same object
+Python/errors.c	1935	PyErr_SyntaxLocationEx	FAITHFUL	yes	yes	yes	the law has the decoding of the name before the exception is taken and passes NULL on; the English on a name that cannot be decoded is wrong, but no name in bytes reaches this with UTF-8 and surrogateescape (see notes)
+Python/errors.c	1956	_PyErr_RaiseSyntaxError	FAITHFUL	yes	yes	yes	the law fixes the arguments of the tuple, the class, the answer and which exception stays
+Python/errors.c	1980	_PyErr_EmitSyntaxWarning	FAITHFUL	yes	yes	yes	the law fixes the arguments of the tuple, the class, the answer and which exception stays
+Python/errors.c	2006	err_programtext	FAITHFUL	yes	yes	yes	the law fixes the line, the cut at 999 bytes, the byte order mark, the encoding and the state that is left
+Python/errors.c	2047	PyErr_ProgramText	HOLLOW	yes	no	yes	the English says that NULL for a file with fewer lines comes with the exception dropped, but for '# coding: utf-8\n# \xff\n' and line 3 the answer is NULL with the tokenizer's UnicodeDecodeError still set (run on 3.15.2); the Lean law is right; it hands on what PyErr_ProgramTextObject() leaves
+Python/errors.c	2067	_PyErr_ProgramDecodedTextObject	HOLLOW	yes	no	yes	the English says that NULL for a file with fewer lines comes with the exception dropped, but for '# coding: utf-8\n# \xff\n' and line 3 the answer is NULL with the tokenizer's UnicodeDecodeError still set (run on 3.15.2); the Lean law is right
+Python/errors.c	2101	PyErr_ProgramTextObject	HOLLOW	yes	no	yes	the English says that NULL for a file with fewer lines comes with the exception dropped, but for '# coding: utf-8\n# \xff\n' and line 3 the answer is NULL with the tokenizer's UnicodeDecodeError still set (run on 3.15.2); the Lean law is right
