@@ -41,42 +41,42 @@ In this order:
 4. `generator-close-lambda-exception`: `close()` of a lambda with `yield from` is a SystemError when the subiterator's `close()` raises; worked up to 3.12; one line of C and a test, not compiled yet: build and test first
 5. `doctest-case-regressions`: two regressions of 3.15 in `DocTestCase`: `run()` without a result reports passing tests as errors, and a failure
    in a test without a file name ends in a TypeError or AttributeError
-5. `mpshm-list-negative-index`: an index below `-len(list)` silently corrupts a `ShareableList`; four lines; after number 1 is merged
-6. `mpctypes-inherited-fields`: `multiprocessing.Value()` of a structure loses assignments to the fields of its base structure; two lines; after numbers 1 and 5 are merged
-7. `mock-any-call-misfit`: `assert_any_call()` on a mock with a spec raises TypeError after any call that does not fit the signature; two lines
-8. `modulefinder-from-syntax-error`: `from p import bad` raises SyntaxError out of `ModuleFinder` where `import p.bad` only reports the module;
+6. `mpshm-list-negative-index`: an index below `-len(list)` silently corrupts a `ShareableList`; four lines; after number 1 is merged
+7. `mpctypes-inherited-fields`: `multiprocessing.Value()` of a structure loses assignments to the fields of its base structure; two lines; after numbers 1 and 6 are merged
+8. `mock-any-call-misfit`: `assert_any_call()` on a mock with a spec raises TypeError after any call that does not fit the signature; two lines
+9. `modulefinder-from-syntax-error`: `from p import bad` raises SyntaxError out of `ModuleFinder` where `import p.bad` only reports the module;
    completes the fix of gh-61598; three lines
-9. `cprofile-same-label`: `cProfile` drops the calls of all but one of the functions with one label, such as `__init__` of dataclasses; silent and common
-10. `mp-pool-map-chunksize`: `Pool.map()` with `chunksize=0` gives a list of None and never calls the function; four lines; after number 1 is merged
-11. `pdb-generic-function`: `break g` for `def g[T](x)` raises StopIteration and ends in pdb itself; two fixes of the same kind were merged
-12. `mpdummy-poll-none`: `poll(None)` of `multiprocessing.dummy` raises TypeError; three lines; after the two `Pool.map` fixes
-13. `unittest-async-rerun`: an `IsolatedAsyncioTestCase` object cannot be run twice; lost in 3.11; with two small slips in the same file
-14. `email-bytes-no-limit`: no file can be attached with `email.policy.HTTP`; known issue gh-78981, look at the stale PR 123581 first; one line
-15. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
-16. `wsgiref-missing-path`: the WSGI validator raises KeyError for a request that PEP 3333 allows, without `SCRIPT_NAME` or `PATH_INFO`
-17. `zipfile-append-truncates`: `ZipFile(path, 'a')` empties an existing archive that it cannot read; silent data loss, but rare
-18. `pathlib-glob-root`: `Path('/').glob('**/')` gives the current directory for the root; two lines, uses a function that is there
-19. `weakref-callable-proxy`: `bytes()` and `reversed()` ignore the methods of the object on a `weakref.proxy` of a callable; one line of C, not compiled yet: build and test first
-20. `faulthandler-frame-limit`: `faulthandler` no longer says that a stack has more than 100 frames, as it did up to 3.12; one line of C and a test, not compiled yet: build and test first
-21. `getargs-array-unexpected-keyword`: `PyArg_ParseArrayAndKeywords()` (new in 3.15) does not name an unexpected keyword behind a valid one; one line of C and a test, not compiled yet: build and test first
-22. `etree-c14n-prefix`: `canonicalize()` drops the namespace of an attribute or writes XML that does not parse; not small, output changes for some right documents
-23. `minidom-rename-attribute`: `renameNode()` silently removes an attribute that was renamed before; look at the open PR gh-162372 first
-24. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
-25. `email-rfc2231-params`: a non-ASCII filename is damaged when another parameter of the header is changed
-26. `email-set-param-empty`: `set_param()` adds a second `charset` if the old one is empty; one line
-27. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
-28. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
-29. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
-30. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
-31. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
-32. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
-33. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-34. `email-param-backslash`: parameters after a value that ends in a backslash are lost
-35. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-36. `configparser-unnamed-defaults`: AttributeError in the constructor
-37. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-38. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-39. `argparse-version-deprecated`: small
-40. `pyclbr-dotted-base`: a base class `collections.abc.Mapping` is missing in `Class.super`; two lines; wait for the open PR gh-161864
+10. `cprofile-same-label`: `cProfile` drops the calls of all but one of the functions with one label, such as `__init__` of dataclasses; silent and common
+11. `mp-pool-map-chunksize`: `Pool.map()` with `chunksize=0` gives a list of None and never calls the function; four lines; after number 1 is merged
+12. `pdb-generic-function`: `break g` for `def g[T](x)` raises StopIteration and ends in pdb itself; two fixes of the same kind were merged
+13. `mpdummy-poll-none`: `poll(None)` of `multiprocessing.dummy` raises TypeError; three lines; after the two `Pool.map` fixes
+14. `unittest-async-rerun`: an `IsolatedAsyncioTestCase` object cannot be run twice; lost in 3.11; with two small slips in the same file
+15. `email-bytes-no-limit`: no file can be attached with `email.policy.HTTP`; known issue gh-78981, look at the stale PR 123581 first; one line
+16. `htmlparser-charref`: `&#169ACME` takes the rest of the document; reaches BeautifulSoup
+17. `wsgiref-missing-path`: the WSGI validator raises KeyError for a request that PEP 3333 allows, without `SCRIPT_NAME` or `PATH_INFO`
+18. `zipfile-append-truncates`: `ZipFile(path, 'a')` empties an existing archive that it cannot read; silent data loss, but rare
+19. `pathlib-glob-root`: `Path('/').glob('**/')` gives the current directory for the root; two lines, uses a function that is there
+20. `weakref-callable-proxy`: `bytes()` and `reversed()` ignore the methods of the object on a `weakref.proxy` of a callable; one line of C, not compiled yet: build and test first
+21. `faulthandler-frame-limit`: `faulthandler` no longer says that a stack has more than 100 frames, as it did up to 3.12; one line of C and a test, not compiled yet: build and test first
+22. `getargs-array-unexpected-keyword`: `PyArg_ParseArrayAndKeywords()` (new in 3.15) does not name an unexpected keyword behind a valid one; one line of C and a test, not compiled yet: build and test first
+23. `etree-c14n-prefix`: `canonicalize()` drops the namespace of an attribute or writes XML that does not parse; not small, output changes for some right documents
+24. `minidom-rename-attribute`: `renameNode()` silently removes an attribute that was renamed before; look at the open PR gh-162372 first
+25. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
+26. `email-rfc2231-params`: a non-ASCII filename is damaged when another parameter of the header is changed
+27. `email-set-param-empty`: `set_param()` adds a second `charset` if the old one is empty; one line
+28. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
+29. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
+30. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
+31. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
+32. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
+33. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
+34. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+35. `email-param-backslash`: parameters after a value that ends in a backslash are lost
+36. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+37. `configparser-unnamed-defaults`: AttributeError in the constructor
+38. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+39. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+40. `argparse-version-deprecated`: small
+41. `pyclbr-dotted-base`: a base class `collections.abc.Mapping` is missing in `Class.super`; two lines; wait for the open PR gh-161864
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).
