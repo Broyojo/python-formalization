@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
-Objects/codeobject.c	29	38	code_event_name	code_event_name(PyCodeEvent event) {	todo		
-Objects/codeobject.c	41	63	notify_code_watchers	notify_code_watchers(PyCodeEvent event, PyCodeObject *co)	todo		
-Objects/codeobject.c	66	81	PyCode_AddWatcher	PyCode_AddWatcher(PyCode_WatchCallback callback)	todo		
-Objects/codeobject.c	84	95	validate_watcher_id	validate_watcher_id(PyInterpreterState *interp, int watcher_id)	todo		
-Objects/codeobject.c	98	108	PyCode_ClearWatcher	PyCode_ClearWatcher(int watcher_id)	todo		
+Objects/codeobject.c	29	38	code_event_name	code_event_name(PyCodeEvent event) {	todo	codewatch-notify	awaiting re-review: CoreLibs/Cwx
+Objects/codeobject.c	41	63	notify_code_watchers	notify_code_watchers(PyCodeEvent event, PyCodeObject *co)	todo	codewatch-notify	awaiting re-review: CoreLibs/Cwx
+Objects/codeobject.c	66	81	PyCode_AddWatcher	PyCode_AddWatcher(PyCode_WatchCallback callback)	todo	codewatch-add-clear	awaiting re-review: CoreLibs/Cwx
+Objects/codeobject.c	84	95	validate_watcher_id	validate_watcher_id(PyInterpreterState *interp, int watcher_id)	todo	codewatch-add-clear	awaiting re-review: CoreLibs/Cwx
+Objects/codeobject.c	98	108	PyCode_ClearWatcher	PyCode_ClearWatcher(int watcher_id)	todo	codewatch-add-clear	awaiting re-review: CoreLibs/Cwx
 Objects/codeobject.c	117	137	should_intern_string	should_intern_string(PyObject *o)	todo		
 Objects/codeobject.c	147	178	should_immortalize_constant	should_immortalize_constant(PyObject *v)	todo		changed-in-3.15:
 Objects/codeobject.c	182	197	intern_strings	intern_strings(PyObject *tuple)	todo		
@@ -49,11 +49,11 @@ Objects/codeobject.c	1393	1402	new_linesiterator	new_linesiterator(PyCodeObject 
 Objects/codeobject.c	1416	1421	positionsiter_dealloc	positionsiter_dealloc(PyObject *self)	excluded		no-behaviour: drops the reference to the code object and frees the memory of the iterator
 Objects/codeobject.c	1424	1440	positionsiter_next	positionsiter_next(PyObject *self)	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
 Objects/codeobject.c	1486	1497	code_positionsiterator	code_positionsiterator(PyObject *self, PyObject* Py_UNUSED(args))	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1512	1515	code_extra_size	code_extra_size(Py_ssize_t n)	todo		
+Objects/codeobject.c	1512	1515	code_extra_size	code_extra_size(Py_ssize_t n)	todo	codewatch-extra	awaiting re-review: CoreLibs/Cwx
 Objects/codeobject.c	1519	1548	code_extra_grow_ft	code_extra_grow_ft(PyCodeObject *co, _PyCodeObjectExtra *old_co_extra, Py_ssize_t old_ce_size, Py_ssize_t new_ce_size, Py_ssize_t index, void *extra)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:1517-1549), not compiled in the build with the GIL
-Objects/codeobject.c	1551	1569	code_extra_grow_gil	code_extra_grow_gil(PyCodeObject *co, _PyCodeObjectExtra *old_co_extra, Py_ssize_t old_ce_size, Py_ssize_t new_ce_size, Py_ssize_t index, void *extra)	todo		
-Objects/codeobject.c	1573	1594	PyUnstable_Code_GetExtra	PyUnstable_Code_GetExtra(PyObject *code, Py_ssize_t index, void **extra)	todo		
-Objects/codeobject.c	1598	1655	PyUnstable_Code_SetExtra	PyUnstable_Code_SetExtra(PyObject *code, Py_ssize_t index, void *extra)	todo		
+Objects/codeobject.c	1551	1569	code_extra_grow_gil	code_extra_grow_gil(PyCodeObject *co, _PyCodeObjectExtra *old_co_extra, Py_ssize_t old_ce_size, Py_ssize_t new_ce_size, Py_ssize_t index, void *extra)	todo	codewatch-extra	awaiting re-review: CoreLibs/Cwx
+Objects/codeobject.c	1573	1594	PyUnstable_Code_GetExtra	PyUnstable_Code_GetExtra(PyObject *code, Py_ssize_t index, void **extra)	todo	codewatch-extra	awaiting re-review: CoreLibs/Cwx
+Objects/codeobject.c	1598	1655	PyUnstable_Code_SetExtra	PyUnstable_Code_SetExtra(PyObject *code, Py_ssize_t index, void *extra)	todo	codewatch-extra	awaiting re-review: CoreLibs/Cwx
 Objects/codeobject.c	1663	1683	get_cached_locals	get_cached_locals(PyCodeObject *co, PyObject **cached_field, _PyLocals_Kind kind, int num)	todo		
 Objects/codeobject.c	1686	1692	_PyCode_GetVarnames	_PyCode_GetVarnames(PyCodeObject *co)	todo		
 Objects/codeobject.c	1695	1698	PyCode_GetVarnames	PyCode_GetVarnames(PyCodeObject *code)	todo		
@@ -87,7 +87,7 @@ Objects/codeobject.c	2661	2665	code_getcellvars	code_getcellvars(PyObject *self,
 Objects/codeobject.c	2668	2672	code_getfreevars	code_getfreevars(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2675	2680	code_getcodeadaptive	code_getcodeadaptive(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2683	2687	code_getcode	code_getcode(PyObject *self, void *closure)	todo		
-Objects/codeobject.c	2701	2711	code_sizeof	code_sizeof(PyObject *self, PyObject *Py_UNUSED(args))	todo		
+Objects/codeobject.c	2701	2711	code_sizeof	code_sizeof(PyObject *self, PyObject *Py_UNUSED(args))	todo	codewatch-sizeof	awaiting re-review: CoreLibs/Cwx
 Objects/codeobject.c	2714	2718	code_linesiterator	code_linesiterator(PyObject *self, PyObject *Py_UNUSED(args))	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
 Objects/codeobject.c	2721	2725	code_branchesiterator	code_branchesiterator(PyObject *self, PyObject *Py_UNUSED(args))	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
 Objects/codeobject.c	2756	2840	code_replace_impl	code_replace_impl(PyCodeObject *self, int co_argcount, int co_posonlyargcount, int co_kwonlyargcount, int co_nlocals, int co_stacksize, int co_flags, int co_firstlineno, PyObject *co_code, PyObject *co_consts, PyObject *co_names, PyObject *co_varnames, PyObject *co_freevars, PyObject *co_cellvars, PyObject *co_filename, PyObject *co_name, PyObject *co_qualname, PyObject *co_linetable, PyObject *co_exceptiontable) /*[clinic end generated code: output=e75c48a15def18b9 input=e944fdac8b456114]*/	todo		
@@ -98,8 +98,8 @@ Objects/codeobject.c	3130	3194	compare_constants	compare_constants(const void *k
 Objects/codeobject.c	3197	3221	hash_const	hash_const(const void *key)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3224	3245	clear_containers	clear_containers(_Py_hashtable_t *ht, const void *key, const void *value, void *user_data)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3248	3251	destroy_key	destroy_key(void *key)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
-Objects/codeobject.c	3255	3266	_PyCode_Init	_PyCode_Init(PyInterpreterState *interp)	todo		
-Objects/codeobject.c	3269	3281	_PyCode_Fini	_PyCode_Fini(PyInterpreterState *interp)	todo		
+Objects/codeobject.c	3255	3266	_PyCode_Init	_PyCode_Init(PyInterpreterState *interp)	excluded		no-behaviour: in the build with the GIL the body is only `return _PyStatus_OK();` (Objects/codeobject.c:3254-3266); it sets up a table of the free-threaded build, and no Python code can call it
+Objects/codeobject.c	3269	3281	_PyCode_Fini	_PyCode_Fini(PyInterpreterState *interp)	excluded		no-behaviour: in the build with the GIL the body is empty (Objects/codeobject.c:3268-3281); it frees a table of the free-threaded build
 Objects/codeobject.c	3306	3313	_Py_ReserveTLBCIndex	_Py_ReserveTLBCIndex(PyInterpreterState *interp)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3283-3572), not compiled in the build with the GIL
 Objects/codeobject.c	3316	3321	_Py_UnreserveTLBCIndex	_Py_UnreserveTLBCIndex(PyInterpreterState *interp, int32_t index)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3283-3572), not compiled in the build with the GIL
 Objects/codeobject.c	3324	3328	_Py_ClearTLBCIndex	_Py_ClearTLBCIndex(_PyThreadStateImpl *tstate)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3283-3572), not compiled in the build with the GIL
