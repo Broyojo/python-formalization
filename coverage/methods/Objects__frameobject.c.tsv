@@ -1,43 +1,43 @@
 file	line	endline	name	signature	status	entry	note
-Objects/frameobject.c	44	82	framelocalsproxy_getval	framelocalsproxy_getval(_PyInterpreterFrame *frame, PyCodeObject *co, int i)	todo	framelocals-search	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	85	93	framelocalsproxy_hasval	framelocalsproxy_hasval(_PyInterpreterFrame *frame, PyCodeObject *co, int i)	todo	framelocals-search	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	96	185	framelocalsproxy_getkeyindex	framelocalsproxy_getkeyindex(PyFrameObject *frame, PyObject *key, bool read, PyObject **value_ptr)	todo	framelocals-search	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	188	217	framelocalsproxy_getitem	framelocalsproxy_getitem(PyObject *self, PyObject *key)	todo	framelocals-item	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	220	244	add_overwritten_fast_local	add_overwritten_fast_local(PyFrameObject *frame, PyObject *obj)	todo	framelocals-item	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	247	321	framelocalsproxy_setitem	framelocalsproxy_setitem(PyObject *self, PyObject *key, PyObject *value)	todo	framelocals-item	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	324	370	framelocalsproxy_merge	framelocalsproxy_merge(PyObject* self, PyObject* other)	todo	framelocals-merge	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	373	409	framelocalsproxy_keys	framelocalsproxy_keys(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	44	82	framelocalsproxy_getval	framelocalsproxy_getval(_PyInterpreterFrame *frame, PyCodeObject *co, int i)	modelled	framelocals-search	
+Objects/frameobject.c	85	93	framelocalsproxy_hasval	framelocalsproxy_hasval(_PyInterpreterFrame *frame, PyCodeObject *co, int i)	modelled	framelocals-search	
+Objects/frameobject.c	96	185	framelocalsproxy_getkeyindex	framelocalsproxy_getkeyindex(PyFrameObject *frame, PyObject *key, bool read, PyObject **value_ptr)	modelled	framelocals-search	
+Objects/frameobject.c	188	217	framelocalsproxy_getitem	framelocalsproxy_getitem(PyObject *self, PyObject *key)	modelled	framelocals-item	
+Objects/frameobject.c	220	244	add_overwritten_fast_local	add_overwritten_fast_local(PyFrameObject *frame, PyObject *obj)	modelled	framelocals-item	
+Objects/frameobject.c	247	321	framelocalsproxy_setitem	framelocalsproxy_setitem(PyObject *self, PyObject *key, PyObject *value)	modelled	framelocals-item	
+Objects/frameobject.c	324	370	framelocalsproxy_merge	framelocalsproxy_merge(PyObject* self, PyObject* other)	modelled	framelocals-merge	
+Objects/frameobject.c	373	409	framelocalsproxy_keys	framelocalsproxy_keys(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	framelocals-views	
 Objects/frameobject.c	412	418	framelocalsproxy_dealloc	framelocalsproxy_dealloc(PyObject *self)	excluded		no-behaviour: tp_dealloc, gives the reference to the frame back and frees the proxy; nothing else
-Objects/frameobject.c	421	451	framelocalsproxy_new	framelocalsproxy_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo	framelocals-object	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	421	451	framelocalsproxy_new	framelocalsproxy_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	framelocals-object	
 Objects/frameobject.c	454	459	framelocalsproxy_tp_clear	framelocalsproxy_tp_clear(PyObject *self)	excluded		no-behaviour: tp_clear for the garbage collector, drops the reference to the frame
 Objects/frameobject.c	462	467	framelocalsproxy_visit	framelocalsproxy_visit(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: tp_traverse for the garbage collector, visits the frame
-Objects/frameobject.c	470	481	framelocalsproxy_iter	framelocalsproxy_iter(PyObject *self)	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	484	512	framelocalsproxy_richcompare	framelocalsproxy_richcompare(PyObject *lhs, PyObject *rhs, int op)	todo	framelocals-object	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	515	540	framelocalsproxy_repr	framelocalsproxy_repr(PyObject *self)	todo	framelocals-object	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	543	565	framelocalsproxy_or	framelocalsproxy_or(PyObject *self, PyObject *other)	todo	framelocals-merge,framelocals-or-refuses	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	568	579	framelocalsproxy_inplace_or	framelocalsproxy_inplace_or(PyObject *self, PyObject *other)	todo	framelocals-merge,framelocals-merge-tells	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	582	617	framelocalsproxy_values	framelocalsproxy_values(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	620	671	framelocalsproxy_items	framelocalsproxy_items(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	674	691	framelocalsproxy_length	framelocalsproxy_length(PyObject *self)	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	694	712	framelocalsproxy_contains	framelocalsproxy_contains(PyObject *self, PyObject *key)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	714	721	framelocalsproxy___contains__	static PyObject* framelocalsproxy___contains__(PyObject *self, PyObject *key)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	724	732	framelocalsproxy_update	framelocalsproxy_update(PyObject *self, PyObject *other)	todo	framelocals-merge,framelocals-merge-tells	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	735	760	framelocalsproxy_get	framelocalsproxy_get(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	763	791	framelocalsproxy_setdefault	framelocalsproxy_setdefault(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	794	844	framelocalsproxy_pop	framelocalsproxy_pop(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	847	861	framelocalsproxy_copy	framelocalsproxy_copy(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-merge	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	864	877	framelocalsproxy_reversed	framelocalsproxy_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	947	957	_PyFrameLocalsProxy_New	_PyFrameLocalsProxy_New(PyFrameObject *frame)	todo	framelocals-object	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
-Objects/frameobject.c	973	994	frame_locals_get_impl	frame_locals_get_impl(PyFrameObject *self) /*[clinic end generated code: output=b4ace8bb4cae71f4 input=7bd444d0dc8ddf44]*/	todo	frameobj-locals	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	997	1014	PyFrame_GetLineNumber	PyFrame_GetLineNumber(PyFrameObject *f)	todo	frameobj-line	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1025	1033	frame_lineno_get_impl	frame_lineno_get_impl(PyFrameObject *self) /*[clinic end generated code: output=70f35de5ac7ad630 input=87b9ec648b742936]*/	todo	frameobj-line	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1044	1052	frame_lasti_get_impl	frame_lasti_get_impl(PyFrameObject *self) /*[clinic end generated code: output=03275b4f0327d1a2 input=0225ed49cb1fbeeb]*/	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1063	1071	frame_globals_get_impl	frame_globals_get_impl(PyFrameObject *self) /*[clinic end generated code: output=7758788c32885528 input=7fff7241357d314d]*/	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1082	1090	frame_builtins_get_impl	frame_builtins_get_impl(PyFrameObject *self) /*[clinic end generated code: output=45362faa6d42c702 input=27c696d6ffcad2c7]*/	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1100	1107	frame_code_get_impl	frame_code_get_impl(PyFrameObject *self) /*[clinic end generated code: output=a5ed6207395a8cef input=e127e7098c124816]*/	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1116	1124	frame_back_get_impl	frame_back_get_impl(PyFrameObject *self) /*[clinic end generated code: output=3a84c22a55a63c79 input=9e528570d0e1f44a]*/	todo	frameobj-back	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1135	1139	frame_trace_opcodes_get_impl	frame_trace_opcodes_get_impl(PyFrameObject *self) /*[clinic end generated code: output=53ff41d09cc32e87 input=4eb91dc88e04677a]*/	todo	frameobj-trace	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1148	1167	frame_trace_opcodes_set_impl	frame_trace_opcodes_set_impl(PyFrameObject *self, PyObject *value) /*[clinic end generated code: output=92619da2bfccd449 input=7e286eea3c0333ff]*/	todo	frameobj-trace	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
+Objects/frameobject.c	470	481	framelocalsproxy_iter	framelocalsproxy_iter(PyObject *self)	modelled	framelocals-views	
+Objects/frameobject.c	484	512	framelocalsproxy_richcompare	framelocalsproxy_richcompare(PyObject *lhs, PyObject *rhs, int op)	modelled	framelocals-object	
+Objects/frameobject.c	515	540	framelocalsproxy_repr	framelocalsproxy_repr(PyObject *self)	modelled	framelocals-object	
+Objects/frameobject.c	543	565	framelocalsproxy_or	framelocalsproxy_or(PyObject *self, PyObject *other)	modelled	framelocals-merge,framelocals-or-refuses	
+Objects/frameobject.c	568	579	framelocalsproxy_inplace_or	framelocalsproxy_inplace_or(PyObject *self, PyObject *other)	modelled	framelocals-merge,framelocals-merge-tells	
+Objects/frameobject.c	582	617	framelocalsproxy_values	framelocalsproxy_values(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	framelocals-views	
+Objects/frameobject.c	620	671	framelocalsproxy_items	framelocalsproxy_items(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	framelocals-views	
+Objects/frameobject.c	674	691	framelocalsproxy_length	framelocalsproxy_length(PyObject *self)	modelled	framelocals-views	
+Objects/frameobject.c	694	712	framelocalsproxy_contains	framelocalsproxy_contains(PyObject *self, PyObject *key)	modelled	framelocals-methods	
+Objects/frameobject.c	714	721	framelocalsproxy___contains__	static PyObject* framelocalsproxy___contains__(PyObject *self, PyObject *key)	modelled	framelocals-methods	
+Objects/frameobject.c	724	732	framelocalsproxy_update	framelocalsproxy_update(PyObject *self, PyObject *other)	modelled	framelocals-merge,framelocals-merge-tells	
+Objects/frameobject.c	735	760	framelocalsproxy_get	framelocalsproxy_get(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	modelled	framelocals-methods	
+Objects/frameobject.c	763	791	framelocalsproxy_setdefault	framelocalsproxy_setdefault(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	modelled	framelocals-methods	
+Objects/frameobject.c	794	844	framelocalsproxy_pop	framelocalsproxy_pop(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	modelled	framelocals-methods	
+Objects/frameobject.c	847	861	framelocalsproxy_copy	framelocalsproxy_copy(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	framelocals-merge	
+Objects/frameobject.c	864	877	framelocalsproxy_reversed	framelocalsproxy_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	framelocals-views	
+Objects/frameobject.c	947	957	_PyFrameLocalsProxy_New	_PyFrameLocalsProxy_New(PyFrameObject *frame)	modelled	framelocals-object	
+Objects/frameobject.c	973	994	frame_locals_get_impl	frame_locals_get_impl(PyFrameObject *self) /*[clinic end generated code: output=b4ace8bb4cae71f4 input=7bd444d0dc8ddf44]*/	modelled	frameobj-locals	
+Objects/frameobject.c	997	1014	PyFrame_GetLineNumber	PyFrame_GetLineNumber(PyFrameObject *f)	modelled	frameobj-line	
+Objects/frameobject.c	1025	1033	frame_lineno_get_impl	frame_lineno_get_impl(PyFrameObject *self) /*[clinic end generated code: output=70f35de5ac7ad630 input=87b9ec648b742936]*/	modelled	frameobj-line	
+Objects/frameobject.c	1044	1052	frame_lasti_get_impl	frame_lasti_get_impl(PyFrameObject *self) /*[clinic end generated code: output=03275b4f0327d1a2 input=0225ed49cb1fbeeb]*/	modelled	frameobj-fields	
+Objects/frameobject.c	1063	1071	frame_globals_get_impl	frame_globals_get_impl(PyFrameObject *self) /*[clinic end generated code: output=7758788c32885528 input=7fff7241357d314d]*/	modelled	frameobj-fields	
+Objects/frameobject.c	1082	1090	frame_builtins_get_impl	frame_builtins_get_impl(PyFrameObject *self) /*[clinic end generated code: output=45362faa6d42c702 input=27c696d6ffcad2c7]*/	modelled	frameobj-fields	
+Objects/frameobject.c	1100	1107	frame_code_get_impl	frame_code_get_impl(PyFrameObject *self) /*[clinic end generated code: output=a5ed6207395a8cef input=e127e7098c124816]*/	modelled	frameobj-fields	
+Objects/frameobject.c	1116	1124	frame_back_get_impl	frame_back_get_impl(PyFrameObject *self) /*[clinic end generated code: output=3a84c22a55a63c79 input=9e528570d0e1f44a]*/	modelled	frameobj-back	
+Objects/frameobject.c	1135	1139	frame_trace_opcodes_get_impl	frame_trace_opcodes_get_impl(PyFrameObject *self) /*[clinic end generated code: output=53ff41d09cc32e87 input=4eb91dc88e04677a]*/	modelled	frameobj-trace	
+Objects/frameobject.c	1148	1167	frame_trace_opcodes_set_impl	frame_trace_opcodes_set_impl(PyFrameObject *self, PyObject *value) /*[clinic end generated code: output=92619da2bfccd449 input=7e286eea3c0333ff]*/	modelled	frameobj-trace	
 Objects/frameobject.c	1184	1195	compatible_kind	compatible_kind(Kind from, Kind to) {	modelled	bytecode-frame-compatible-kind	
 Objects/frameobject.c	1208	1216	push_value	push_value(int64_t stack, Kind kind)	modelled	bytecode-frame-push-value	
 Objects/frameobject.c	1219	1222	pop_value	pop_value(int64_t stack)	modelled	bytecode-frame-push-pop	
@@ -50,37 +50,37 @@ Objects/frameobject.c	1285	1302	print_stack	print_stack(int64_t stack) {	exclude
 Objects/frameobject.c	1305	1311	print_stacks	print_stacks(int64_t *stacks, int n) {	excluded		no-behaviour: inside #if 0 (:1264-1312), not compiled
 Objects/frameobject.c	1316	1531	mark_stacks	mark_stacks(PyCodeObject *code_obj, int len)	modelled	bytecode-frame-mark-stacks	
 Objects/frameobject.c	1534	1552	compatible_stack	compatible_stack(int64_t from_stack, int64_t to_stack)	modelled	bytecode-frame-compatible-stack	
-Objects/frameobject.c	1555	1578	explain_incompatible_stack	explain_incompatible_stack(int64_t to_stack)	todo	frameobj-jump-texts	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
+Objects/frameobject.c	1555	1578	explain_incompatible_stack	explain_incompatible_stack(int64_t to_stack)	modelled	frameobj-jump-texts	
 Objects/frameobject.c	1581	1604	marklines	marklines(PyCodeObject *code, int len)	modelled	bytecode-frame-marklines	
 Objects/frameobject.c	1607	1619	first_line_not_before	first_line_not_before(int *lines, int len, int line)	modelled	bytecode-frame-first-line	
-Objects/frameobject.c	1621	1629	frame_is_suspended	static bool frame_is_suspended(PyFrameObject *frame)	todo	frameobj-clear	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
+Objects/frameobject.c	1621	1629	frame_is_suspended	static bool frame_is_suspended(PyFrameObject *frame)	modelled	frameobj-clear	
 Objects/frameobject.c	1652	1843	frame_lineno_set_impl	frame_lineno_set_impl(PyFrameObject *self, PyObject *value) /*[clinic end generated code: output=e64c86ff6be64292 input=36ed3c896b27fb91]*/	modelled	bytecode-frame-set-lineno	
-Objects/frameobject.c	1855	1863	frame_trace_get_impl	frame_trace_get_impl(PyFrameObject *self) /*[clinic end generated code: output=5475cbfce07826cd input=e4eacf2c68cac577]*/	todo	frameobj-trace	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1874	1887	frame_trace_set_impl	frame_trace_set_impl(PyFrameObject *self, PyObject *value) /*[clinic end generated code: output=d6fe08335cf76ae4 input=9fb7a5805196eae2]*/	todo	frameobj-trace	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	1899	1907	frame_generator_get_impl	frame_generator_get_impl(PyFrameObject *self) /*[clinic end generated code: output=97aeb2392562e55b input=3ffba57ba10f84be]*/	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
+Objects/frameobject.c	1855	1863	frame_trace_get_impl	frame_trace_get_impl(PyFrameObject *self) /*[clinic end generated code: output=5475cbfce07826cd input=e4eacf2c68cac577]*/	modelled	frameobj-trace	
+Objects/frameobject.c	1874	1887	frame_trace_set_impl	frame_trace_set_impl(PyFrameObject *self, PyObject *value) /*[clinic end generated code: output=d6fe08335cf76ae4 input=9fb7a5805196eae2]*/	modelled	frameobj-trace	
+Objects/frameobject.c	1899	1907	frame_generator_get_impl	frame_generator_get_impl(PyFrameObject *self) /*[clinic end generated code: output=97aeb2392562e55b input=3ffba57ba10f84be]*/	modelled	frameobj-fields	
 Objects/frameobject.c	1925	1958	frame_dealloc	frame_dealloc(PyObject *op)	excluded		no-behaviour: tp_dealloc that only drops the references of the frame object and, when it owns the frame, of the interpreter frame, and frees it; no finalizer is called by itself (no finalization model)
 Objects/frameobject.c	1961	1974	frame_traverse	frame_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal
-Objects/frameobject.c	1977	1996	frame_tp_clear	frame_tp_clear(PyObject *op)	todo	frameobj-clear	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2006	2025	frame_clear_impl	frame_clear_impl(PyFrameObject *self) /*[clinic end generated code: output=864c662f16e9bfcc input=c358f9cff5f9b681]*/	todo	frameobj-clear,frameobj-clear-empties	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2035	2043	frame___sizeof___impl	frame___sizeof___impl(PyFrameObject *self) /*[clinic end generated code: output=82948688e81078e2 input=908f90a83e73131d]*/	todo	frameobj-line	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2046	2058	frame_repr	frame_repr(PyObject *op)	todo	frameobj-line	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2103	2109	init_frame	init_frame(PyThreadState *tstate, _PyInterpreterFrame *frame, PyFunctionObject *func, PyObject *locals)	todo	frameobj-new	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2112	2129	_PyFrame_New_NoTrack	_PyFrame_New_NoTrack(PyCodeObject *code)	todo	frameobj-new	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2133	2169	PyFrame_New	PyFrame_New(PyThreadState *tstate, PyCodeObject *code, PyObject *globals, PyObject *locals)	todo	frameobj-new	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2173	2197	frame_init_get_vars	frame_init_get_vars(_PyInterpreterFrame *frame)	todo	frameobj-getvar	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2201	2246	frame_get_var	frame_get_var(_PyInterpreterFrame *frame, PyCodeObject *co, int i, PyObject **pvalue)	todo	frameobj-getvar	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2250	2269	_PyFrame_HasHiddenLocals	_PyFrame_HasHiddenLocals(_PyInterpreterFrame *frame)	todo	frameobj-locals	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2273	2298	_PyFrame_GetLocals	_PyFrame_GetLocals(_PyInterpreterFrame *frame)	todo	frameobj-locals	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2302	2332	PyFrame_GetVar	PyFrame_GetVar(PyFrameObject *frame_obj, PyObject *name)	todo	frameobj-getvar	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2336	2345	PyFrame_GetVarString	PyFrame_GetVarString(PyFrameObject *frame, const char *name)	todo	frameobj-getvar	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2349	2354	PyFrame_FastToLocalsWithError	PyFrame_FastToLocalsWithError(PyFrameObject *f)	todo	frameobj-legacy	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2357	2362	PyFrame_FastToLocals	PyFrame_FastToLocals(PyFrameObject *f)	todo	frameobj-legacy	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2365	2370	PyFrame_LocalsToFast	PyFrame_LocalsToFast(PyFrameObject *f, int clear)	todo	frameobj-legacy	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2373	2379	_PyFrame_IsEntryFrame	_PyFrame_IsEntryFrame(PyFrameObject *frame)	todo	frameobj-back	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2382	2391	PyFrame_GetCode	PyFrame_GetCode(PyFrameObject *frame)	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2395	2411	PyFrame_GetBack	PyFrame_GetBack(PyFrameObject *frame)	todo	frameobj-back	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2414	2418	PyFrame_GetLocals	PyFrame_GetLocals(PyFrameObject *frame)	todo	frameobj-locals	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2421	2425	PyFrame_GetGlobals	PyFrame_GetGlobals(PyFrameObject *frame)	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2428	2432	PyFrame_GetBuiltins	PyFrame_GetBuiltins(PyFrameObject *frame)	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2435	2444	PyFrame_GetLasti	PyFrame_GetLasti(PyFrameObject *frame)	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
-Objects/frameobject.c	2447	2451	PyFrame_GetGenerator	PyFrame_GetGenerator(PyFrameObject *frame)	todo	frameobj-fields	awaiting re-review: CoreLibs/Frm, a new model of 3.15.2
+Objects/frameobject.c	1977	1996	frame_tp_clear	frame_tp_clear(PyObject *op)	modelled	frameobj-clear	
+Objects/frameobject.c	2006	2025	frame_clear_impl	frame_clear_impl(PyFrameObject *self) /*[clinic end generated code: output=864c662f16e9bfcc input=c358f9cff5f9b681]*/	modelled	frameobj-clear,frameobj-clear-empties	
+Objects/frameobject.c	2035	2043	frame___sizeof___impl	frame___sizeof___impl(PyFrameObject *self) /*[clinic end generated code: output=82948688e81078e2 input=908f90a83e73131d]*/	modelled	frameobj-line	
+Objects/frameobject.c	2046	2058	frame_repr	frame_repr(PyObject *op)	modelled	frameobj-line	
+Objects/frameobject.c	2103	2109	init_frame	init_frame(PyThreadState *tstate, _PyInterpreterFrame *frame, PyFunctionObject *func, PyObject *locals)	modelled	frameobj-new	
+Objects/frameobject.c	2112	2129	_PyFrame_New_NoTrack	_PyFrame_New_NoTrack(PyCodeObject *code)	modelled	frameobj-new	
+Objects/frameobject.c	2133	2169	PyFrame_New	PyFrame_New(PyThreadState *tstate, PyCodeObject *code, PyObject *globals, PyObject *locals)	modelled	frameobj-new	
+Objects/frameobject.c	2173	2197	frame_init_get_vars	frame_init_get_vars(_PyInterpreterFrame *frame)	modelled	frameobj-getvar	
+Objects/frameobject.c	2201	2246	frame_get_var	frame_get_var(_PyInterpreterFrame *frame, PyCodeObject *co, int i, PyObject **pvalue)	modelled	frameobj-getvar	
+Objects/frameobject.c	2250	2269	_PyFrame_HasHiddenLocals	_PyFrame_HasHiddenLocals(_PyInterpreterFrame *frame)	modelled	frameobj-locals	
+Objects/frameobject.c	2273	2298	_PyFrame_GetLocals	_PyFrame_GetLocals(_PyInterpreterFrame *frame)	modelled	frameobj-locals	
+Objects/frameobject.c	2302	2332	PyFrame_GetVar	PyFrame_GetVar(PyFrameObject *frame_obj, PyObject *name)	todo		withdrawn: English only: it says nothing of a frame of a module or class, where the ordinary variables stand in f_locals and are not looked up, so PyFrame_GetVar(module_frame, 'modvar') for an existing modvar is a NameError while the statement promises the value of a variable with that name; the Lean law is right.; entries were frameobj-getvar
+Objects/frameobject.c	2336	2345	PyFrame_GetVarString	PyFrame_GetVarString(PyFrameObject *frame, const char *name)	todo		withdrawn: English only: the same gap as PyFrame_GetVar(), an existing variable of a module or class body gives the NameError and the statement does not say so; the Lean law is right.; entries were frameobj-getvar
+Objects/frameobject.c	2349	2354	PyFrame_FastToLocalsWithError	PyFrame_FastToLocalsWithError(PyFrameObject *f)	modelled	frameobj-legacy	
+Objects/frameobject.c	2357	2362	PyFrame_FastToLocals	PyFrame_FastToLocals(PyFrameObject *f)	modelled	frameobj-legacy	
+Objects/frameobject.c	2365	2370	PyFrame_LocalsToFast	PyFrame_LocalsToFast(PyFrameObject *f, int clear)	modelled	frameobj-legacy	
+Objects/frameobject.c	2373	2379	_PyFrame_IsEntryFrame	_PyFrame_IsEntryFrame(PyFrameObject *frame)	modelled	frameobj-back	
+Objects/frameobject.c	2382	2391	PyFrame_GetCode	PyFrame_GetCode(PyFrameObject *frame)	modelled	frameobj-fields	
+Objects/frameobject.c	2395	2411	PyFrame_GetBack	PyFrame_GetBack(PyFrameObject *frame)	modelled	frameobj-back	
+Objects/frameobject.c	2414	2418	PyFrame_GetLocals	PyFrame_GetLocals(PyFrameObject *frame)	modelled	frameobj-locals	
+Objects/frameobject.c	2421	2425	PyFrame_GetGlobals	PyFrame_GetGlobals(PyFrameObject *frame)	modelled	frameobj-fields	
+Objects/frameobject.c	2428	2432	PyFrame_GetBuiltins	PyFrame_GetBuiltins(PyFrameObject *frame)	modelled	frameobj-fields	
+Objects/frameobject.c	2435	2444	PyFrame_GetLasti	PyFrame_GetLasti(PyFrameObject *frame)	modelled	frameobj-fields	
+Objects/frameobject.c	2447	2451	PyFrame_GetGenerator	PyFrame_GetGenerator(PyFrameObject *frame)	modelled	frameobj-fields	

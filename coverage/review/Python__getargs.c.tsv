@@ -14,8 +14,8 @@ Python/getargs.c	236	cleanreturn	FAITHFUL	yes	yes	yes	Nothing after a success, e
 Python/getargs.c	256	vgetargs1_impl	FAITHFUL	yes	yes	yes	Scan with nesting, bar, name, message and fatal errors, memory, old and new style, each count text, failures and trailing character match C line by line
 Python/getargs.c	413	vgetargs1	FAITHFUL	yes	yes	yes	Old style without a stack, new style with the check for a tuple; NULL in the new style is a mark that no entry point reaches
 Python/getargs.c	440	seterror	FAITHFUL	yes	yes	yes	Exception already set, message, name, place with its three stops, cuts, and SystemError or TypeError are fixed
-Python/getargs.c	501	converttuple	HOLLOW	yes	no	yes	The mended sentence 'An exception of a call stays set, also when a message is written beside it ... the caller sees that exception and not the message' is false for a w* item: '(w*):f' with (b'x',) drops the BufferError and tells "f() argument 1, item 0 must be read-write bytes-like object, not bytes"; the law is right.
-Python/getargs.c	632	convertitem	HOLLOW	yes	no	yes	Same sentence, false for the unit w*: 'w*:f' with b'x' clears the BufferError of PyObject_GetBuffer() (:1359) and the caller sees "f() argument 1 must be read-write bytes-like object, not bytes"; the law is right.
+Python/getargs.c	501	converttuple	FAITHFUL	yes	yes	yes	The named defect is gone: the sentence now takes w* out, the only unit where convertsimple clears the exception (getargs.c:1359); mirror and law follow the source.
+Python/getargs.c	632	convertitem	FAITHFUL	yes	yes	yes	The named defect is gone: the sentence now takes w* out; the law fixes the unit, the tuple and the passed closing bracket.
 Python/getargs.c	663	_PyArg_BadArgument	FAITHFUL	yes	yes	yes	The whole text with its four cuts and None is fixed
 Python/getargs.c	673	converterr	FAITHFUL	yes	yes	yes	Both forms with their cuts in bytes and the size of the buffer are fixed
 Python/getargs.c	690	convertcharerr	FAITHFUL	yes	yes	yes	The whole text with its cuts and the size of the buffer is fixed
@@ -41,10 +41,10 @@ Python/getargs.c	1549	_PyArg_ParseStackAndKeywords	FAITHFUL	yes	yes	yes	One call
 Python/getargs.c	1562	_PyArg_ParseStackAndKeywords_SizeT	FAITHFUL	yes	yes	yes	One call of vgetargskeywordsfast_impl() without a dict; the law states the whole result.
 Python/getargs.c	1576	error_unexpected_keyword_arg	FAITHFUL	yes	yes	yes	Order, non-str keyword, both texts with and without suggestion and name, the dropped and the kept exceptions and the last text are fixed.
 Python/getargs.c	1657	find_keyword_str	FAITHFUL	yes	yes	yes	The first name with the text and its value, or NULL, is fixed.
-Python/getargs.c	1673	vgetargskeywords_impl	HOLLOW	yes	no	yes	The English says that a second '|', a '|' behind '$' and a second '$' are the SystemErrors '(| specified twice)', '($ before |)' and '($ specified twice)', but only one of each is looked at before a parameter: '||i' with (1,) gives 'argument 1 (impossible<bad format char>)' and with () the call succeeds; the law is right.
+Python/getargs.c	1673	vgetargskeywords_impl	FAITHFUL	yes	yes	yes	The named defect is gone: the sentences on a second mark and on a mark right behind the two agree with 20 calls run on 3.15.2.
 Python/getargs.c	2015	vgetargskeywords	FAITHFUL	yes	yes	yes	One call with the items and the size of the tuple and no kwnames; fixed by the law.
 Python/getargs.c	2026	scan_keywords	FAITHFUL	yes	yes	yes	Both counts and the SystemError for an empty name behind another are fixed.
-Python/getargs.c	2047	parse_format	HOLLOW	yes	no	yes	Same false sentence ('two '|', '|' behind '$', two '$'' with the same SystemErrors): '||i' or 'i$|i' gives "impossible<bad format char>: '|i'", since only one mark of each kind is taken before a parameter; the law is right.
+Python/getargs.c	2047	parse_format	FAITHFUL	yes	yes	yes	The named defect is gone: only one | and one $ are looked at before an item, and the text for ||i is that of skipitem() with the place left where it was.
 Python/getargs.c	2128	new_kwtuple	FAITHFUL	yes	yes	yes	Order, range, interning and both failures are fixed.
 Python/getargs.c	2150	_parser_init	FAITHFUL	yes	yes	yes	Order of names, format and tuple, the other interpreter, all fields, the list and an unchanged parser after a failure are fixed.
 Python/getargs.c	2227	parser_init	FAITHFUL	yes	yes	yes	Once after a success, again after a failure, is fixed.

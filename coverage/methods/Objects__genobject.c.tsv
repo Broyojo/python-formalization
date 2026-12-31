@@ -5,7 +5,7 @@ Objects/genobject.c	74	79	PyGen_GetCode	PyGen_GetCode(PyGenObject *gen) {	modell
 Objects/genobject.c	82	105	gen_traverse	gen_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the references a generator holds; no effect on the state machine
 Objects/genobject.c	108	164	gen_finalize	gen_finalize(PyObject *self)	modelled	gen-finalize-outcomes	
 Objects/genobject.c	167	175	gen_clear_frame	gen_clear_frame(PyGenObject *gen)	modelled	gen-close-fast-slow-agree,gen-close-idempotent	
-Objects/genobject.c	178	203	_PyGen_ClearFrame	_PyGen_ClearFrame(PyGenObject *gen)	modelled	gen-clear-frame-outcomes	
+Objects/genobject.c	178	203	_PyGen_ClearFrame	_PyGen_ClearFrame(PyGenObject *gen)	todo		withdrawn: The statement says that for a created generator the frame's contents are dropped, but the only caller frame.clear() always holds the frame object, so take_ownership() moves the variables into it: g([1]) with f = gen.gi_frame, f.clear() leaves f.f_locals == {'x': [1]}; the model keeps only stackTop and cannot show it.
 Objects/genobject.c	206	239	gen_dealloc	gen_dealloc(PyObject *self)	modelled	gen-dealloc-finalizers	
 Objects/genobject.c	242	252	gen_raise_already_executing_error	gen_raise_already_executing_error(PyGenObject *gen)	modelled	gen-already-executing,gen-already-executing-text	
 Objects/genobject.c	260	325	gen_send_ex2	gen_send_ex2(PyGenObject *gen, PyObject *arg, PyObject **presult, int exc)	modelled	gen-send-ex-outcomes,gen-close-outcomes	

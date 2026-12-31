@@ -11,3 +11,76 @@ Objects/frameobject.c	1534	compatible_stack	FAITHFUL	yes	yes	yes	:1533-1552 for 
 Objects/frameobject.c	1581	marklines	FAITHFUL	yes	yes	yes	:1580-1604 over the line table, with the walk of Objects/codeobject.c mirrored: a unit is marked iff a range with a new line starts there, and a range without a line does not reset the last line; the NULL result is in bytecode-frame-set-lineno; the int sum is taken not to overflow, said in English; unique, wrong functions refuted
 Objects/frameobject.c	1607	first_line_not_before	FAITHFUL	yes	yes	yes	:1606-1619: the least line not before the request, -1 iff there is none below INT_MAX; unique, wrong functions refuted
 Objects/frameobject.c	1652	frame_lineno_set_impl	FAITHFUL	yes	yes	yes	whole body :1651-1843: every check in the order of the C with its text (exact int, no trace function, the event numbers of monitoring.h, range, before, after, incompatible stacks), the choice of the target, the warning and its error, None in the unbound locals, the suspended pop, the pops with exc_value, f_lineno and instr_ptr; both failed allocations; unique, wrong functions refuted. The events and texts the difftest does not reach (C_RAISE, BRANCH, two texts) are named in the note and agree with the source
+Objects/frameobject.c	44	framelocalsproxy_getval	FAITHFUL	yes	yes	yes	Value of a slot, what the cell holds when a cell stands in a cell or free place, NULL when unset; both kind tests and the PEP 709 case are in the law.
+Objects/frameobject.c	85	framelocalsproxy_hasval	FAITHFUL	yes	yes	yes	Easy body; the law says exactly that the variable has a value, a cell without content and hidden places included.
+Objects/frameobject.c	96	framelocalsproxy_getkeyindex	FAITHFUL	yes	yes	yes	hash first, the pass by identity that ends the search, then names of the same hash with ==, value or hidden test after each ==, and each exception, are fixed with the state.
+Objects/frameobject.c	188	framelocalsproxy_getitem	FAITHFUL	yes	yes	yes	Variable, extra name, then the KeyError with repr(key); failures of hash, == and repr come out; agrees with runs on 3.15.2.
+Objects/frameobject.c	220	add_overwritten_fast_local	FAITHFUL	yes	yes	yes	The object goes to the end of the tuple, which is made when there is none.
+Objects/frameobject.c	247	framelocalsproxy_setitem	FAITHFUL	yes	yes	yes	Cell or slot, same object, immortal old value, kept old value, refused deletion and the dict of extra names (made before the lookup) are all fixed; the empty free place is limited in writing.
+Objects/frameobject.c	324	framelocalsproxy_merge	FAITHFUL	yes	yes	yes	Both kinds of -1, the key list taken once, value then assignment for each key, and what stays after a failure are in the law.
+Objects/frameobject.c	373	framelocalsproxy_keys	FAITHFUL	yes	yes	yes	New list in the order of co_localsplusnames, unset ones left out, extra names last, equal names twice.
+Objects/frameobject.c	412	framelocalsproxy_dealloc	FAITHFUL	-	-	-	Exclusion allowed: tp_dealloc that only drops a reference and frees.
+Objects/frameobject.c	421	framelocalsproxy_new	FAITHFUL	yes	yes	yes	Number of arguments, type with %T, keywords, in the order of the source with the exact texts; confirmed by runs.
+Objects/frameobject.c	454	framelocalsproxy_tp_clear	FAITHFUL	-	-	-	Exclusion allowed: tp_clear that only drops a reference.
+Objects/frameobject.c	462	framelocalsproxy_visit	FAITHFUL	-	-	-	Exclusion allowed: GC traversal.
+Objects/frameobject.c	470	framelocalsproxy_iter	FAITHFUL	yes	yes	yes	Easy body; an iterator, not a list, over the keys at the call.
+Objects/frameobject.c	484	framelocalsproxy_richcompare	FAITHFUL	yes	yes	yes	Same frame for two proxies with == and != only, a dict by comparison of a filled new dict, NotImplemented else; exceptions included.
+Objects/frameobject.c	515	framelocalsproxy_repr	FAITHFUL	yes	yes	yes	The guard is on the proxy object, the text is that of a filled dict, and the mark is taken away on each way out.
+Objects/frameobject.c	543	framelocalsproxy_or	FAITHFUL	yes	yes	yes	Only the right operand is checked, a new dict gets left then right, exceptions come out; the surprise for a left operand is a true refuted entry beside the proven law.
+Objects/frameobject.c	568	framelocalsproxy_inplace_or	FAITHFUL	yes	yes	yes	NotImplemented for another type, the same proxy after a success, NotImplemented with the exception still set after a failure; confirmed by runs.
+Objects/frameobject.c	582	framelocalsproxy_values	FAITHFUL	yes	yes	yes	New list of the values in the order of keys(), cells read through.
+Objects/frameobject.c	620	framelocalsproxy_items	FAITHFUL	yes	yes	yes	New list of pairs (name, value) in the order of keys().
+Objects/frameobject.c	674	framelocalsproxy_length	FAITHFUL	yes	yes	yes	Number of what items() shows, equal names counted twice.
+Objects/frameobject.c	694	framelocalsproxy_contains	FAITHFUL	yes	yes	yes	Search for reading, then the extra names; exceptions of hash and == come out.
+Objects/frameobject.c	714	framelocalsproxy___contains__	FAITHFUL	yes	yes	yes	Easy body; the bool of contains with the same failures.
+Objects/frameobject.c	724	framelocalsproxy_update	FAITHFUL	yes	yes	yes	None after a success, and the fixed TypeError for each failure while what was assigned stays; confirmed by runs.
+Objects/frameobject.c	735	framelocalsproxy_get	FAITHFUL	yes	yes	yes	Both counts of arguments, None by default, a KeyError of any origin gives the default, other exceptions come out.
+Objects/frameobject.c	763	framelocalsproxy_setdefault	FAITHFUL	yes	yes	yes	As get, with the assignment before the default is given and its own failures.
+Objects/frameobject.c	794	framelocalsproxy_pop	FAITHFUL	yes	yes	yes	ValueError for a variable also with a default, extra name removed, default or KeyError(key), no second hash() for an empty dict (PyDict_Pop checked).
+Objects/frameobject.c	847	framelocalsproxy_copy	FAITHFUL	yes	yes	yes	A new dict filled key by key as PyDict_Update() does it for a proxy; exceptions come out.
+Objects/frameobject.c	864	framelocalsproxy_reversed	FAITHFUL	yes	yes	yes	Easy body; a list, not an iterator, in the opposite order.
+Objects/frameobject.c	947	_PyFrameLocalsProxy_New	FAITHFUL	yes	yes	yes	Easy body; the outcome of framelocalsproxy_new for one argument without keywords.
+Objects/frameobject.c	973	frame_locals_get_impl	FAITHFUL	yes	yes	yes	Branches, the hidden-locals test, the kept new dict and the proxy are fixed by an equation; checked on 3.15.2 for module, class and comprehension frames.
+Objects/frameobject.c	997	PyFrame_GetLineNumber	FAITHFUL	yes	yes	yes	Positive, 0, -1 and negative lines and what is kept in f_lineno are all fixed.
+Objects/frameobject.c	1025	frame_lineno_get_impl	FAITHFUL	yes	yes	yes	The number or None for a negative one, with the same change of f_lineno.
+Objects/frameobject.c	1044	frame_lasti_get_impl	FAITHFUL	yes	yes	yes	Twice the code unit or -1; short body.
+Objects/frameobject.c	1063	frame_globals_get_impl	FAITHFUL	yes	yes	yes	The field itself or None for NULL; easy body.
+Objects/frameobject.c	1082	frame_builtins_get_impl	FAITHFUL	yes	yes	yes	The field itself or None for NULL; easy body.
+Objects/frameobject.c	1100	frame_code_get_impl	FAITHFUL	yes	yes	yes	The audit event comes first and its exception comes out, then the code object.
+Objects/frameobject.c	1116	frame_back_get_impl	FAITHFUL	yes	yes	yes	PyFrame_GetBack() with None for NULL and its exception passed on.
+Objects/frameobject.c	1135	frame_trace_opcodes_get_impl	FAITHFUL	yes	yes	yes	True or False from the field; easy body.
+Objects/frameobject.c	1148	frame_trace_opcodes_set_impl	FAITHFUL	yes	yes	yes	The TypeError and its text, the True branch only with f_trace, the False branch always; texts seen on 3.15.2.
+Objects/frameobject.c	1268	tos_char	FAITHFUL	-	-	-	Inside #if 0 (:1264-1312), not compiled.
+Objects/frameobject.c	1285	print_stack	FAITHFUL	-	-	-	Inside #if 0 (:1264-1312), not compiled.
+Objects/frameobject.c	1305	print_stacks	FAITHFUL	-	-	-	Inside #if 0 (:1264-1312), not compiled.
+Objects/frameobject.c	1555	explain_incompatible_stack	FAITHFUL	yes	yes	yes	All seven texts agree with the source (:1555-1578) and the kind is that of the top entry; the unreachable kinds are named.
+Objects/frameobject.c	1621	frame_is_suspended	FAITHFUL	yes	yes	yes	True exactly for owner generator and states 1 to 3, as FRAME_STATE_SUSPENDED says.
+Objects/frameobject.c	1855	frame_trace_get_impl	FAITHFUL	yes	yes	yes	The field or None for NULL; easy body.
+Objects/frameobject.c	1874	frame_trace_set_impl	FAITHFUL	yes	yes	yes	None, deletion, same object, other object with and without f_trace_opcodes, and a failure after the change are all fixed.
+Objects/frameobject.c	1899	frame_generator_get_impl	FAITHFUL	yes	yes	yes	The generator exactly when it owns the frame, else None.
+Objects/frameobject.c	1925	frame_dealloc	FAITHFUL	-	-	-	A tp_dealloc that only drops references, excluded by the rule of AGENTS.md.
+Objects/frameobject.c	1961	frame_traverse	FAITHFUL	-	-	-	GC traversal, excluded by the rule of AGENTS.md.
+Objects/frameobject.c	1977	frame_tp_clear	FAITHFUL	yes	yes	yes	The four fields, f_locals, the places below stackpointer and stackpointer change, all else stays.
+Objects/frameobject.c	2006	frame_clear_impl	FAITHFUL	yes	yes	yes	Both refusals, the finished state and the owned frame are fixed; the effect for a generator not started is left to _PyGen_ClearFrame() but told by the refuted entry.
+Objects/frameobject.c	2035	frame___sizeof___impl	FAITHFUL	yes	yes	yes	72 + 8 * co_framesize follows from the struct offsets and fits the sizes seen on 3.15.2.
+Objects/frameobject.c	2046	frame_repr	FAITHFUL	yes	yes	yes	Order of line, repr() of the file and str() of the name, their exceptions, -1 for no line; seen on 3.15.2.
+Objects/frameobject.c	2103	init_frame	FAITHFUL	yes	yes	yes	Every modelled field of _PyFrame_Initialize() is fixed, NULL locals included.
+Objects/frameobject.c	2112	_PyFrame_New_NoTrack	FAITHFUL	yes	yes	yes	The number of places and every field set are fixed.
+Objects/frameobject.c	2133	PyFrame_New	FAITHFUL	yes	yes	yes	Builtins first with their exception, then the fixed frame with owner and instruction as in :2160-2163.
+Objects/frameobject.c	2173	frame_init_get_vars	FAITHFUL	yes	yes	yes	The guard, the places of the cells and the instruction are fixed; unchanged otherwise.
+Objects/frameobject.c	2201	frame_get_var	FAITHFUL	yes	yes	yes	0 exactly for a free variable of unoptimized code; stackpointer, cells and plain places are fixed.
+Objects/frameobject.c	2250	_PyFrame_HasHiddenLocals	FAITHFUL	yes	yes	yes	True exactly when a CO_FAST_HIDDEN place below co_nlocalsplus has a value, with the getval rule for cells.
+Objects/frameobject.c	2273	_PyFrame_GetLocals	FAITHFUL	yes	yes	yes	The dict branch does not touch the frame object, the proxy branch takes or makes it and passes its exception on.
+Objects/frameobject.c	2302	PyFrame_GetVar	HOLLOW	yes	no	yes	English only: it says nothing of a frame of a module or class, where the ordinary variables stand in f_locals and are not looked up, so PyFrame_GetVar(module_frame, 'modvar') for an existing modvar is a NameError while the statement promises the value of a variable with that name; the Lean law is right.
+Objects/frameobject.c	2336	PyFrame_GetVarString	HOLLOW	yes	no	yes	English only: the same gap as PyFrame_GetVar(), an existing variable of a module or class body gives the NameError and the statement does not say so; the Lean law is right.
+Objects/frameobject.c	2349	PyFrame_FastToLocalsWithError	FAITHFUL	yes	yes	yes	Constant body: 0, no state change, arguments not looked at.
+Objects/frameobject.c	2357	PyFrame_FastToLocals	FAITHFUL	yes	yes	yes	Constant body: nothing, no state change.
+Objects/frameobject.c	2365	PyFrame_LocalsToFast	FAITHFUL	yes	yes	yes	Constant body: nothing, no state change, clear not looked at.
+Objects/frameobject.c	2373	_PyFrame_IsEntryFrame	FAITHFUL	yes	yes	yes	Looks only at the owner of the direct previous frame, false without one.
+Objects/frameobject.c	2382	PyFrame_GetCode	FAITHFUL	yes	yes	yes	The code object, no event; easy body.
+Objects/frameobject.c	2395	PyFrame_GetBack	FAITHFUL	yes	yes	yes	f_back first, else the first complete previous frame with its object taken or made, NULL without an exception otherwise.
+Objects/frameobject.c	2414	PyFrame_GetLocals	FAITHFUL	yes	yes	yes	Same law as the getter it calls, stated for its own mirror.
+Objects/frameobject.c	2421	PyFrame_GetGlobals	FAITHFUL	yes	yes	yes	The field itself or None for NULL; easy body.
+Objects/frameobject.c	2428	PyFrame_GetBuiltins	FAITHFUL	yes	yes	yes	The field itself or None for NULL; easy body.
+Objects/frameobject.c	2435	PyFrame_GetLasti	FAITHFUL	yes	yes	yes	Twice the code unit or -1; short body.
+Objects/frameobject.c	2447	PyFrame_GetGenerator	FAITHFUL	yes	yes	yes	The generator exactly when it owns the frame, else None.

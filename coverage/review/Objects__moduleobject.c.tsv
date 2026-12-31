@@ -24,3 +24,21 @@ Objects/moduleobject.c	1626	module_get_annotate	FAITHFUL	yes	yes	yes	The entry, 
 Objects/moduleobject.c	1647	module_set_annotate	FAITHFUL	yes	yes	yes	Deletion refused first, then dictionary, check, store, and __annotations__ removed unless None.
 Objects/moduleobject.c	1681	module_get_annotations	FAITHFUL	yes	yes	yes	Entry, else the flag of the spec of md_dict asked first, __annotate__(1) with the dict check or a new dict, and the store unless initializing.
 Objects/moduleobject.c	1753	module_set_annotations	FAITHFUL	yes	yes	yes	Store or removal with the AttributeError, then __annotate__ removed only behind a success.
+Objects/moduleobject.c	63	_PyModule_IsExtension	FAITHFUL	yes	yes	yes	Type check, md_exec, then the methods of a token that is a definition.
+Objects/moduleobject.c	279	check_api_version	FAITHFUL	yes	yes	yes	Both accepted versions, the text with names cut at 100 bytes, and failure only when the warning raises.
+Objects/moduleobject.c	295	_add_methods_to_object	FAITHFUL	yes	yes	yes	Flag check, making and storing per entry in order with each failure, earlier stores staying.
+Objects/moduleobject.c	705	run_exec_func	FAITHFUL	yes	yes	yes	All four combinations of number and exception, both texts, the cause, and a raising repr().
+Objects/moduleobject.c	728	alloc_state	FAITHFUL	yes	yes	yes	Type check, negative size, size 0, zeroed bytes and an existing state are fixed.
+Objects/moduleobject.c	752	PyModule_Exec	FAITHFUL	yes	yes	yes	State first, then md_exec, else the definition, else 0.
+Objects/moduleobject.c	771	PyModule_ExecDef	FAITHFUL	yes	yes	yes	State first, no slots, then the slots in order up to the first failure or invalid slot.
+Objects/moduleobject.c	802	PyModule_AddFunctions	FAITHFUL	yes	yes	yes	The name first, also for an empty table, then the entries.
+Objects/moduleobject.c	840	PyModule_GetStateSize	FAITHFUL	yes	yes	yes	-1 and the TypeError for no module, else the size; easy body.
+Objects/moduleobject.c	853	PyModule_GetToken_DuringGC	FAITHFUL	yes	yes	yes	NULL and -1 without an exception for no module, else the token; easy body.
+Objects/moduleobject.c	864	PyModule_GetToken	FAITHFUL	yes	yes	yes	NULL, -1 and the TypeError for no module, else the token; easy body.
+Objects/moduleobject.c	978	_PyModule_GetFilenameUTF8	FAITHFUL	yes	yes	yes	Missing name, encoding failure, the limit, and the copy up to a NUL are fixed.
+Objects/moduleobject.c	1013	PyModule_GetDef	FAITHFUL	yes	yes	yes	The token only when it is a definition, NULL without an exception otherwise, TypeError for no module.
+Objects/moduleobject.c	1023	PyModule_GetState_DuringGC	FAITHFUL	yes	yes	yes	NULL without an exception for no module, else the state; easy body.
+Objects/moduleobject.c	1032	PyModule_GetState	FAITHFUL	yes	yes	yes	NULL with the TypeError for no module, else the state; easy body.
+Objects/moduleobject.c	1042	_PyModule_Clear	FAITHFUL	yes	yes	yes	The dict of the module is cleared by _PyModule_ClearDict(), nothing without one.
+Objects/moduleobject.c	1050	_PyModule_ClearDict	FAITHFUL	yes	yes	yes	Both rounds, their order, the names kept, None values, other keys and the verbose lines are fixed.
+Objects/moduleobject.c	1549	module_clear	FAITHFUL	yes	yes	yes	The guard on m_clear, the unraisable text with and without a name, a nonzero answer keeping the dict, and the loss of the dict.
