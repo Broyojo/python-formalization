@@ -10276,3 +10276,11 @@ traceback-dump-ascii	proven	Python/traceback.c	_Py_DumpASCII
 traceback-dump-stack	proven	Python/traceback.c	dump_frame,tstate_is_freed,interp_is_freed,dump_traceback,PyUnstable_DumpTraceback
 traceback-dump-threads	proven	Python/traceback.c	write_thread_name,write_thread_id,PyUnstable_DumpTracebackThreads
 traceback-dump-c-stack	proven	Python/traceback.c	_Py_backtrace_symbols_fd,_Py_DumpStack
+getargs-count	proven	Python/getargs.c	_PyArg_CheckPositional,unpack_stack,PyArg_UnpackTuple,_PyArg_UnpackStack
+getargs-empty	proven	Python/getargs.c	_PyArg_NoKeywords,_PyArg_NoPositional,_PyArg_NoKwnames,PyArg_ValidateKeywordArguments
+getargs-message	proven	Python/getargs.c	_PyArg_BadArgument,converterr,convertcharerr,seterror
+getargs-cleanup	proven	Python/getargs.c	cleanup_ptr,cleanup_buffer,addcleanup,cleanreturn
+getargs-unit	proven	Python/getargs.c	convertsimple,convertbuffer,getbuffer
+getargs-tuple	proven	Python/getargs.c	converttuple,convertitem
+getargs-format	proven	Python/getargs.c	vgetargs1_impl,vgetargs1,PyArg_ParseTuple,_PyArg_ParseTuple_SizeT,PyArg_VaParse,_PyArg_VaParse_SizeT,_PyArg_ParseStack,PyArg_ParseArray,PyArg_Parse,_PyArg_Parse_SizeT
+getargs-type-name-cut	refuted	Python/getargs.c	converterr,seterror,convertsimple
