@@ -221,13 +221,15 @@ def CtxLines : Names → List V → World → S → R (List V) → Prop
 theorem ctxLines_iff {w} : ∀ {ps l s y}, CtxLines ps l w s y ↔ Gives (ctxLines ps l) w s y
   | [], _, _, _ => gives_pure
   | _ :: _, _, _, _ => gives_if ctxLines_iff (behind_iff (fun _ => ctxValue_iff) fun _ _ => ctxLines_iff)
+/-- The name of the class of v, of at most 80 bytes: that of an exception which is known as an object, too -/
+def clsO (v : V) : T := cut80 (match v with | .dict (.cons (.int _) (.cons (.cons (.str n) _) (.cons (.str _) .nil))) => n | v => tName v)
 /-- The members of l as texts, from the number i on (Objects/unicodeobject.c:10112-10121); the class of an object is called AnObject. -/
 def textsO : Nat → List V → L (List T)
   | _, [] => return []
-  | i, v :: l => match v with | .str t => do let r ← textsO (i + 1) l; return t :: r | v => fail (typeX (cs "sequence item " ++ (Bd.num i ++ (cs ": expected str instance, " ++ (tName v ++ cs " found")))))
+  | i, v :: l => match v with | .str t => do let r ← textsO (i + 1) l; return t :: r | v => fail (typeX (cs "sequence item " ++ (Bd.num i ++ (cs ": expected str instance, " ++ (clsO v ++ cs " found")))))
 def TextsO : Nat → List V → S → R (List T) → Prop
   | _, [], s, y => y = (.ok [], s)
-  | i, v :: l, s, y => (∀ t, v = .str t → Behind (TextsO (i + 1) l s) y fun r s => y = (.ok (t :: r), s)) ∧ ((∀ t, v ≠ .str t) → y = (.error (typeX (cs "sequence item " ++ (Bd.num i ++ (cs ": expected str instance, " ++ (tName v ++ cs " found"))))), s))
+  | i, v :: l, s, y => (∀ t, v = .str t → Behind (TextsO (i + 1) l s) y fun r s => y = (.ok (t :: r), s)) ∧ ((∀ t, v ≠ .str t) → y = (.error (typeX (cs "sequence item " ++ (Bd.num i ++ (cs ": expected str instance, " ++ (clsO v ++ cs " found"))))), s))
 theorem textsO_iff {w} : ∀ {l i s y}, TextsO i l s y ↔ Gives (textsO i l) w s y
   | [], _, _, _ => gives_pure
   | v :: l, i, s, y => by
@@ -283,8 +285,8 @@ def UserHand (a : V × V) (w : World) (s : S) (y : R V) : Prop := Behind (ThingO
 theorem userHand_iff {a w s y} : UserHand a w s y ↔ Gives (userHand a) w s y := by
   unfold UserHand userHand; exact behind_iff (fun _ => thingOf_iff) fun _ _ => behind_iff (fun _ => contextOf_iff) fun _ _ => gives_if (plainHand_iff) (behind_iff (fun _ => tryA_iff) fun _ _ => gives_if (plainHand_iff) (step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => gives_pure))
 /-- The handler of the user raised e: the default one is tried. -/
-def secondTry (a : V × V) (e : X) : L V := do match ← tryL (α := V) (do let f ← rd a.1 "default_exception_handler"; let d ← lift (newM 0 (.dict (V.list [pairV "message" (st "Unhandled error in exception handler"),pairV "exception" (excObj e),pairV "context" a.2]))); let _ ← app f [d] (handling e); return .none) ["BaseException"] with | .inl e => (logFail "Exception in default exception handler while handling an unexpected error in custom exception handler" e) | .inr _ => (return .none)
-def SecondTry (a : V × V) (e : X) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => ReadP a.1 "default_exception_handler" w s z' fun f s => NewD (.dict (V.list [pairV "message" (st "Unhandled error in exception handler"),pairV "exception" (excObj e),pairV "context" a.2])) s z' fun d s => Called f [d] (handling e) w s z' fun _ s => z' = (.ok (.none), s)) ["BaseException"] y (fun e s => LogFail "Exception in default exception handler while handling an unexpected error in custom exception handler" e w s y) (fun _ s => y = (.ok (.none), s))
+def secondTry (a : V × V) (e : X) : L V := do match ← tryL (α := V) (do let f ← rd a.1 "default_exception_handler"; let d ← lift (newM 0 (.dict (V.list [pairV "message" (st "Unhandled error in exception handler"),pairV "exception" (excV 0 e),pairV "context" a.2]))); let _ ← app f [d] (handling e); return .none) ["BaseException"] with | .inl e => (logFail "Exception in default exception handler while handling an unexpected error in custom exception handler" e) | .inr _ => (return .none)
+def SecondTry (a : V × V) (e : X) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => ReadP a.1 "default_exception_handler" w s z' fun f s => NewD (.dict (V.list [pairV "message" (st "Unhandled error in exception handler"),pairV "exception" (excV 0 e),pairV "context" a.2])) s z' fun d s => Called f [d] (handling e) w s z' fun _ s => z' = (.ok (.none), s)) ["BaseException"] y (fun e s => LogFail "Exception in default exception handler while handling an unexpected error in custom exception handler" e w s y) (fun _ s => y = (.ok (.none), s))
 theorem secondTry_iff {a e w s y} : SecondTry a e w s y ↔ Gives (secondTry a e) w s y := by
   unfold SecondTry secondTry; exact caught_iff (fun _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => newD_iff h) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => gives_pure) (fun _ _ => logFail_iff) (fun _ _ => gives_pure)
 /-- call_exception_handler(context); a is self and the context. -/

@@ -65,7 +65,9 @@ observed: |
   python3 3.15.2: cancelling() behind the first group: [1] ; main() ended with CancelledError. REPRODUCED (twice).
   main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev c76d734): the same, twice.
   python3.14 3.14.4: the same, twice.
-  Lib/asyncio/taskgroups.py of main was read on 2026-12-30: the lines in question are still there.
+  Lib/asyncio/taskgroups.py of main was read on 2026-12-30 and 2026-12-31: `raise self._base_error` still stands before the
+  uncancel(). New there is a block just before it, which hands the other errors that the group has collected to
+  call_exception_handler() (gh-135736); it does not touch the count.
 promised_by: |
   Lib/asyncio/taskgroups.py:138-140, the comment "If this flag is set we *must* call uncancel()";
   Doc/library/asyncio-task.rst, Task.uncancel(): used by TaskGroup() so that the count is what
@@ -81,7 +83,7 @@ possible_fix: |
   at the next await, as it does for ordinary errors.
 duplicates:
   issues: []
-  related: ["gh-95571 (open): which of several SystemExit/KeyboardInterrupt/GeneratorExit wins, and 'Task exception was never retrieved'; it does not speak of the count", "gh-101515 (closed)", "gh-116720 (closed): uncancel() for ordinary errors"]
+  related: ["gh-95571 (open): which of several SystemExit/KeyboardInterrupt/GeneratorExit wins, and 'Task exception was never retrieved'; it does not speak of the count", "gh-101515 (closed)", "gh-116720 (closed): uncancel() for ordinary errors", "gh-95289 (closed) and its PR gh-95602: uncancel() was made unconditional for ordinary errors", "gh-155433 (closed): a cancellation from outside was swallowed when the group had cancelled its parent too; its fix stands behind the raise of _base_error"]
   queries: ['gh search issues --repo python/cpython --include-prs TaskGroup cancelling SystemExit', '... TaskGroup KeyboardInterrupt uncancel', '... TaskGroup base_error uncancel (none)', '... TaskGroup parent cancelling count', '... taskgroup BaseException uncancel', '... TaskGroup SystemExit cancelled']
   bugforge: "README has no TaskGroup entry"
 lean:

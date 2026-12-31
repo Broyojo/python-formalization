@@ -14,7 +14,7 @@ def maxOf (a b : V) : L V := do let c ← lift (gtZ b a); let t ← lift (truthM
 def MaxOf (a b : V) (w : World) (s : S) (y : R V) : Prop := GtZ b a w s y fun c s => Truth c w s y fun t s => (t = true → y = (.ok (b), s)) ∧ (¬t = true → y = (.ok (a), s))
 theorem maxOf_iff {a b w s y} : MaxOf a b w s y ↔ Gives (maxOf a b) w s y := by
   unfold MaxOf maxOf; exact step_iff (fun _ h => gtZ_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (gives_pure) (gives_pure)
-/-- `c / n` for two ints, n not 0: the nearest float; a quotient that no float can hold is an OverflowError (Objects/longobject.c:4607-4830). -/
+/-- `c / n` for two ints, n not 0: the nearest float; a quotient that no float can hold is an OverflowError (Objects/longobject.c:4607-4858). -/
 def divM (c n : Int) : M V := if (F64.ofRat ((c : Rat) / (n : Rat))).isInf = true then raise (builtinX "OverflowError" ["ArithmeticError"] (cs "integer division result too large for a float")) else return fltV (F64.ofRat ((c : Rat) / (n : Rat)))
 def DivAt {β : Type} (c n : Int) (_ : World) (s : S) (y : R β) (K : V → S → Prop) : Prop := ((F64.ofRat ((c : Rat) / (n : Rat))).isInf = true → y = (.error (builtinX "OverflowError" ["ArithmeticError"] (cs "integer division result too large for a float")), s)) ∧
   (¬(F64.ofRat ((c : Rat) / (n : Rat))).isInf = true → K (fltV (F64.ofRat ((c : Rat) / (n : Rat)))) s)

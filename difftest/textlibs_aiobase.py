@@ -71,6 +71,21 @@ class Exc(X, Exception):
     """An exception that is asked for its traceback"""
 
 
+class Told(X):
+    """A real exception in a context, or in the place of a function: it is asked for its repr(), and always true."""
+    __bool__ = lambda self: True
+    __repr__ = lambda self: self.w.call("repr", (self,), {}, lambda w: BaseException.__repr__(self), [RuntimeError])
+
+
+TOLD = [type(c.__name__, (Told, c), {"base": c}) for c in (ValueError, KeyError, OSError, RuntimeError, CANCEL, type("E" * 90, (ValueError,), {}))]
+
+
+def told_one(w):
+    e = w.rng.choice(TOLD)(w, {"__traceback__": r_(None, X)})
+    BaseException.__setattr__(e, "args", w.rng.choice([(), ("x",), ("é'",), ("a", 5)]))
+    return e
+
+
 class Ctx(dict):
     """A context by value; that a key is put into it is written down."""
 
@@ -87,6 +102,14 @@ plain_val = U.val
 
 
 def val(x):
+    if isinstance(x, Told):
+        c = type(x).__dict__["base"]
+        return {"d": [{"i": x.n}, [k.__name__ for k in c.__mro__], c.__str__(x)]}
+    if type(x) is dict and list(x) == ["message", "exception", "context"] and not isinstance(x["exception"], X):        # made by the function: the exception that it has caught has the number 0
+        r = plain_val(x)
+        d = r["d"][2] if len(r["d"]) == 3 and "i" in r["d"][0] else r
+        d["d"][1][1] = {"d": [{"i": 0}, *d["d"][1][1]]}
+        return r
     return plain_val(known(dict(x))) if type(x) is Ctx else plain_val(x)
 
 
@@ -108,7 +131,7 @@ span = r_(*[lambda w: flt(w, w.rng.choice([1e-9, 0.015625, 0.25, 0.0, 1e-300]))]
 gone = r_(False, False, True, False, boolish)
 handle = lambda w: X(w, {"_source_traceback": trace, "_cancelled": gone, "_scheduled": gone, "_when": moment, "_run": meth(some, EXIT)}) if w.rng.random() < .98 else w.rng.choice([None, 5])
 coro = lambda w: X(w, {"aclose": meth(X, [RuntimeError])})
-call = lambda w: X(w) if w.rng.random() < .9 else w.rng.choice([None, 5, "a", (), (1, 2), known([1])])
+call = lambda w: X(w) if w.rng.random() < .87 else w.rng.choice([None, 5, "a", (), (1, 2), known([1]), told_one(w), told_one(w), (told_one(w),)])
 more = lambda w: tuple(some(w) for _ in range(w.rng.choice([0, 0, 1, 2])))
 given_flag = lambda w: known(b) if type(b := boolish(w)) in (list, dict) else b
 debug = r_(False, True, True, given_flag)
@@ -279,15 +302,18 @@ fun("abeEndExec", lambda o, b, *a, **k: finished(L.shutdown_default_executor(o, 
 fun("abeDoShut", L._do_shutdown, future, weight=4, bad=(0, 0, .1, .3))
 fun("abeRunIn", star(L.run_in_executor, 2), maybe_pool, call, more, weight=4)
 fun("abeSetExec", L.set_default_executor, call, weight=1)
-KEYS = ["message", "exception", "source_traceback", "handle_traceback", "future", "task", "handle", "protocol", "transport", "socket", "asyncgen", "é", "Z", "", "messages", "a b"]
+KEYS = ["context", "message", "exception", "source_traceback", "handle_traceback", "future", "task", "handle", "protocol", "transport", "socket", "asyncgen", "é", "Z", "", "messages", "a b"]
 thing = lambda w: None if w.rng.random() < .2 else X(w, {"get_context": meth(lambda w: None if w.rng.random() < .3 else X(w, {"run": meth(some, EXIT)} if w.rng.random() < .8 else {}), EXIT)} if w.rng.random() < .8 else {})
-SOME = {"message": r_("Task failed", "é", "", None, 0, 5, X, "a\nb"), "exception": lambda w: Exc(w, {"__traceback__": r_(None, X)}) if w.rng.random() < .9 else w.rng.choice([None, 5]), "future": thing, "task": thing, "handle": thing}
+SOME = {"message": r_("Task failed", "é", "", None, 0, 5, X, "a\nb", told_one), "exception": lambda w: told_one(w) if w.rng.random() < .6 else Exc(w, {"__traceback__": r_(None, X)}) if w.rng.random() < .8 else w.rng.choice([None, 5]), "future": thing, "task": thing, "handle": thing}
 
 
 def context(w):
     d = Ctx({k: SOME.get(k, some)(w) for k in w.rng.sample(KEYS, w.rng.randrange(6))})
     if w.rng.random() < .7:
         d = Ctx({"message": w.rng.choice(["Exception in callback", "é"]), **{k: v for k, v in d.items() if k != "message"}})
+    if "context" in d and w.rng.random() < .8:        # as call_exception_handler() nests them
+        inner = {k: SOME[k](w) for k in w.rng.sample(["message", "exception", "future", "handle"], w.rng.randrange(1, 5))}
+        dict.__setitem__(d, "context", known({"message": "n", "exception": told_one(w), "context": known(inner)} if w.rng.random() < .3 else inner))
     d.w = w
     return d if w.rng.random() < .97 else w.rng.choice([None, 5, "a", (), known([1])])
 

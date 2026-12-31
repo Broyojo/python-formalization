@@ -49,7 +49,9 @@ observed: |
   python3 3.15.2: ["AttributeError(\"'NoneType' object has no attribute 'append'\")"]. REPRODUCED (twice).
   main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev c76d734): the same, twice.
   python3.14 3.14.4: the same, twice.
-  Lib/asyncio/taskgroups.py of main was read on 2026-12-30: the lines in question are still there.
+  Lib/asyncio/taskgroups.py of main was read on 2026-12-30 and 2026-12-31: the finally of __aexit__() is unchanged. New there is a
+  block in _aexit() that hands suppressed errors to call_exception_handler() before _base_error is raised (gh-135736); a
+  coroutine that is closed while it waits does not come to it.
 promised_by: |
   An internal error of the group must not take the place of the error of the task.
 cause: |
@@ -62,7 +64,7 @@ possible_fix: |
   future_discard_from_awaited_by().
 duplicates:
   issues: []
-  related: ["gh-135736 (closed): the GeneratorExit of the body; its fix does not touch the closed wait"]
+  related: ["gh-135736 (closed): the GeneratorExit of the body; its fix does not touch the closed wait", "gh-95289 (closed), PR gh-95602, and gh-155433 (closed): the count of cancel() when a group ends"]
   queries: ['gh search issues --repo python/cpython --include-prs TaskGroup NoneType append (none)', '... TaskGroup closed coroutine AttributeError (none)', '... TaskGroup GeneratorExit child', '... _on_task_done AttributeError', '... TaskGroup _errors None', '... TaskGroup aclose']
   bugforge: "README has no TaskGroup entry"
 lean:

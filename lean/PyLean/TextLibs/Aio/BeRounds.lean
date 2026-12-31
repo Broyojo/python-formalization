@@ -8,9 +8,9 @@ open PyLean.Accel
 
 /-- A timer: its time, and the number of its handle. The handles are numbered in the order of the calls that made them. -/
 abbrev Tm := Int × Nat
-/-- `TimerHandle.__lt__` (Lib/asyncio/events.py:150-153): only the times are compared. -/
+/-- `TimerHandle.__lt__` (Lib/asyncio/events.py:162-165): only the times are compared. -/
 def early (a b : Tm) : Bool := decide (a.1 < b.1)
-/-- What a callback does with the loop: call_soon(k), call_at(t, k), cancel() of the handle h (nothing when there is none with this number yet), stop(), and an exception, which ends the callback and is told by Handle._run() (events.py:87-105) -/
+/-- What a callback does with the loop: call_soon(k), call_at(t, k), cancel() of the handle h (nothing when there is none with this number yet), stop(), and an exception that is neither SystemExit nor KeyboardInterrupt, which ends the callback and is told by Handle._run() (events.py:92-110) -/
 inductive Act where
   | soon (k : Nat)
   | at_ (t : Int) (k : Nat)
@@ -28,7 +28,7 @@ structure Loop where
   stopping : Bool := false
   ran : List Nat := []
 deriving DecidableEq, Repr
-/-- One act; cancel() counts a timer that is in the heap, once (events.py:171-174, base_events.py:1985-1988). -/
+/-- One act; cancel() counts a timer that is in the heap, once (events.py:190-193, base_events.py:1985-1988). -/
 def act (l : Loop) : Act → Loop
   | .soon k => { l with ready := l.ready ++ [l.code.length], code := l.code ++ [k] }
   | .at_ t k => { l with heap := pyHeappush early l.heap (t, l.code.length), code := l.code ++ [k] }

@@ -15,6 +15,8 @@ def zcTime (x : Nat) : A := .ok (fltV (F64.ofBits x))
 def zcDbW (l : Nat := 0x3FB999999999999A) (e : A := ok) : World := mW [("time", [zcTime 0x3FF0000000000000, zcTime 0x3FF8000000000000])] [("slow_callback_duration", zcTime l)] [("socket.getaddrinfo", [e]), ("logger.debug", [ok]), ("logger.info", [ok])]
 def zcAsk : AskBy := ⟨me1, st "h", .int 80, .int 2, .int 1, .int 6, .int 4⟩
 def zcDone (n t : String) : L V := do let _ ← fn "logger.debug" [st "Get address info %s", st "h:80, family=2, type=1, proto=6, flags=4"] []; let _ ← me me1 "time" [] []; let r ← fn "socket.getaddrinfo" [st "h", .int 80, .int 2, .int 1, .int 6, .int 4] []; let _ ← me me1 "time" [] []; let _ ← rd me1 "slow_callback_duration"; let _ ← fn n [st t] []; return r
+/-- The type is a member of SocketKind. -/
+def zcMemW : World := mW [("time", [zcTime 0x3FF0000000000000, zcTime 0x3FF8000000000000])] [("slow_callback_duration", zcTime 0x3FB999999999999A)] [("bool", [yes]), ("repr", [.ok (st "<SocketKind.SOCK_STREAM: 1>")]), ("socket.getaddrinfo", [ok]), ("logger.debug", [ok]), ("logger.info", [ok])]
 theorem cnDebug_wrong1 : ¬Law CnDebug (fun a => cnDebug { a with family := .int 0 }) := refutedBy cnDebug_iff zcAsk zcDbW
 theorem cnDebug_wrong2 : ¬Law CnDebug (fun a => cnDebug { a with flags := .int 0 }) := refutedBy cnDebug_iff zcAsk zcDbW
 /-- Seconds are shown as milliseconds. -/
@@ -28,6 +30,8 @@ theorem cnDebug_wrong6 : ¬Law CnDebug (fun a => zcDone "logger.info" "Getting a
 theorem cnDebug_wrong7 : ¬Law CnDebug (fun a => passL "OSError" (cnDebug a)) := refutedBy cnDebug_iff zcAsk (zcDbW 0x3FF0000000000000 ose)
 theorem cnDebug_wrong8 : ¬Law CnDebug (fun a => sk "logger.debug" (cnDebug a)) := refutedBy cnDebug_iff zcAsk zcDbW
 theorem cnDebug_wrong9 : ¬Law CnDebug (fun a => andV .none (cnDebug a)) := refutedBy cnDebug_iff zcAsk (zcDbW 0x3FB999999999999A yes)
+/-- The member SOCK_STREAM is shown as its number. -/
+theorem cnDebug_wrong10 : ¬Law CnDebug (fun a => cnDebug { a with type := .int 1 }) := refutedBy cnDebug_iff ({ zcAsk with type := .obj 8 }) zcMemW
 def zcInW (d : A := no) (r : A := o 5) : World := mW [("run_in_executor", [o 4])] [("_debug", d), ("_getaddrinfo_debug", o 3)] [("await", [r])]
 def zcInf : InfoBy := ⟨me1, st "h", .int 80, none, none, some (.int 6), none⟩
 theorem cnInfo_wrong1 : ¬Law CnInfo (fun a => seeA "_debug" no (cnInfo a)) := refutedBy cnInfo_iff zcInf (zcInW yes)

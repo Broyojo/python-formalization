@@ -7,6 +7,7 @@ The worlds and objects are those of textlibs_aiobase.py and textlibs_aioserve.py
 
 import asyncio.exceptions
 import asyncio.streams
+import enum
 import socket
 import sys
 
@@ -22,6 +23,20 @@ NOSEND = asyncio.exceptions.SendfileNotAvailableError
 MODE = M.constants._SendfileMode
 T.VALUES[type(MODE.FALLBACK)] = lambda x: {"m": "constants._SendfileMode." + x.name}
 T.VALUES[socket.SocketKind] = lambda x: U.val(int(x))
+
+
+class Member(enum.IntEnum):
+    """A real member of an IntEnum, whose truth and repr() are written down"""
+    __bool__ = lambda self: C.LAST[0].call("bool", (self,), {}, lambda w: int.__bool__(self))
+    __repr__ = lambda self: C.LAST[0].call("repr", (self,), {}, lambda w: enum.IntEnum.__repr__(self))
+
+
+ENUMS = [Member(c.__name__, {m.name: m.value for m in c}) for c in (socket.AddressFamily, socket.SocketKind, socket.AddressInfo)]
+for k, c in enumerate(ENUMS):
+    T.VALUES[c] = lambda x, k=k: {"o": 10 ** 6 * (k + 1) + x.value}
+AF, SK, AI = ENUMS
+assert int.__repr__(SK.SOCK_STREAM) == "1" and enum.IntEnum.__repr__(AF.AF_INET) == repr(socket.AF_INET) and enum.IntEnum.__repr__(AI.AI_PASSIVE) == repr(socket.AI_PASSIVE)
+member = lambda c, *names: lambda w: getattr(c, w.rng.choice(names)) if w.rng.random() < .75 else small(w)
 
 
 class Fun(Named):
@@ -90,7 +105,7 @@ sock = lambda w: X(w, {"gettimeout": meth(r_(0, 0, 0, 0, lambda w: flt(w, 0.0), 
 file = lambda w: X(w, {"mode": r_(*["rb"] * 20, "r+b", "r", "", None, 5, ("b",), b"rb", Text("rb"), known_, X)} if w.rng.random() < .7 else {"fileno": meth(5, [OSError])}) if w.rng.random() < .97 else w.rng.choice([None, "a"])
 known_ = lambda w: known(["b"])
 clock = lambda w: flt(w, w.rng.choice([1.0, 1.5, 1.0625, 3.25, 1000.0, 1.0000005, 1.0005, 2.0015, 0.1, 0.3, 1.00049999, 1e6, 1e300, 1.7e308, -1.7e308, float("inf"), float("nan")])) if w.rng.random() < .93 else w.rng.choice([5, 0, True, Span(w), Span(w), None, "a", 10 ** 400])
-infos = lambda w: known([(2, 1, 6, "", ("1.2.3.4", 80))][:w.rng.choice([0, 1, 1, 1])]) if w.rng.random() < .85 else w.rng.choice([None, (), (1,), X(w), 0])
+infos = lambda w: known([(w.rng.choice([AF.AF_INET, AF.AF_INET6]), SK.SOCK_STREAM, 6, "", ("127.0.0.1", 80))] * w.rng.choice([1, 1, 2])) if w.op == "acnDebug" and w.rng.random() < .7 else known([(2, 1, 6, "", ("1.2.3.4", 80))][:w.rng.choice([0, 1, 1, 1])]) if w.rng.random() < .85 else w.rng.choice([None, (), (1,), X(w), 0])
 slow = lambda w: flt(w, w.rng.choice([0.1, 0.1, 0.0, 1e9])) if w.rng.random() < .95 else w.rng.choice([0, None, "a", X(w)])
 ME = {"_getaddrinfo_debug": X, "slow_callback_duration": slow, "time": meth(clock, [RuntimeError]), "run_in_executor": meth(ans(some, OSError, RuntimeError, CANCEL), [RuntimeError]), "_ensure_resolved": meth(ans(infos, OSError, OSError, CANCEL), [RuntimeError]),
       "_check_sendfile_params": meth(None, [ValueError, TypeError]), "_sock_sendfile_native": meth(ans(r_(0, 5, X), *[NOSEND] * 60, OSError), [NOSEND, RuntimeError]), "_sendfile_native": meth(ans(r_(0, 5, X), *[NOSEND] * 60, OSError), [NOSEND, RuntimeError]),
@@ -136,7 +151,7 @@ def co(f, n=None, **names):
 host = r_("h", "é", "127.0.0.1", None, b"h", X, 5)
 port = r_(80, 0, None, "http", X)
 small = r_(0, 0, 0, 1, 2, 10, X, None, "a")
-add("acnDebug", L._getaddrinfo_debug, host, port, small, small, small, small, weight=8)
+add("acnDebug", L._getaddrinfo_debug, host, port, member(AF, "AF_INET", "AF_INET6", "AF_UNSPEC"), member(SK, "SOCK_STREAM", "SOCK_DGRAM"), small, member(AI, "AI_PASSIVE", "AI_CANONNAME"), weight=8)
 hints = opt(family=small, type=small, proto=small, flags=small)
 add("acnInfo", co(L.getaddrinfo, 2, **hints), truly, host, port, weight=2, **hints)
 add("acnName", co(L.getnameinfo), truly, some, **opt(flags=small))
@@ -144,8 +159,8 @@ address = lambda w: w.rng.choice([("h", 80), ("::1", 80, 0, 3), known(["h", 80])
 finder = lambda w: X(w, {"getaddrinfo": meth(ans(infos, OSError, CANCEL), [RuntimeError])})
 add("acnResolve", co(lambda o, a, l, **k: L._ensure_resolved(o, a, loop=l, **k), 2, **hints), truly, address, finder, weight=4, **hints)
 add("acnServeInfo", co(L._create_server_getaddrinfo), truly, host, port, small, small, weight=2)
-offset = r_(*[0, 5, 0, 100] * 7, 10 ** 5000, -1, True, None, "a", lambda w: flt(w, 1.5), C.Num)
-count = r_(*[None, 1, 100, None] * 7, 10 ** 5000, 0, -1, True, False, "a", lambda w: flt(w, 1.5), C.Num, (1,))
+offset = r_(*[0, 5, 0, 100] * 7, 10 ** 5000, -10 ** 5000, -1, True, None, "a", lambda w: flt(w, 1.5), C.Num)
+count = r_(*[None, 1, 100, None] * 7, 10 ** 5000, -10 ** 5000, 0, -1, True, False, "a", lambda w: flt(w, 1.5), C.Num, (1,))
 switch = r_(True, True, True, False, given_flag)
 sends_file = lambda f: lambda o, s, x, *a, **k: f(o, s, x, *a[:2], **dict(zip(["fallback"], a[2:])), **k)
 sends = opt(offset=offset, count=count, fallback=switch)

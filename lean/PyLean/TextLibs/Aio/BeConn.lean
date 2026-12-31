@@ -74,7 +74,7 @@ def threeOf (v : V) : L T := do if isObj v = true then do let z ← fn "format" 
 def ThreeOf (v : V) (w : World) (s : S) (y : R T) : Prop := (isObj v = true → On (w.ask "format" [v,st ".3f"] s []) y fun z s => (∀ t, (strOf z) = some t → y = (.ok (t), s)) ∧ ((strOf z) = none → y = (.error badShape, s))) ∧ (¬(isObj v = true) → (∀ x, (fltOf v) = some x → ∀ t, Dot3 x t → y = (.ok (t), s)) ∧ ((fltOf v) = none → (∀ i, (numOf v) = some i → ((F64.ofInt i).isInf = true → y = (.error tooBig, s)) ∧ (¬((F64.ofInt i).isInf = true) → ∀ t, Dot3 (F64.ofInt i) t → y = (.ok (t), s))) ∧ ((numOf v) = none → ((strOf v).isSome = true → y = (.error (valueE "Unknown format code 'f' for object of type 'str'"), s)) ∧ (¬((strOf v).isSome = true) → y = (.error (typeX (cs "unsupported format string passed to " ++ (kindName v ++ cs ".__format__"))), s)))))
 theorem threeOf_iff {v w s y} : ThreeOf v w s y ↔ Gives (threeOf v) w s y := by
   unfold ThreeOf threeOf; exact gives_if (step_iff (fun _ h => on_iff h) fun _ _ => optL_iff (fun _ => gives_pure) (gives_raise)) (optL_iff (fun _ => (one_iff fun _ => dot3_iff).trans (gives_pure)) (optL_iff (fun _ => gives_if (gives_raise) ((one_iff fun _ => dot3_iff).trans (gives_pure))) (gives_if (gives_raise) (gives_raise))))
-/-! ### Names and addresses (:910-944, 1520-1538) -/
+/-! ### Names and addresses (:910-946, 1520-1538) -/
 structure AskBy where
   o : V
   host : V

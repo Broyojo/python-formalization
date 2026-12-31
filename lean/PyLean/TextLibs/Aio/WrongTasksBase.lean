@@ -105,6 +105,10 @@ def zbDV (l : List V) : V := .dict (V.list l)
 def zbCtx1 : V := zbDV [pairV "z" (.int 1), pairV "message" (st "m"), pairV "b" (.int 2)]
 def zbCtx2 : V := zbDV [pairV "exception" (.obj 5), pairV "source_traceback" (.obj 6)]
 def zbDhW (h : A := nn) : World := mW [] [("_current_handle", h), ("_source_traceback", o 4), ("__traceback__", o 3)] [("type", [o 9]), ("traceback.format_list", [.ok (newV s0 0 (V.list [st "f\n", st "g\n"]))])]
+def zbXv : X := builtinX "ValueError" [] (cs "x")
+/-- {'context': {'message': 'n', 'exception': e}} -/
+def zbNest (e : V) : V := zbDV [pairV "context" (zbDV [pairV "message" (st "n"), pairV "exception" e])]
+def zbReW : World := mW [] [("_current_handle", nn)] [("repr", [.ok (st "ValueError('x')")])]
 /-- The keys come in the order of the dict. -/
 theorem beDefault_wrong1 : ¬Law BeDefault (fun a => do let _ ← fn "logger.error" [st "m\nz: 1\nb: 2"] [(cs "exc_info", .bool false)]; return .none) := refutedBy beDefault_iff (me1, zbCtx1) zbDhW
 /-- The message is told a second time. -/
@@ -115,6 +119,9 @@ theorem beDefault_wrong4 : ¬Law BeDefault (fun a => nk "logger.error" (beDefaul
 theorem beDefault_wrong5 : ¬Law BeDefault (fun a => seeA "_current_handle" nn (beDefault a)) := refutedBy beDefault_iff (me1, zbCtx1) (zbDhW (o 2))
 theorem beDefault_wrong6 : ¬Law BeDefault (fun a => beDefault (a.1, zbDV [])) := refutedBy beDefault_iff (me1, zbCtx2) zbDhW
 theorem beDefault_wrong7 : ¬Law BeDefault (fun a => do let _ ← fn "logger.error" [st "Unhandled exception"] [(cs "exc_info", .bool false)]; return .none) := refutedBy beDefault_iff (me1, zbDV []) zbDhW
+/-- The exception in a context in the context is shown as a tuple. -/
+theorem beDefault_wrong8 : ¬Law BeDefault (fun a => beDefault (a.1, zbNest (excObj zbXv))) := refutedBy beDefault_iff (me1, zbNest (excV 1 zbXv)) zbReW
+theorem beDefault_wrong9 : ¬Law BeDefault (fun a => do let _ ← fn "logger.error" [st "Unhandled exception in event loop\ncontext: {...}"] [(cs "exc_info", .bool false)]; return .none) := refutedBy beDefault_iff (me1, zbNest (excV 1 zbXv)) zbReW
 def zbBtW (h : A := nn) (e : A := ok) (g : A := ok) (x : A := o 8) : World := mW [("default_exception_handler", [e]), ("get_context", [x]), ("run", [g])] [("_exception_handler", h)] [("()", [g])]
 def zbCtxT : V := zbDV [pairV "task" (.obj 7), pairV "handle" (.obj 6)]
 /-- Ctrl-C is swallowed. -/
