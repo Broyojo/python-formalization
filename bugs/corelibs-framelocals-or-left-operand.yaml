@@ -1,0 +1,53 @@
+id: corelibs-framelocals-or-left-operand
+title: "x | frame.f_locals is an AttributeError about 'keys', not a TypeError, when x is no mapping"
+priority: P4
+kind: wrong-exception
+status: new
+module: corelibs
+files: [Objects/frameobject.c]
+functions: ["framelocalsproxy_or"]
+summary: |
+  framelocalsproxy_or() checks the type of its right operand only. As the reflected slot it gets any left operand, so `5 | p`
+  is the AttributeError "'int' object has no attribute 'keys'", where `5 | {}` and `p | 5` are a TypeError. A left operand that
+  has keys() but is no dict, such as a UserDict-like object without __or__, is merged, though the same object on the right is refused.
+likelihood: |
+  Low: it takes a mistake in the types of an expression, and the exception is only of the wrong class.
+maybe_intended: |
+  Unlikely. dict_or() checks both operands, and so does the inplace slot with the one that is not known.
+reproducer: |
+  import sys
+  def f():
+      p = sys._getframe().f_locals
+      seen = []
+      for a, b in ((5, {}), (p, 5), (5, p)):
+          try:
+              a | b
+          except Exception as e:
+              print(type(e).__name__, e)
+              seen.append(type(e))
+      if seen == [TypeError, TypeError, AttributeError]:
+          print('REPRODUCED corelibs-framelocals-or-left-operand')
+  f()
+expected: |
+  TypeError: unsupported operand type(s) for |: 'int' and 'FrameLocalsProxy'
+observed: |
+  AttributeError: 'int' object has no attribute 'keys'
+promised_by: |
+  Doc/reference/datamodel.rst:162-164: "Numeric methods and rich comparison methods should return this value if they do
+  not implement the operation for the operands provided."
+cause: |
+  Objects/frameobject.c:545 looks at other alone; :554 then calls PyDict_Update(result, self) with the left operand.
+possible_fix: |
+  Return NotImplemented also when self is neither a dict nor a proxy.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs FrameLocalsProxy: 20 results, none about the left operand of |"
+    - "gh search issues --include-prs FrameLocalsProxy __ror__ AttributeError keys: 115153, which added the type"
+    - "gh search issues --include-prs framelocalsproxy_or: none"
+    - "gh search issues --include-prs frame f_locals proxy or operator: 115153"
+  main: |
+    Objects/frameobject.c of main, read on 2026-12-31: the same check of the right operand alone.
+lean:
+  property: PyLean.CoreLibs.Flp.OrRefuses
+  theorem: PyLean.CoreLibs.Flp.orRefuses_refuted

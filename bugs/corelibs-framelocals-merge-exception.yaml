@@ -1,0 +1,65 @@
+id: corelibs-framelocals-merge-exception
+title: "FrameLocalsProxy: |= turns an exception of the other mapping into a SystemError, and update() hides it"
+priority: P3
+kind: internal-error
+status: known
+module: corelibs
+files: [Objects/frameobject.c]
+functions: ["framelocalsproxy_inplace_or", "framelocalsproxy_update"]
+summary: |
+  When the merge ends with an exception, `frame.f_locals |= d` returns NotImplemented with the exception still set, which is a
+  SystemError, and `frame.f_locals.update(d)` raises a TypeError about its argument in the place of the real exception.
+  NOT A NEW FINDING: python/cpython#153418. Found here independently.
+likelihood: |
+  Low: d must be a dict whose keys() or items raise, or have a key whose __eq__ or __hash__ raises.
+maybe_intended: |
+  No. Returning a value with an exception set is an error of the C API.
+reproducer: |
+  import sys
+  class D(dict):
+      def keys(self):
+          raise ValueError('the real reason')
+  def f():
+      p = sys._getframe().f_locals
+      seen = []
+      for merge in (p.__ior__, p.update):
+          try:
+              merge(D())
+          except Exception as e:
+              print(type(e).__name__, e)
+              seen.append(type(e))
+      try:
+          p |= D()
+      except Exception as e:
+          print(type(e).__name__, e)
+          seen.append(type(e))
+      if SystemError in seen and TypeError in seen:
+          print('REPRODUCED corelibs-framelocals-merge-exception')
+  f()
+expected: |
+  ValueError: the real reason
+observed: |
+  SystemError "... returned a result with an exception set" for |=, and TypeError "update() argument must be dict or another
+  FrameLocalsProxy" for update().
+promised_by: |
+  Doc/c-api/intro.rst:962-965: "In general, when a function encounters an error, it sets an exception, discards any object
+  references that it owns, and returns an error indicator."
+cause: |
+  Objects/frameobject.c:574-576 returns NotImplemented for each failure of framelocalsproxy_merge(), and :726-729 calls
+  PyErr_SetString() for each. merge() has two failures: -1 without an exception for another type, and -1 with one.
+possible_fix: |
+  Check the type in update() as |= does, and return NULL when merge() fails with an exception set.
+duplicates:
+  issues:
+    - "python/cpython#153418 (open): the same two defects; its pull request gh-153421 is open and not merged."
+  queries:
+    - "gh search issues --include-prs FrameLocalsProxy: 153418, 153421"
+    - "gh search issues --include-prs FrameLocalsProxy inplace or exception: 153418"
+    - "gh search issues --include-prs framelocalsproxy_inplace_or: 153418"
+    - "gh search issues --include-prs framelocalsproxy_merge: 153418"
+    - "gh search issues --include-prs FrameLocalsProxy update TypeError: 153418, 136308"
+  main: |
+    Objects/frameobject.c of main, read on 2026-12-31: not fixed.
+lean:
+  property: PyLean.CoreLibs.Flp.MergeTells
+  theorem: PyLean.CoreLibs.Flp.mergeTells_refuted

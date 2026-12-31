@@ -1,33 +1,33 @@
 file	line	endline	name	signature	status	entry	note
-Objects/frameobject.c	44	82	framelocalsproxy_getval	framelocalsproxy_getval(_PyInterpreterFrame *frame, PyCodeObject *co, int i)	todo		
-Objects/frameobject.c	85	93	framelocalsproxy_hasval	framelocalsproxy_hasval(_PyInterpreterFrame *frame, PyCodeObject *co, int i)	todo		
-Objects/frameobject.c	96	185	framelocalsproxy_getkeyindex	framelocalsproxy_getkeyindex(PyFrameObject *frame, PyObject *key, bool read, PyObject **value_ptr)	todo		
-Objects/frameobject.c	188	217	framelocalsproxy_getitem	framelocalsproxy_getitem(PyObject *self, PyObject *key)	todo		
-Objects/frameobject.c	220	244	add_overwritten_fast_local	add_overwritten_fast_local(PyFrameObject *frame, PyObject *obj)	todo		
-Objects/frameobject.c	247	321	framelocalsproxy_setitem	framelocalsproxy_setitem(PyObject *self, PyObject *key, PyObject *value)	todo		changed-in-3.15:
-Objects/frameobject.c	324	370	framelocalsproxy_merge	framelocalsproxy_merge(PyObject* self, PyObject* other)	todo		
-Objects/frameobject.c	373	409	framelocalsproxy_keys	framelocalsproxy_keys(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
-Objects/frameobject.c	412	418	framelocalsproxy_dealloc	framelocalsproxy_dealloc(PyObject *self)	todo		
-Objects/frameobject.c	421	451	framelocalsproxy_new	framelocalsproxy_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		
-Objects/frameobject.c	454	459	framelocalsproxy_tp_clear	framelocalsproxy_tp_clear(PyObject *self)	todo		
-Objects/frameobject.c	462	467	framelocalsproxy_visit	framelocalsproxy_visit(PyObject *self, visitproc visit, void *arg)	todo		
-Objects/frameobject.c	470	481	framelocalsproxy_iter	framelocalsproxy_iter(PyObject *self)	todo		
-Objects/frameobject.c	484	512	framelocalsproxy_richcompare	framelocalsproxy_richcompare(PyObject *lhs, PyObject *rhs, int op)	todo		
-Objects/frameobject.c	515	540	framelocalsproxy_repr	framelocalsproxy_repr(PyObject *self)	todo		
-Objects/frameobject.c	543	565	framelocalsproxy_or	framelocalsproxy_or(PyObject *self, PyObject *other)	todo		
-Objects/frameobject.c	568	579	framelocalsproxy_inplace_or	framelocalsproxy_inplace_or(PyObject *self, PyObject *other)	todo		
-Objects/frameobject.c	582	617	framelocalsproxy_values	framelocalsproxy_values(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
-Objects/frameobject.c	620	671	framelocalsproxy_items	framelocalsproxy_items(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		changed-in-3.15:
-Objects/frameobject.c	674	691	framelocalsproxy_length	framelocalsproxy_length(PyObject *self)	todo		
-Objects/frameobject.c	694	712	framelocalsproxy_contains	framelocalsproxy_contains(PyObject *self, PyObject *key)	todo		
-Objects/frameobject.c	714	721	framelocalsproxy___contains__	static PyObject* framelocalsproxy___contains__(PyObject *self, PyObject *key)	todo		
-Objects/frameobject.c	724	732	framelocalsproxy_update	framelocalsproxy_update(PyObject *self, PyObject *other)	todo		
-Objects/frameobject.c	735	760	framelocalsproxy_get	framelocalsproxy_get(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	todo		
-Objects/frameobject.c	763	791	framelocalsproxy_setdefault	framelocalsproxy_setdefault(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	todo		
-Objects/frameobject.c	794	844	framelocalsproxy_pop	framelocalsproxy_pop(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	todo		
-Objects/frameobject.c	847	861	framelocalsproxy_copy	framelocalsproxy_copy(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
-Objects/frameobject.c	864	877	framelocalsproxy_reversed	framelocalsproxy_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
-Objects/frameobject.c	947	957	_PyFrameLocalsProxy_New	_PyFrameLocalsProxy_New(PyFrameObject *frame)	todo		
+Objects/frameobject.c	44	82	framelocalsproxy_getval	framelocalsproxy_getval(_PyInterpreterFrame *frame, PyCodeObject *co, int i)	todo	framelocals-search	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	85	93	framelocalsproxy_hasval	framelocalsproxy_hasval(_PyInterpreterFrame *frame, PyCodeObject *co, int i)	todo	framelocals-search	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	96	185	framelocalsproxy_getkeyindex	framelocalsproxy_getkeyindex(PyFrameObject *frame, PyObject *key, bool read, PyObject **value_ptr)	todo	framelocals-search	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	188	217	framelocalsproxy_getitem	framelocalsproxy_getitem(PyObject *self, PyObject *key)	todo	framelocals-item	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	220	244	add_overwritten_fast_local	add_overwritten_fast_local(PyFrameObject *frame, PyObject *obj)	todo	framelocals-item	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	247	321	framelocalsproxy_setitem	framelocalsproxy_setitem(PyObject *self, PyObject *key, PyObject *value)	todo	framelocals-item	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	324	370	framelocalsproxy_merge	framelocalsproxy_merge(PyObject* self, PyObject* other)	todo	framelocals-merge	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	373	409	framelocalsproxy_keys	framelocalsproxy_keys(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	412	418	framelocalsproxy_dealloc	framelocalsproxy_dealloc(PyObject *self)	excluded		no-behaviour: tp_dealloc, gives the reference to the frame back and frees the proxy; nothing else
+Objects/frameobject.c	421	451	framelocalsproxy_new	framelocalsproxy_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo	framelocals-object	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	454	459	framelocalsproxy_tp_clear	framelocalsproxy_tp_clear(PyObject *self)	excluded		no-behaviour: tp_clear for the garbage collector, drops the reference to the frame
+Objects/frameobject.c	462	467	framelocalsproxy_visit	framelocalsproxy_visit(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: tp_traverse for the garbage collector, visits the frame
+Objects/frameobject.c	470	481	framelocalsproxy_iter	framelocalsproxy_iter(PyObject *self)	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	484	512	framelocalsproxy_richcompare	framelocalsproxy_richcompare(PyObject *lhs, PyObject *rhs, int op)	todo	framelocals-object	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	515	540	framelocalsproxy_repr	framelocalsproxy_repr(PyObject *self)	todo	framelocals-object	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	543	565	framelocalsproxy_or	framelocalsproxy_or(PyObject *self, PyObject *other)	todo	framelocals-merge,framelocals-or-refuses	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	568	579	framelocalsproxy_inplace_or	framelocalsproxy_inplace_or(PyObject *self, PyObject *other)	todo	framelocals-merge,framelocals-merge-tells	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	582	617	framelocalsproxy_values	framelocalsproxy_values(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	620	671	framelocalsproxy_items	framelocalsproxy_items(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	674	691	framelocalsproxy_length	framelocalsproxy_length(PyObject *self)	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	694	712	framelocalsproxy_contains	framelocalsproxy_contains(PyObject *self, PyObject *key)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	714	721	framelocalsproxy___contains__	static PyObject* framelocalsproxy___contains__(PyObject *self, PyObject *key)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	724	732	framelocalsproxy_update	framelocalsproxy_update(PyObject *self, PyObject *other)	todo	framelocals-merge,framelocals-merge-tells	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	735	760	framelocalsproxy_get	framelocalsproxy_get(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	763	791	framelocalsproxy_setdefault	framelocalsproxy_setdefault(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	794	844	framelocalsproxy_pop	framelocalsproxy_pop(PyObject* self, PyObject *const *args, Py_ssize_t nargs)	todo	framelocals-methods	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	847	861	framelocalsproxy_copy	framelocalsproxy_copy(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-merge	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	864	877	framelocalsproxy_reversed	framelocalsproxy_reversed(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	framelocals-views	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
+Objects/frameobject.c	947	957	_PyFrameLocalsProxy_New	_PyFrameLocalsProxy_New(PyFrameObject *frame)	todo	framelocals-object	awaiting re-review: CoreLibs/Flp, a new model of 3.15.2
 Objects/frameobject.c	973	994	frame_locals_get_impl	frame_locals_get_impl(PyFrameObject *self) /*[clinic end generated code: output=b4ace8bb4cae71f4 input=7bd444d0dc8ddf44]*/	todo		
 Objects/frameobject.c	997	1014	PyFrame_GetLineNumber	PyFrame_GetLineNumber(PyFrameObject *f)	todo		
 Objects/frameobject.c	1025	1033	frame_lineno_get_impl	frame_lineno_get_impl(PyFrameObject *self) /*[clinic end generated code: output=70f35de5ac7ad630 input=87b9ec648b742936]*/	todo		
