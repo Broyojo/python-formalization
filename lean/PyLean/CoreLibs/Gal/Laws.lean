@@ -120,7 +120,7 @@ def MakeAt [DecidableEq O] (W : World O E S) (R : Nat × O → S → Res E S O �
 
 /-! ### Substitution -/
 /-- The value of x, when it is one of the parameters -/
-def bound [DecidableEq O] : List O → List O → O → Option O
+def bound {γ : Type} [DecidableEq O] : List O → List γ → O → Option γ
   | p :: ps, v :: vs, x => if p = x then some v else bound ps vs x
   | _, _, _ => none
 /-- What comes in the place of the parameters l of an argument: the value of each; the items of the value for a TypeVarTuple (what can be iterated) whose value is a tuple; itself for one that is no parameter here. -/
