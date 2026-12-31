@@ -71,8 +71,8 @@ Objects/frameobject.c	2173	2197	frame_init_get_vars	frame_init_get_vars(_PyInter
 Objects/frameobject.c	2201	2246	frame_get_var	frame_get_var(_PyInterpreterFrame *frame, PyCodeObject *co, int i, PyObject **pvalue)	modelled	frameobj-getvar	
 Objects/frameobject.c	2250	2269	_PyFrame_HasHiddenLocals	_PyFrame_HasHiddenLocals(_PyInterpreterFrame *frame)	modelled	frameobj-locals	
 Objects/frameobject.c	2273	2298	_PyFrame_GetLocals	_PyFrame_GetLocals(_PyInterpreterFrame *frame)	modelled	frameobj-locals	
-Objects/frameobject.c	2302	2332	PyFrame_GetVar	PyFrame_GetVar(PyFrameObject *frame_obj, PyObject *name)	todo	frameobj-getvar	awaiting re-review: the statement now says which variables are looked for and that an ordinary variable of a module or class body is the NameError
-Objects/frameobject.c	2336	2345	PyFrame_GetVarString	PyFrame_GetVarString(PyFrameObject *frame, const char *name)	todo	frameobj-getvar	awaiting re-review: the same sentence as for PyFrame_GetVar
+Objects/frameobject.c	2302	2332	PyFrame_GetVar	PyFrame_GetVar(PyFrameObject *frame_obj, PyObject *name)	modelled	frameobj-getvar	
+Objects/frameobject.c	2336	2345	PyFrame_GetVarString	PyFrame_GetVarString(PyFrameObject *frame, const char *name)	modelled	frameobj-getvar	
 Objects/frameobject.c	2349	2354	PyFrame_FastToLocalsWithError	PyFrame_FastToLocalsWithError(PyFrameObject *f)	modelled	frameobj-legacy	
 Objects/frameobject.c	2357	2362	PyFrame_FastToLocals	PyFrame_FastToLocals(PyFrameObject *f)	modelled	frameobj-legacy	
 Objects/frameobject.c	2365	2370	PyFrame_LocalsToFast	PyFrame_LocalsToFast(PyFrameObject *f, int clear)	modelled	frameobj-legacy	

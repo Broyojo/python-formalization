@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
-Objects/codeobject.c	29	38	code_event_name	code_event_name(PyCodeEvent event) {	todo	codewatch-notify	awaiting re-review: CoreLibs/Cwx
-Objects/codeobject.c	41	63	notify_code_watchers	notify_code_watchers(PyCodeEvent event, PyCodeObject *co)	todo	codewatch-notify	awaiting re-review: CoreLibs/Cwx
-Objects/codeobject.c	66	81	PyCode_AddWatcher	PyCode_AddWatcher(PyCode_WatchCallback callback)	todo	codewatch-add-clear	awaiting re-review: CoreLibs/Cwx
-Objects/codeobject.c	84	95	validate_watcher_id	validate_watcher_id(PyInterpreterState *interp, int watcher_id)	todo	codewatch-add-clear	awaiting re-review: CoreLibs/Cwx
-Objects/codeobject.c	98	108	PyCode_ClearWatcher	PyCode_ClearWatcher(int watcher_id)	todo	codewatch-add-clear	awaiting re-review: CoreLibs/Cwx
+Objects/codeobject.c	29	38	code_event_name	code_event_name(PyCodeEvent event) {	modelled	codewatch-notify	
+Objects/codeobject.c	41	63	notify_code_watchers	notify_code_watchers(PyCodeEvent event, PyCodeObject *co)	todo		withdrawn: the text 'Exception ignored in %s watcher callback for %R' stands only in a comment and the English: World.unraisable gets the name and co but no format, so a function that reports with another text passes; entries were codewatch-notify
+Objects/codeobject.c	66	81	PyCode_AddWatcher	PyCode_AddWatcher(PyCode_WatchCallback callback)	modelled	codewatch-add-clear	
+Objects/codeobject.c	84	95	validate_watcher_id	validate_watcher_id(PyInterpreterState *interp, int watcher_id)	modelled	codewatch-add-clear	
+Objects/codeobject.c	98	108	PyCode_ClearWatcher	PyCode_ClearWatcher(int watcher_id)	modelled	codewatch-add-clear	
 Objects/codeobject.c	117	137	should_intern_string	should_intern_string(PyObject *o)	todo		
 Objects/codeobject.c	147	178	should_immortalize_constant	should_immortalize_constant(PyObject *v)	todo		changed-in-3.15:
 Objects/codeobject.c	182	197	intern_strings	intern_strings(PyObject *tuple)	todo		
@@ -15,45 +15,45 @@ Objects/codeobject.c	389	421	get_localsplus_counts	get_localsplus_counts(PyObjec
 Objects/codeobject.c	424	443	get_localsplus_names	get_localsplus_names(PyCodeObject *co, _PyLocals_Kind kind, int num)	todo		
 Objects/codeobject.c	446	501	_PyCode_Validate	_PyCode_Validate(struct _PyCodeConstructor *con)	todo		
 Objects/codeobject.c	511	595	init_code	init_code(PyCodeObject *co, struct _PyCodeConstructor *con)	todo		changed-in-3.15:
-Objects/codeobject.c	598	609	scan_varint	scan_varint(const uint8_t *ptr)	todo	loctable-numbers	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	612	621	scan_signed_varint	scan_signed_varint(const uint8_t *ptr)	todo	loctable-numbers	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	624	643	get_line_delta	get_line_delta(const uint8_t *ptr)	todo	loctable-numbers	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	646	686	remove_column_info	remove_column_info(PyObject *locations)	todo	loctable-bare	awaiting re-review: a law of its own for each table; the body as it is written
+Objects/codeobject.c	598	609	scan_varint	scan_varint(const uint8_t *ptr)	modelled	loctable-numbers	
+Objects/codeobject.c	612	621	scan_signed_varint	scan_signed_varint(const uint8_t *ptr)	modelled	loctable-numbers	
+Objects/codeobject.c	624	643	get_line_delta	get_line_delta(const uint8_t *ptr)	modelled	loctable-numbers	
+Objects/codeobject.c	646	686	remove_column_info	remove_column_info(PyObject *locations)	modelled	loctable-bare	
 Objects/codeobject.c	689	711	intern_code_constants	intern_code_constants(struct _PyCodeConstructor *con)	todo		changed-in-3.15:
 Objects/codeobject.c	716	761	_PyCode_New	_PyCode_New(struct _PyCodeConstructor *con)	todo		
 Objects/codeobject.c	769	920	PyUnstable_Code_NewWithPosOnlyArgs	PyUnstable_Code_NewWithPosOnlyArgs( int argcount, int posonlyargcount, int kwonlyargcount, int nlocals, int stacksize, int flags, PyObject *code, PyObject *consts, PyObject *names, PyObject *varnames, PyObject *freevars, PyObject *cellvars, PyObject *filename, PyObject *name, PyObject *qualname, int firstlineno, PyObject *linetable, PyObject *exceptiontable)	todo		
 Objects/codeobject.c	923	938	PyUnstable_Code_New	PyUnstable_Code_New(int argcount, int kwonlyargcount, int nlocals, int stacksize, int flags, PyObject *code, PyObject *consts, PyObject *names, PyObject *varnames, PyObject *freevars, PyObject *cellvars, PyObject *filename, PyObject *name, PyObject *qualname, int firstlineno, PyObject *linetable, PyObject *exceptiontable)	todo		
 Objects/codeobject.c	958	1012	PyCode_NewEmpty	PyCode_NewEmpty(const char *filename, const char *funcname, int firstlineno)	todo		changed-in-3.15:
-Objects/codeobject.c	1020	1036	PyCode_Addr2Line	PyCode_Addr2Line(PyCodeObject *co, int addrq)	todo	loctable-address	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1039	1053	_PyCode_SafeAddr2Line	_PyCode_SafeAddr2Line(PyCodeObject *co, int addrq)	todo	loctable-address	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1056	1064	_PyLineTable_InitAddressRange	_PyLineTable_InitAddressRange(const char *linetable, Py_ssize_t length, int firstlineno, PyCodeAddressRange *range)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1067	1074	_PyCode_InitAddressRange	_PyCode_InitAddressRange(PyCodeObject* co, PyCodeAddressRange *bounds)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1079	1092	_PyCode_CheckLineNumber	_PyCode_CheckLineNumber(int lasti, PyCodeAddressRange *bounds)	todo	loctable-address	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1095	1098	is_no_line_marker	is_no_line_marker(uint8_t b)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1108	1112	next_code_delta	next_code_delta(PyCodeAddressRange *bounds)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1115	1127	previous_code_delta	previous_code_delta(PyCodeAddressRange *bounds)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1130	1133	read_byte	read_byte(PyCodeAddressRange *bounds)	todo	loctable-numbers	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1136	1147	read_varint	read_varint(PyCodeAddressRange *bounds)	todo	loctable-numbers	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1150	1159	read_signed_varint	read_signed_varint(PyCodeAddressRange *bounds)	todo	loctable-numbers	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1162	1179	retreat	retreat(PyCodeAddressRange *bounds)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1182	1199	advance	advance(PyCodeAddressRange *bounds)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1202	1254	advance_with_locations	advance_with_locations(PyCodeAddressRange *bounds, int *endline, int *column, int *endcolumn)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1256	1273	PyCode_Addr2Location	PyCode_Addr2Location(PyCodeObject *co, int addrq, int *start_line, int *start_column, int *end_line, int *end_column)	todo	loctable-address	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1277	1279	at_end	at_end(PyCodeAddressRange *bounds) {	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1282	1290	_PyLineTable_PreviousAddressRange	_PyLineTable_PreviousAddressRange(PyCodeAddressRange *range)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1293	1301	_PyLineTable_NextAddressRange	_PyLineTable_NextAddressRange(PyCodeAddressRange *range)	todo	loctable-ranges	awaiting re-review: a law of its own for each table; the body as it is written
+Objects/codeobject.c	1020	1036	PyCode_Addr2Line	PyCode_Addr2Line(PyCodeObject *co, int addrq)	modelled	loctable-address	
+Objects/codeobject.c	1039	1053	_PyCode_SafeAddr2Line	_PyCode_SafeAddr2Line(PyCodeObject *co, int addrq)	modelled	loctable-address	
+Objects/codeobject.c	1056	1064	_PyLineTable_InitAddressRange	_PyLineTable_InitAddressRange(const char *linetable, Py_ssize_t length, int firstlineno, PyCodeAddressRange *range)	modelled	loctable-ranges	
+Objects/codeobject.c	1067	1074	_PyCode_InitAddressRange	_PyCode_InitAddressRange(PyCodeObject* co, PyCodeAddressRange *bounds)	modelled	loctable-ranges	
+Objects/codeobject.c	1079	1092	_PyCode_CheckLineNumber	_PyCode_CheckLineNumber(int lasti, PyCodeAddressRange *bounds)	modelled	loctable-address	
+Objects/codeobject.c	1095	1098	is_no_line_marker	is_no_line_marker(uint8_t b)	modelled	loctable-ranges	
+Objects/codeobject.c	1108	1112	next_code_delta	next_code_delta(PyCodeAddressRange *bounds)	modelled	loctable-ranges	
+Objects/codeobject.c	1115	1127	previous_code_delta	previous_code_delta(PyCodeAddressRange *bounds)	modelled	loctable-ranges	
+Objects/codeobject.c	1130	1133	read_byte	read_byte(PyCodeAddressRange *bounds)	modelled	loctable-numbers	
+Objects/codeobject.c	1136	1147	read_varint	read_varint(PyCodeAddressRange *bounds)	modelled	loctable-numbers	
+Objects/codeobject.c	1150	1159	read_signed_varint	read_signed_varint(PyCodeAddressRange *bounds)	modelled	loctable-numbers	
+Objects/codeobject.c	1162	1179	retreat	retreat(PyCodeAddressRange *bounds)	modelled	loctable-ranges	
+Objects/codeobject.c	1182	1199	advance	advance(PyCodeAddressRange *bounds)	modelled	loctable-ranges	
+Objects/codeobject.c	1202	1254	advance_with_locations	advance_with_locations(PyCodeAddressRange *bounds, int *endline, int *column, int *endcolumn)	modelled	loctable-ranges	
+Objects/codeobject.c	1256	1273	PyCode_Addr2Location	PyCode_Addr2Location(PyCodeObject *co, int addrq, int *start_line, int *start_column, int *end_line, int *end_column)	modelled	loctable-address	
+Objects/codeobject.c	1277	1279	at_end	at_end(PyCodeAddressRange *bounds) {	modelled	loctable-ranges	
+Objects/codeobject.c	1282	1290	_PyLineTable_PreviousAddressRange	_PyLineTable_PreviousAddressRange(PyCodeAddressRange *range)	modelled	loctable-ranges	
+Objects/codeobject.c	1293	1301	_PyLineTable_NextAddressRange	_PyLineTable_NextAddressRange(PyCodeAddressRange *range)	modelled	loctable-ranges	
 Objects/codeobject.c	1312	1317	lineiter_dealloc	lineiter_dealloc(PyObject *self)	excluded		no-behaviour: drops the reference to the code object and frees the memory of the iterator
-Objects/codeobject.c	1320	1326	_source_offset_converter	_source_offset_converter(void *arg) {	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1329	1347	lineiter_next	lineiter_next(PyObject *self)	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1393	1402	new_linesiterator	new_linesiterator(PyCodeObject *code)	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
+Objects/codeobject.c	1320	1326	_source_offset_converter	_source_offset_converter(void *arg) {	modelled	loctable-iterators	
+Objects/codeobject.c	1329	1347	lineiter_next	lineiter_next(PyObject *self)	modelled	loctable-iterators	
+Objects/codeobject.c	1393	1402	new_linesiterator	new_linesiterator(PyCodeObject *code)	modelled	loctable-iterators	
 Objects/codeobject.c	1416	1421	positionsiter_dealloc	positionsiter_dealloc(PyObject *self)	excluded		no-behaviour: drops the reference to the code object and frees the memory of the iterator
-Objects/codeobject.c	1424	1440	positionsiter_next	positionsiter_next(PyObject *self)	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1486	1497	code_positionsiterator	code_positionsiterator(PyObject *self, PyObject* Py_UNUSED(args))	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	1512	1515	code_extra_size	code_extra_size(Py_ssize_t n)	todo	codewatch-extra	awaiting re-review: CoreLibs/Cwx
+Objects/codeobject.c	1424	1440	positionsiter_next	positionsiter_next(PyObject *self)	modelled	loctable-iterators	
+Objects/codeobject.c	1486	1497	code_positionsiterator	code_positionsiterator(PyObject *self, PyObject* Py_UNUSED(args))	modelled	loctable-iterators	
+Objects/codeobject.c	1512	1515	code_extra_size	code_extra_size(Py_ssize_t n)	modelled	codewatch-extra	
 Objects/codeobject.c	1519	1548	code_extra_grow_ft	code_extra_grow_ft(PyCodeObject *co, _PyCodeObjectExtra *old_co_extra, Py_ssize_t old_ce_size, Py_ssize_t new_ce_size, Py_ssize_t index, void *extra)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:1517-1549), not compiled in the build with the GIL
-Objects/codeobject.c	1551	1569	code_extra_grow_gil	code_extra_grow_gil(PyCodeObject *co, _PyCodeObjectExtra *old_co_extra, Py_ssize_t old_ce_size, Py_ssize_t new_ce_size, Py_ssize_t index, void *extra)	todo	codewatch-extra	awaiting re-review: CoreLibs/Cwx
-Objects/codeobject.c	1573	1594	PyUnstable_Code_GetExtra	PyUnstable_Code_GetExtra(PyObject *code, Py_ssize_t index, void **extra)	todo	codewatch-extra	awaiting re-review: CoreLibs/Cwx
-Objects/codeobject.c	1598	1655	PyUnstable_Code_SetExtra	PyUnstable_Code_SetExtra(PyObject *code, Py_ssize_t index, void *extra)	todo	codewatch-extra	awaiting re-review: CoreLibs/Cwx
+Objects/codeobject.c	1551	1569	code_extra_grow_gil	code_extra_grow_gil(PyCodeObject *co, _PyCodeObjectExtra *old_co_extra, Py_ssize_t old_ce_size, Py_ssize_t new_ce_size, Py_ssize_t index, void *extra)	modelled	codewatch-extra	
+Objects/codeobject.c	1573	1594	PyUnstable_Code_GetExtra	PyUnstable_Code_GetExtra(PyObject *code, Py_ssize_t index, void **extra)	modelled	codewatch-extra	
+Objects/codeobject.c	1598	1655	PyUnstable_Code_SetExtra	PyUnstable_Code_SetExtra(PyObject *code, Py_ssize_t index, void *extra)	modelled	codewatch-extra	
 Objects/codeobject.c	1663	1683	get_cached_locals	get_cached_locals(PyCodeObject *co, PyObject **cached_field, _PyLocals_Kind kind, int num)	todo		
 Objects/codeobject.c	1686	1692	_PyCode_GetVarnames	_PyCode_GetVarnames(PyCodeObject *co)	todo		
 Objects/codeobject.c	1695	1698	PyCode_GetVarnames	PyCode_GetVarnames(PyCodeObject *code)	todo		
@@ -79,26 +79,26 @@ Objects/codeobject.c	2288	2371	code_new_impl	code_new_impl(PyTypeObject *type, i
 Objects/codeobject.c	2374	2395	free_monitoring_data	free_monitoring_data(_PyCoMonitoringData *data)	todo		
 Objects/codeobject.c	2398	2469	code_dealloc	code_dealloc(PyObject *self)	todo		
 Objects/codeobject.c	2473	2478	code_traverse	code_traverse(PyObject *self, visitproc visit, void *arg)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:2471-2479), not compiled in the build with the GIL
-Objects/codeobject.c	2482	2499	code_repr	code_repr(PyObject *self)	todo	codekey-repr	awaiting re-review: CoreLibs/Ckc
-Objects/codeobject.c	2502	2588	code_richcompare	code_richcompare(PyObject *self, PyObject *other, int op)	todo	codekey-compare	awaiting re-review: CoreLibs/Ckc
-Objects/codeobject.c	2591	2629	code_hash	code_hash(PyObject *self)	todo	codekey-hash	awaiting re-review: CoreLibs/Ckc
+Objects/codeobject.c	2482	2499	code_repr	code_repr(PyObject *self)	modelled	codekey-repr	
+Objects/codeobject.c	2502	2588	code_richcompare	code_richcompare(PyObject *self, PyObject *other, int op)	modelled	codekey-compare	
+Objects/codeobject.c	2591	2629	code_hash	code_hash(PyObject *self)	modelled	codekey-hash	
 Objects/codeobject.c	2654	2658	code_getvarnames	code_getvarnames(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2661	2665	code_getcellvars	code_getcellvars(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2668	2672	code_getfreevars	code_getfreevars(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2675	2680	code_getcodeadaptive	code_getcodeadaptive(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2683	2687	code_getcode	code_getcode(PyObject *self, void *closure)	todo		
-Objects/codeobject.c	2701	2711	code_sizeof	code_sizeof(PyObject *self, PyObject *Py_UNUSED(args))	todo	codewatch-sizeof	awaiting re-review: CoreLibs/Cwx
-Objects/codeobject.c	2714	2718	code_linesiterator	code_linesiterator(PyObject *self, PyObject *Py_UNUSED(args))	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
-Objects/codeobject.c	2721	2725	code_branchesiterator	code_branchesiterator(PyObject *self, PyObject *Py_UNUSED(args))	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
+Objects/codeobject.c	2701	2711	code_sizeof	code_sizeof(PyObject *self, PyObject *Py_UNUSED(args))	modelled	codewatch-sizeof	
+Objects/codeobject.c	2714	2718	code_linesiterator	code_linesiterator(PyObject *self, PyObject *Py_UNUSED(args))	modelled	loctable-iterators	
+Objects/codeobject.c	2721	2725	code_branchesiterator	code_branchesiterator(PyObject *self, PyObject *Py_UNUSED(args))	modelled	loctable-iterators	
 Objects/codeobject.c	2756	2840	code_replace_impl	code_replace_impl(PyCodeObject *self, int co_argcount, int co_posonlyargcount, int co_kwonlyargcount, int co_nlocals, int co_stacksize, int co_flags, int co_firstlineno, PyObject *co_code, PyObject *co_consts, PyObject *co_names, PyObject *co_varnames, PyObject *co_freevars, PyObject *co_cellvars, PyObject *co_filename, PyObject *co_name, PyObject *co_qualname, PyObject *co_linetable, PyObject *co_exceptiontable) /*[clinic end generated code: output=e75c48a15def18b9 input=e944fdac8b456114]*/	todo		
 Objects/codeobject.c	2854	2862	code__varname_from_oparg_impl	code__varname_from_oparg_impl(PyCodeObject *self, int oparg) /*[clinic end generated code: output=1fd1130413184206 input=6ba7d6df0d566463]*/	todo		
-Objects/codeobject.c	2934	3094	_PyCode_ConstantKey	_PyCode_ConstantKey(PyObject *op)	todo	codekey-constant	awaiting re-review: CoreLibs/Ckc
+Objects/codeobject.c	2934	3094	_PyCode_ConstantKey	_PyCode_ConstantKey(PyObject *op)	modelled	codekey-constant	
 Objects/codeobject.c	3098	3127	intern_one_constant	intern_one_constant(PyObject *op)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3130	3194	compare_constants	compare_constants(const void *key1, const void *key2)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3197	3221	hash_const	hash_const(const void *key)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3224	3245	clear_containers	clear_containers(_Py_hashtable_t *ht, const void *key, const void *value, void *user_data)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3248	3251	destroy_key	destroy_key(void *key)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
-Objects/codeobject.c	3255	3266	_PyCode_Init	_PyCode_Init(PyInterpreterState *interp)	excluded		no-behaviour: in the build with the GIL the body is only `return _PyStatus_OK();` (Objects/codeobject.c:3254-3266); it sets up a table of the free-threaded build, and no Python code can call it
+Objects/codeobject.c	3255	3266	_PyCode_Init	_PyCode_Init(PyInterpreterState *interp)	todo		withdrawn: the note itself says the body is only a constant return, and AGENTS.md says that such a body is formalized (an entry with its exact outcome), not excluded
 Objects/codeobject.c	3269	3281	_PyCode_Fini	_PyCode_Fini(PyInterpreterState *interp)	excluded		no-behaviour: in the build with the GIL the body is empty (Objects/codeobject.c:3268-3281); it frees a table of the free-threaded build
 Objects/codeobject.c	3306	3313	_Py_ReserveTLBCIndex	_Py_ReserveTLBCIndex(PyInterpreterState *interp)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3283-3572), not compiled in the build with the GIL
 Objects/codeobject.c	3316	3321	_Py_UnreserveTLBCIndex	_Py_UnreserveTLBCIndex(PyInterpreterState *interp, int32_t index)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3283-3572), not compiled in the build with the GIL

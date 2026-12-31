@@ -38,7 +38,8 @@ In this order:
 1. `mp-pool-map-stopiteration`: `Pool.map()` silently loses results or gives None when the function raises StopIteration
 2. `pdb-except-star`: `next` past an `except*` that does not match raises TypeError and ends the debugged program; `list` and `until` in post mortem too
 3. `site-history-errors`: the interactive history is lost without a word on any OSError, such as a full disk: `if errno.EROFS:` is always true; two lines
-4. `doctest-case-regressions`: two regressions of 3.15 in `DocTestCase`: `run()` without a result reports passing tests as errors, and a failure
+4. `generator-close-lambda-exception`: `close()` of a lambda with `yield from` is a SystemError when the subiterator's `close()` raises; worked up to 3.12; one line of C and a test, not compiled yet: build and test first
+5. `doctest-case-regressions`: two regressions of 3.15 in `DocTestCase`: `run()` without a result reports passing tests as errors, and a failure
    in a test without a file name ends in a TypeError or AttributeError
 5. `mpshm-list-negative-index`: an index below `-len(list)` silently corrupts a `ShareableList`; four lines; after number 1 is merged
 6. `mpctypes-inherited-fields`: `multiprocessing.Value()` of a structure loses assignments to the fields of its base structure; two lines; after numbers 1 and 5 are merged

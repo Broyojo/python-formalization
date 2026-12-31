@@ -71,8 +71,8 @@ Objects/frameobject.c	2173	frame_init_get_vars	FAITHFUL	yes	yes	yes	The guard, t
 Objects/frameobject.c	2201	frame_get_var	FAITHFUL	yes	yes	yes	0 exactly for a free variable of unoptimized code; stackpointer, cells and plain places are fixed.
 Objects/frameobject.c	2250	_PyFrame_HasHiddenLocals	FAITHFUL	yes	yes	yes	True exactly when a CO_FAST_HIDDEN place below co_nlocalsplus has a value, with the getval rule for cells.
 Objects/frameobject.c	2273	_PyFrame_GetLocals	FAITHFUL	yes	yes	yes	The dict branch does not touch the frame object, the proxy branch takes or makes it and passes its exception on.
-Objects/frameobject.c	2302	PyFrame_GetVar	HOLLOW	yes	no	yes	English only: it says nothing of a frame of a module or class, where the ordinary variables stand in f_locals and are not looked up, so PyFrame_GetVar(module_frame, 'modvar') for an existing modvar is a NameError while the statement promises the value of a variable with that name; the Lean law is right.
-Objects/frameobject.c	2336	PyFrame_GetVarString	HOLLOW	yes	no	yes	English only: the same gap as PyFrame_GetVar(), an existing variable of a module or class body gives the NameError and the statement does not say so; the Lean law is right.
+Objects/frameobject.c	2302	PyFrame_GetVar	FAITHFUL	yes	yes	yes	the statement now names the places of co_localsplusnames and the NameError for ordinary variables of a module or class body; agrees with runs in module, class, function and generator frames
+Objects/frameobject.c	2336	PyFrame_GetVarString	FAITHFUL	yes	yes	yes	decodes and calls PyFrame_GetVar, whose statement is now true for module and class bodies
 Objects/frameobject.c	2349	PyFrame_FastToLocalsWithError	FAITHFUL	yes	yes	yes	Constant body: 0, no state change, arguments not looked at.
 Objects/frameobject.c	2357	PyFrame_FastToLocals	FAITHFUL	yes	yes	yes	Constant body: nothing, no state change.
 Objects/frameobject.c	2365	PyFrame_LocalsToFast	FAITHFUL	yes	yes	yes	Constant body: nothing, no state change, clear not looked at.

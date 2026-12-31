@@ -1,0 +1,12 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/slots.c	21	kind_name	FAITHFUL	yes	yes	yes	four constant words, each a conjunct
+Python/slots.c	33	init_with_kind	FAITHFUL	yes	yes	yes	all fields that are set and those that stay are fixed
+Python/slots.c	52	_PySlotIterator_Init	FAITHFUL	yes	yes	yes	init_with_kind for an array of PySlot
+Python/slots.c	59	_PySlotIterator_InitLegacy	FAITHFUL	yes	yes	yes	init_with_kind with the structure of the kind
+Python/slots.c	66	_PySlotIterator_Rewind	FAITHFUL	yes	yes	yes	array, end and first-run flags set, seen slots and name kept
+Python/slots.c	79	seen_index	FAITHFUL	yes	yes	yes	the quotient by 32 is fixed by its bounds
+Python/slots.c	85	seen_mask	FAITHFUL	yes	yes	yes	the power of two for the rest by 32 is fixed
+Python/slots.c	91	_PySlotIterator_SawSlot	FAITHFUL	yes	yes	yes	true exactly when the bit is set
+Python/slots.c	100	advance	FAITHFUL	yes	yes	yes	one structure of 16 bytes further in the current array, nothing else
+Python/slots.c	115	_PySlotIterator_Next	FAITHFUL	yes	yes	yes	one rule for each way through the loop, with limits, legacy numbers, flags and texts as in the source; tables checked by script against the generated files
+Python/slots.c	311	handle_first_run	HOLLOW	yes	no	yes	English only: NULL in a pointer slot is said to be refused, or deprecated where the table says so, but Py_tp_doc and Py_tp_token allow NULL without a warning ({Py_tp_token, Py_TP_USE_SPEC} is documented); the Lean law is right

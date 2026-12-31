@@ -1,0 +1,72 @@
+file	line	name	verdict	mirror	property	settled	reason
+Objects/codeobject.c	29	code_event_name	FAITHFUL	yes	yes	yes	both names are fixed by a law and are what notify hands on; the enum has no other event
+Objects/codeobject.c	41	notify_code_watchers	HOLLOW	yes	no	yes	the text 'Exception ignored in %s watcher callback for %R' stands only in a comment and the English: World.unraisable gets the name and co but no format, so a function that reports with another text passes
+Objects/codeobject.c	66	PyCode_AddWatcher	FAITHFUL	yes	yes	yes	lowest empty place of 8, its bit, the number, and the RuntimeError text with nothing changed are fixed (a NULL callback is not named, a note)
+Objects/codeobject.c	84	validate_watcher_id	FAITHFUL	yes	yes	yes	range check, then empty place, each with its own text and the ID; run on 3.15.2
+Objects/codeobject.c	98	PyCode_ClearWatcher	FAITHFUL	yes	yes	yes	validation error with the table unchanged, else only that place and that bit go
+Objects/codeobject.c	598	scan_varint	FAITHFUL	yes	yes	yes	lowest group first, low 32 bits as an int, for each number of at most six bytes
+Objects/codeobject.c	612	scan_signed_varint	FAITHFUL	yes	yes	yes	sign in the lowest of the 32 bits, 31 bits of size, for the biggest shifts too
+Objects/codeobject.c	624	get_line_delta	FAITHFUL	yes	yes	yes	step of every kind of entry fixed, including 13 and 14 through the signed number
+Objects/codeobject.c	646	remove_column_info	FAITHFUL	yes	yes	yes	each entry keeps units and step, no location stays one byte, columns go; bytes are fixed and -X no_debug_ranges agrees
+Objects/codeobject.c	1020	PyCode_Addr2Line	FAITHFUL	yes	yes	yes	negative address, monitoring data with the unit index, line of the entry, -1 without location or behind the table
+Objects/codeobject.c	1039	_PyCode_SafeAddr2Line	FAITHFUL	yes	yes	yes	as PyCode_Addr2Line, with the size test after the monitoring test as in C
+Objects/codeobject.c	1056	_PyLineTable_InitAddressRange	FAITHFUL	yes	yes	yes	all six fields are fixed for each length and first line
+Objects/codeobject.c	1067	_PyCode_InitAddressRange	FAITHFUL	yes	yes	yes	the range from the table and first line of co, and the answer -1
+Objects/codeobject.c	1079	_PyCode_CheckLineNumber	FAITHFUL	yes	yes	yes	from every place in the table, forth and back, answer and range are fixed, also for -1, -2 and addresses past the end
+Objects/codeobject.c	1095	is_no_line_marker	FAITHFUL	yes	yes	yes	true exactly for 248 to 255
+Objects/codeobject.c	1108	next_code_delta	FAITHFUL	yes	yes	yes	two bytes for each unit of the entry at lo_next, for each entry
+Objects/codeobject.c	1115	previous_code_delta	FAITHFUL	yes	yes	yes	1 at ar_start 0, else the size of the entry before lo_next
+Objects/codeobject.c	1130	read_byte	FAITHFUL	yes	yes	yes	the byte and the move by one, nothing else changed
+Objects/codeobject.c	1136	read_varint	FAITHFUL	yes	yes	yes	value and the place behind the number are fixed, nothing else changed
+Objects/codeobject.c	1150	read_signed_varint	FAITHFUL	yes	yes	yes	signed value and the place behind the number are fixed
+Objects/codeobject.c	1162	retreat	FAITHFUL	yes	yes	yes	range of k-1 fixed, and for k=1 the look at the byte before the table is stated
+Objects/codeobject.c	1182	advance	FAITHFUL	yes	yes	yes	range of k+1 fixed in every field, with -1 for no location but the computed line kept
+Objects/codeobject.c	1202	advance_with_locations	FAITHFUL	yes	yes	yes	range, end line and columns fixed for all sixteen kinds, whatever ar_start and ar_line were
+Objects/codeobject.c	1256	PyCode_Addr2Location	FAITHFUL	yes	yes	yes	negative address, each entry, and the last entry for an address behind the table; the empty table is left out in writing
+Objects/codeobject.c	1277	at_end	FAITHFUL	yes	yes	yes	lo_next >= limit, as an equivalence
+Objects/codeobject.c	1282	_PyLineTable_PreviousAddressRange	FAITHFUL	yes	yes	yes	0 without a change for k of 0 and 1, else the range of k-1 and 1
+Objects/codeobject.c	1293	_PyLineTable_NextAddressRange	FAITHFUL	yes	yes	yes	0 without a change at the end, else the range of k+1 and 1
+Objects/codeobject.c	1312	lineiter_dealloc	FAITHFUL	-	-	-	tp_dealloc that only drops a reference and frees, excluded by the policy of AGENTS.md
+Objects/codeobject.c	1320	_source_offset_converter	FAITHFUL	yes	yes	yes	None for -1 and the int else
+Objects/codeobject.c	1329	lineiter_next	FAITHFUL	yes	yes	yes	answer of each call j fixed: neighbours with one line joined, None, and the end again and again; checked on 3.15.2
+Objects/codeobject.c	1393	new_linesiterator	FAITHFUL	yes	yes	yes	the range at the start of the table of the code object
+Objects/codeobject.c	1416	positionsiter_dealloc	FAITHFUL	-	-	-	tp_dealloc that only drops a reference and frees, excluded by the policy of AGENTS.md
+Objects/codeobject.c	1424	positionsiter_next	FAITHFUL	yes	yes	yes	one tuple for each code unit in the order line, end line, column, end column, None for -1, and the end again and again
+Objects/codeobject.c	1486	code_positionsiterator	FAITHFUL	yes	yes	yes	range at the start, offset 0, zeros; that the object is new is left out in writing
+Objects/codeobject.c	1512	code_extra_size	FAITHFUL	yes	yes	yes	8 + 8 * n for each count below 2**60
+Objects/codeobject.c	1519	code_extra_grow_ft	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:1517-1549), not compiled in the build with the GIL
+Objects/codeobject.c	1551	code_extra_grow_gil	FAITHFUL	yes	yes	yes	size asked for, old pointers, NULLs, the new pointer, and MemoryError with the old table kept are fixed
+Objects/codeobject.c	1573	PyUnstable_Code_GetExtra	FAITHFUL	yes	yes	yes	SystemError text with *extra untouched, NULL for a negative index, no table and behind the end, else the pointer
+Objects/codeobject.c	1598	PyUnstable_Code_SetExtra	FAITHFUL	yes	yes	yes	checks, store before free, free only for a non-NULL old pointer with a function, growth to the number of users, error passed on
+Objects/codeobject.c	2473	code_traverse	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:2471-2479), not compiled in the build with the GIL
+Objects/codeobject.c	2482	code_repr	FAITHFUL	yes	yes	yes	exact text with -1 for line 0 and ??? without a str as file name; run on 3.15.2 (lone surrogates are not named, a note)
+Objects/codeobject.c	2502	code_richcompare	FAITHFUL	yes	yes	yes	NotImplemented, the thirteen tests in the C order, constants through their keys, caches skipped, exceptions passed on, != the opposite
+Objects/codeobject.c	2591	code_hash	FAITHFUL	yes	yes	yes	six object hashes in order with the first exception, then the numbers and units, 64-bit mixing and -2 for -1
+Objects/codeobject.c	2701	code_sizeof	FAITHFUL	yes	yes	yes	size rounded up to 8 plus 8 + 8 * places with extra data; 208 + 2 * 48 = 304 on 3.15.2
+Objects/codeobject.c	2714	code_linesiterator	FAITHFUL	yes	yes	yes	the iterator of new_linesiterator, second argument not looked at
+Objects/codeobject.c	2721	code_branchesiterator	FAITHFUL	yes	yes	yes	easy body: hands the code object to _PyInstrumentation_BranchesIterator and its answer or exception on
+Objects/codeobject.c	2934	_PyCode_ConstantKey	FAITHFUL	yes	yes	yes	one equation for each kind, exact shape of each key, zeros, order of items and first exception; the exact type checks are the doc of the type Const and not a law
+Objects/codeobject.c	3098	intern_one_constant	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
+Objects/codeobject.c	3130	compare_constants	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
+Objects/codeobject.c	3197	hash_const	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
+Objects/codeobject.c	3224	clear_containers	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
+Objects/codeobject.c	3248	destroy_key	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
+Objects/codeobject.c	3255	_PyCode_Init	HOLLOW	-	-	-	the note itself says the body is only a constant return, and AGENTS.md says that such a body is formalized (an entry with its exact outcome), not excluded
+Objects/codeobject.c	3269	_PyCode_Fini	FAITHFUL	-	-	-	void body that is empty in the build with the GIL, so nothing can be observed
+Objects/codeobject.c	3306	_Py_ReserveTLBCIndex	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3316	_Py_UnreserveTLBCIndex	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3324	_Py_ClearTLBCIndex	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3331	_PyCodeArray_New	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3345	deopt_code_unit	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3361	copy_code	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3371	get_pow2_greater	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3383	create_tlbc_lock_held	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3413	get_tlbc_lock_held	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3426	_PyCode_GetTLBC	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3442	flag_is_set	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3450	get_indices_in_use	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3481	clear_get_code_args	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3491	is_bytecode_unused	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3499	get_code_with_unused_tlbc	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3522	free_unused_bytecode	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	3536	_Py_ClearUnusedTLBC	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL

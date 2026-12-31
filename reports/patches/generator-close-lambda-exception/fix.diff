@@ -1,0 +1,54 @@
+diff --git a/Lib/test/test_generators.py b/Lib/test/test_generators.py
+index e354751..2562d20 100644
+--- a/Lib/test/test_generators.py
++++ b/Lib/test/test_generators.py
+@@ -759,6 +759,26 @@ class GeneratorCloseTest(unittest.TestCase):
+         with self.assertRaises(RuntimeError):
+             gen.close()
+ 
++    def test_close_yield_from_raises(self):
++        class Iter:
++            def __iter__(self):
++                return self
++            def __next__(self):
++                return 1
++            def close(self):
++                raise RuntimeError('close')
++
++        def f(it):
++            yield from it
++
++        for func in f, lambda it: (yield from it):
++            with self.subTest(func=func):
++                gen = func(Iter())
++                next(gen)
++                with self.assertRaisesRegex(RuntimeError, '^close$'):
++                    gen.close()
++                self.assertIsNone(gen.gi_frame)
++
+     def test_close_releases_frame_locals(self):
+         # See gh-118272
+ 
+diff --git a/Misc/NEWS.d/next/Core_and_Builtins/2026-12-31-00-00-00.gh-issue-XXXXXX.GnCl37.rst b/Misc/NEWS.d/next/Core_and_Builtins/2026-12-31-00-00-00.gh-issue-XXXXXX.GnCl37.rst
+new file mode 100644
+index 0000000..a46be36
+--- /dev/null
++++ b/Misc/NEWS.d/next/Core_and_Builtins/2026-12-31-00-00-00.gh-issue-XXXXXX.GnCl37.rst
+@@ -0,0 +1,4 @@
++Fix :meth:`generator.close` for a lambda that is suspended in a
++``yield from`` expression: an exception raised by the ``close()`` method of the
++subiterator is now propagated. Previously it could cause a
++:exc:`SystemError` later.
+diff --git a/Objects/genobject.c b/Objects/genobject.c
+index bea67ec..e550238 100644
+--- a/Objects/genobject.c
++++ b/Objects/genobject.c
+@@ -503,7 +503,7 @@ gen_close(PyObject *self, PyObject *args)
+         Py_DECREF(yf);
+     }
+ 
+-    if (is_resume(frame->instr_ptr)) {
++    if (err == 0 && is_resume(frame->instr_ptr)) {
+         bool no_unwind_tools = _PyEval_NoToolsForUnwind(_PyThreadState_GET(), frame);
+         /* We can safely ignore the outermost try block
+          * as it is automatically generated to handle
