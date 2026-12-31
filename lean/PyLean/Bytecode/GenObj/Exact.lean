@@ -26,8 +26,9 @@ def afterYield (w : World V X) (r : Ref) (oparg : Bool) (nxt : InstrPtr) (top : 
   w.set r { w.get r with
     state := if oparg then .suspendedYieldFrom else .suspended, instr := nxt, stackTop := top }
 
-/-- `gi_frame_state = FRAME_CLEARED` and `gen_clear_frame` (:167-175), which drops the
-frame's contents (what the model holds of them is the stack). -/
+/-- `gi_frame_state = FRAME_CLEARED` and `gen_clear_frame` (:167-175), which takes the
+frame's contents from the generator (what the model holds of them is the stack; where they go is in
+CoreLibs/Gcl). -/
 def clearedWorld (w : World V X) (r : Ref) : World V X :=
   w.set r { w.get r with state := .cleared, stackTop := .none }
 

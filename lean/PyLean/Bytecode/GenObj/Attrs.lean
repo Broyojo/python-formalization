@@ -291,7 +291,7 @@ theorem genNewFromFrame_proven : GenNewFromFrame := by
 one is refused with "cannot clear an executing frame" and a suspended one (either suspended state)
 with "cannot clear an suspended frame", both `RuntimeError` with nothing changed; a just-created
 one becomes `FRAME_CLEARED` first, then, only when its code has `CO_COROUTINE`, the never-awaited
-warning runs (Python code) in that cleared world, and then the frame's contents are dropped. -/
+warning runs (Python code) in that cleared world, and then the generator gives its frame up (where it goes is in CoreLibs/Gcl). -/
 def GenClearFrameOutcomes : Prop :=
   ∀ (V X : Type) (h : Hooks V X) (w : World V X) (r : Ref),
     ((w.get r).state = .cleared → pyGenClearFrame h w r = (w, .ok)) ∧

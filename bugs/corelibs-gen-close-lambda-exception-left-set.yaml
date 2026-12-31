@@ -1,0 +1,68 @@
+id: corelibs-gen-close-lambda-exception-left-set
+title: "close() of a lambda generator in `yield from` returns None with an exception set when the sub-iterator's close() raises"
+priority: P3
+kind: internal-error
+status: new
+module: corelibs
+files: [Objects/genobject.c]
+functions: ["gen_close"]
+summary: |
+  When a generator made by `lambda it: (yield from it)` waits in the `yield from` and the close() of the sub-iterator raises,
+  gen.close() returns None and leaves the exception set. The next call of a C function then reports it as
+  "SystemError: ... returned a result with an exception set", in code that has nothing to do with the generator. The same
+  generator written with `def` raises the exception of the sub-iterator, as the documentation says.
+likelihood: |
+  Low: it needs `yield from` directly in a lambda and a sub-iterator whose close() raises.
+maybe_intended: |
+  No. A C function must not return a value with an exception set.
+reproducer: |
+  class It:
+      def __iter__(self):
+          return self
+      def __next__(self):
+          return 1
+      def close(self):
+          raise ValueError('close failed')
+  gen = (lambda it: (yield from it))(It())
+  next(gen)
+  got = None
+  try:
+      gen.close()
+      str(5)
+      sorted([])
+  except BaseException as e:
+      got = e
+  print(type(got).__name__, got, repr(got.__cause__))
+  if type(got) is SystemError and type(got.__cause__) is ValueError:
+      print('REPRODUCED corelibs-gen-close-lambda-exception-left-set')
+expected: |
+  ValueError close failed None
+observed: |
+  SystemError <built-in function sorted> returned a result with an exception set ValueError('close failed')
+  (which function is named depends on what is called next)
+promised_by: |
+  Doc/reference/expressions.rst, `yield from`: a sub-iterator's exception from close() propagates (PEP 380: "If this call results
+  in an exception, it is propagated to the delegating generator"); and the invariant that _Py_CheckFunctionResult() checks.
+cause: |
+  Objects/genobject.c:493-512: gen_close_iter() returns -1 with the exception set, and then the fast path for a RESUME with
+  RESUME_OPARG_DEPTH1_MASK clears the frame and does Py_RETURN_NONE without a look at err. The compiler sets that bit when the
+  yield stands at exception depth 1 (Python/flowgraph.c:969-977). In a function that is the handler for StopIteration, so a
+  `yield from` has depth 2. A lambda expression gets no such handler, so there the depth of `yield from` is 1.
+possible_fix: |
+  Take the fast path only when err is 0.
+duplicates:
+  issues: []
+  queries:
+    - "search/issues generator close lambda SystemError exception set: 1 result, 10497, not about this"
+    - "search/issues gen.close() returned a result with an exception set: none"
+    - "search/issues yield from lambda close: 152 results, the first ones not about this"
+    - "search/issues gen_close exception depth yield from fast path: none"
+    - "search/issues gen_close_iter error ignored: 155127, not about this"
+    - "search/issues generator close subgenerator exception None returned: 79937, 60800, not about this"
+    - "gh search issues --include-prs gen_close RESUME_OPARG_DEPTH1_MASK: none"
+    - "gh search issues --include-prs lambda generator yield from close raises: 8 results, none about this"
+  main: |
+    Objects/genobject.c of main, read on 2026-12-31: the same code.
+lean:
+  property: PyLean.CoreLibs.Gcl.NothingLeft
+  theorem: PyLean.CoreLibs.Gcl.nothingLeft_refuted

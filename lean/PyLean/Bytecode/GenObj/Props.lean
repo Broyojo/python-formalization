@@ -447,7 +447,7 @@ def noopHooks : Hooks Unit Unit where
 path would simply unwind: if throwing `GeneratorExit` at the suspended depth-1
 `RESUME` makes the frame raise it unchanged, then the world with unwinding tools
 (`_PyEval_NoToolsForUnwind` false) takes the slow path to the same result and final
-state as the fast path, and the fast path drops the frame's stack (`gen_clear_frame`).
+state as the fast path, and behind the fast path the generator has no stack any more (`gen_clear_frame`).
 The hypothesis is what a depth-1 frame does: no handler but the outermost, whose
 `stopiteration_error` passes `GeneratorExit` through. -/
 def GenCloseFastSlowAgree : Prop :=

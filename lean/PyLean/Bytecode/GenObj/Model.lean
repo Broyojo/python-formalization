@@ -622,7 +622,8 @@ def ignoredExitMsg : GenKind → String
   | .asyncGen => "async generator ignored GeneratorExit"
 
 /-- `gen_clear_frame`, :167-175: the state was written by the caller, and the frame's
-contents go. What this model holds of them is the stack. -/
+contents leave the generator. What this model holds of them is the stack; that a frame object
+which someone holds gets them is in CoreLibs/Gcl. -/
 def genClearFrame (w : World V X) (r : Ref) : World V X :=
   w.set r { w.get r with stackTop := .none }
 
