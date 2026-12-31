@@ -80,13 +80,13 @@ Python/errors.c	1672	1779	format_unraisable_v	format_unraisable_v(const char *fo
 Python/errors.c	1782	1789	PyErr_FormatUnraisable	PyErr_FormatUnraisable(const char *format, ...)	todo	errors-unraisable-report	awaiting re-review: modelled from the 3.15.2 body
 Python/errors.c	1792	1799	format_unraisable	format_unraisable(PyObject *obj, const char *format, ...)	todo	errors-unraisable-report	awaiting re-review: modelled from the 3.15.2 body
 Python/errors.c	1802	1805	PyErr_WriteUnraisable	PyErr_WriteUnraisable(PyObject *obj)	todo	errors-unraisable-report	awaiting re-review: modelled from the 3.15.2 body
-Python/errors.c	1809	1812	PyErr_SyntaxLocation	PyErr_SyntaxLocation(const char *filename, int lineno)	todo		
-Python/errors.c	1820	1921	PyErr_SyntaxLocationObjectEx	PyErr_SyntaxLocationObjectEx(PyObject *filename, int lineno, int col_offset, int end_lineno, int end_col_offset)	todo		
-Python/errors.c	1924	1926	PyErr_SyntaxLocationObject	PyErr_SyntaxLocationObject(PyObject *filename, int lineno, int col_offset) {	todo		
-Python/errors.c	1935	1950	PyErr_SyntaxLocationEx	PyErr_SyntaxLocationEx(const char *filename, int lineno, int col_offset)	todo		
-Python/errors.c	1956	1973	_PyErr_RaiseSyntaxError	_PyErr_RaiseSyntaxError(PyObject *msg, PyObject *filename, int lineno, int col_offset, int end_lineno, int end_col_offset)	todo		
-Python/errors.c	1980	1997	_PyErr_EmitSyntaxWarning	_PyErr_EmitSyntaxWarning(PyObject *msg, PyObject *filename, int lineno, int col_offset, int end_lineno, int end_col_offset, PyObject *module)	todo		changed-in-3.15:
-Python/errors.c	2006	2044	err_programtext	err_programtext(FILE *fp, int lineno, const char* encoding)	todo		
-Python/errors.c	2047	2061	PyErr_ProgramText	PyErr_ProgramText(const char *filename, int lineno)	todo		
-Python/errors.c	2067	2098	_PyErr_ProgramDecodedTextObject	_PyErr_ProgramDecodedTextObject(PyObject *filename, int lineno, const char* encoding)	todo		
-Python/errors.c	2101	2104	PyErr_ProgramTextObject	PyErr_ProgramTextObject(PyObject *filename, int lineno)	todo		
+Python/errors.c	1809	1812	PyErr_SyntaxLocation	PyErr_SyntaxLocation(const char *filename, int lineno)	todo	errors-syntax-location	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1820	1921	PyErr_SyntaxLocationObjectEx	PyErr_SyntaxLocationObjectEx(PyObject *filename, int lineno, int col_offset, int end_lineno, int end_col_offset)	todo	errors-syntax-location	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1924	1926	PyErr_SyntaxLocationObject	PyErr_SyntaxLocationObject(PyObject *filename, int lineno, int col_offset) {	todo	errors-syntax-location	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1935	1950	PyErr_SyntaxLocationEx	PyErr_SyntaxLocationEx(const char *filename, int lineno, int col_offset)	todo	errors-syntax-location	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1956	1973	_PyErr_RaiseSyntaxError	_PyErr_RaiseSyntaxError(PyObject *msg, PyObject *filename, int lineno, int col_offset, int end_lineno, int end_col_offset)	todo	errors-syntax-raise	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1980	1997	_PyErr_EmitSyntaxWarning	_PyErr_EmitSyntaxWarning(PyObject *msg, PyObject *filename, int lineno, int col_offset, int end_lineno, int end_col_offset, PyObject *module)	todo	errors-syntax-raise	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	2006	2044	err_programtext	err_programtext(FILE *fp, int lineno, const char* encoding)	todo	errors-syntax-text	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	2047	2061	PyErr_ProgramText	PyErr_ProgramText(const char *filename, int lineno)	todo	errors-syntax-text	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	2067	2098	_PyErr_ProgramDecodedTextObject	_PyErr_ProgramDecodedTextObject(PyObject *filename, int lineno, const char* encoding)	todo	errors-syntax-text	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	2101	2104	PyErr_ProgramTextObject	PyErr_ProgramTextObject(PyObject *filename, int lineno)	todo	errors-syntax-text	awaiting re-review: modelled from the 3.15.2 body

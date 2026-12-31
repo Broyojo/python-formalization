@@ -1,0 +1,63 @@
+id: errors-programtext-exception-left
+title: "PyErr_ProgramTextObject() gives a line and leaves a UnicodeDecodeError set"
+priority: P4
+kind: internal-error
+status: known
+module: corelibs
+files: [Python/errors.c, Parser/tokenizer/file_tokenizer.c]
+functions: ["_PyErr_ProgramDecodedTextObject", "PyErr_ProgramTextObject", "PyErr_ProgramText"]
+summary: |
+  To find the encoding of the file, the tokenizer reads its first two lines. When it has found one (a byte order mark or a
+  coding cookie) and then meets a byte that is no UTF-8, it leaves a UnicodeDecodeError set and still returns the encoding.
+  _PyErr_ProgramDecodedTextObject() clears the exception only when no encoding was found, so it returns the line with an
+  exception set.
+likelihood: |
+  Low. It takes a damaged source file. A SyntaxError of compile() for the name of such a file is not disturbed.
+maybe_intended: |
+  No. Main does not do it any more.
+reproducer: |
+  import ctypes, os, tempfile
+  text = ctypes.pythonapi.PyErr_ProgramTextObject
+  text.restype = ctypes.py_object
+  text.argtypes = [ctypes.py_object, ctypes.c_int]
+  with tempfile.TemporaryDirectory() as d:
+      name = os.path.join(d, "f.py")
+      with open(name, "wb") as f:
+          f.write(b"# coding: utf-8\n# \xff\n")
+      try:
+          print(repr(text(name, 1)))
+      except UnicodeDecodeError as e:
+          print(e)
+          print("REPRODUCED errors-programtext-exception-left")
+expected: |
+  '# coding: utf-8\n', without an exception.
+observed: |
+  UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 2: invalid start byte
+  python3 3.15.2 and python3.14 3.14.4, twice each: REPRODUCED. main (3.16.0a2+dev), twice: the line, no exception.
+promised_by: |
+  Doc/c-api/exceptions.rst:362-363: "On success, this function returns a Python string object with the found line. On
+  failure, this function returns NULL without an exception set."
+cause: |
+  Python/errors.c:2083-2086 clears the exception only when encoding == NULL; Parser/tokenizer/file_tokenizer.c:473-486
+  returns tok->encoding whatever the loop over the tokens left.
+possible_fix: |
+  Clear the exception in _PyErr_ProgramDecodedTextObject() after the search in each case.
+duplicates:
+  issues:
+    - "python/cpython#153569, pull request GH-156472 (merged 2026-08-28, only in main): the readers of the tokenizer were written anew, which removed it; the issue is about the tokenizer API and does not name this."
+  queries:
+    - "gh search issues --include-prs PyErr_ProgramText exception set"
+    - "gh search issues --include-prs PyErr_ProgramTextObject"
+    - "gh search issues --include-prs PyErr_ProgramText UnicodeDecodeError"
+    - "gh search issues --include-prs _PyErr_ProgramDecodedTextObject"
+    - "gh search issues --include-prs _PyTokenizer_FindEncodingFilename"
+    - "gh search issues --include-prs find encoding filename tokenizer exception"
+    - "gh search issues --include-prs err_programtext UnicodeDecodeError"
+    - "gh search issues --include-prs SyntaxError source line exception set invalid utf-8 cookie"
+    - "gh search issues --include-prs returned a result with an exception set SyntaxError coding utf-8"
+    - "bugforge-results/README.md: programtext, FindEncoding: nothing"
+  main: |
+    Python/errors.c of main, read on 2026-12-31: _PyErr_ProgramDecodedTextObject() itself is unchanged.
+lean:
+  property: PyLean.CoreLibs.Syn.TextQuiet
+  theorem: PyLean.CoreLibs.Syn.textQuiet_refuted
