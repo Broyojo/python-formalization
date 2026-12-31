@@ -1,0 +1,51 @@
+id: corelibs-sum-complex-float-subclass
+title: "sum() of complex numbers frees a float of a subclass as an exact float, and a later float has the wrong type"
+priority: P2
+kind: crash
+module: corelibs
+status: duplicate
+duplicate_of: python/cpython#150868 (closed; fixed by gh-151063, merged on 2026-10-31, and by its backports gh-161048 for 3.15 and gh-161049 for 3.14). Nothing to file.
+files: [Python/bltinmodule.c]
+functions: ["builtin_sum_impl"]
+summary: |
+  When the partial sum is complex, sum() accepts a float of a subclass on its fast path and frees it with the function for exact floats. The object goes to the free list of floats with its own type, and a float that is made later can come out with the type of the subclass. The answer of sum() itself is right.
+likelihood: |
+  Low. It needs complex numbers and floats of a subclass in one sum(), and an iterator that gives the last reference to the item away.
+maybe_intended: |
+  No.
+reproducer: |
+  import os, sys
+
+  class F(float):
+      pass
+
+  def items():
+      yield 1j
+      yield F(2.0)
+
+  n = 3
+  for _ in range(3):
+      sum(items())
+      x = n / 2
+      if type(x) is not float:
+          print('3 / 2 has the type', type(x))
+          print('REPRODUCED corelibs-sum-complex-float-subclass')
+          break
+  sys.stdout.flush()
+  os._exit(0)     # the objects of this process are damaged
+expected: |
+  3 / 2 has the type float
+observed: |
+  python3 3.15.2, main (cpython-main/python.exe of 2026-10-29, before the fix) and /usr/bin/python3.14 print REPRODUCED.
+  bltinmodule.c on main of 2026-12-30 has PyFloat_CheckExact() there.
+promised_by: |
+  An answer of the division of two ints is a float.
+cause: |
+  Python/bltinmodule.c:3055-3058: PyFloat_Check() lets a subclass through to _Py_DECREF_SPECIALIZED(item, _PyFloat_ExactDealloc).
+possible_fix: |
+  PyFloat_CheckExact() in the test, as main has it now.
+duplicates:
+  issues: [150868, 151060]
+  related: [150869, 151063, 161048, 161049]
+  queries: ["sum float subclass complex", "sum complex float subclass type", "_PyFloat_ExactDealloc sum", "all unquoted, with --include-prs, open and closed"]
+lean: lean/PyLean/CoreLibs/Blt/Sum.lean; no refuted statement (memory is not modelled). Found by the difftest corelibs_builtins, seed 200404

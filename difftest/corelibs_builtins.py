@@ -110,7 +110,10 @@ def dec(j):
     if t == "f":
         return flt(j[1])
     if t == "F":
-        return FloatSub(flt(j[1]))
+        # kept alive to the end of the case: sum() of 3.15.2 frees a float of a subclass as an exact float when the
+        # sum is complex, and later floats are damaged (bugs/corelibs-sum-complex-float-subclass.yaml)
+        C.kept.append(FloatSub(flt(j[1])))
+        return C.kept[-1]
     if t == "c":
         return complex(flt(j[1]), flt(j[2]))
     if t == "s":
@@ -251,7 +254,7 @@ BUILTIN = {"all": all, "any": any, "next": next, "iter": iter, "aiter": aiter, "
 
 
 def run_python(case):
-    C.stands, C.plain, C.log, C.raised = {}, {}, [], []
+    C.stands, C.plain, C.log, C.raised, C.kept = {}, {}, [], [], []
     C.lists = [[] for _ in case["lists"]]
     C.iters = []
     for l, js in zip(C.lists, case["lists"]):
