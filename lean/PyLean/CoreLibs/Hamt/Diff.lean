@@ -10,6 +10,7 @@ open Lean PyLean PyLean.Diff PyLean.CoreLibs.Blt PyLean.CoreLibs.Hamt.Real
 def arr (l : List Json) : Json := .arr l.toArray
 def enc : V → Json
   | .none => arr ["n"] | .ni => arr ["ni"] | .b v => arr ["b", v] | .i v => arr ["i", toString v] | .k n => arr ["k", n] | .h n => arr ["h", n] | .it n => arr ["it", n] | .p n => arr ["p", n]
+  | _ => arr ["?"]
 /-- A tuple is told by its items. -/
 def encIn (s : St) : V → Json
   | .p n => match s.tups[n]? with | some (a, b) => arr ["t", enc a, enc b] | none => arr ["p", n]
@@ -31,6 +32,7 @@ def result (r : Option (Res X St V)) (s0 : St) : Json × St := match r with
   | some (.error (.out (.py c m)), s) => (arr ["raise", c, m], s)
   | some (.error (.out (.key v)), s) => (arr ["key", enc v], s)
   | some (.error (.out (.self v)), s) => (arr ["self", enc v], s)
+  | some (.error (.out (.arg c v)), s) => (arr ["arg", c, enc v], s)
 def int (p : L X St Int) : L X St V := do return .i (← p)
 def bool (p : L X St Bool) : L X St V := do return .b (← p)
 /-- `!=`, `==` and `<` of two objects: the method of the left one, then that of the right one, then identity -/
@@ -83,7 +85,7 @@ def go (j : Json) : Except String Json := do
   let nats (k : String) : Except String (List Nat) := do (← (← j.getObjVal? k).getArr?).toList.mapM (·.getNat?)
   let int (j : Json) : Except String Int := do match (← j.getStr?).toInt? with | some v => return v | none => .error "int"
   let keys ← (← (← j.getObjVal? "keys").getArr?).mapM fun k => do match (← k.getArr?).toList with | [h, c, e] => return (← int h, ← int c, ← e.getBool?) | _ => .error "key"
-  let W := world ⟨keys, ← nats "bad", ← int (← j.getObjVal? "none")⟩
+  let W := world ⟨keys, ← nats "bad", ← int (← j.getObjVal? "none"), []⟩
   let mut s : St := {}
   let mut out : Array Json := #[]
   for o in (← (← j.getObjVal? "ops").getArr?) do

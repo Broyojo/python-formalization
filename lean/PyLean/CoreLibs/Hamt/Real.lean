@@ -6,11 +6,12 @@ namespace PyLean.CoreLibs.Hamt.Real
 
 open PyLean.CoreLibs.Blt
 
-/-- k is a key of the case, h a hamt, it an iterator, p a tuple; the hamt 0 is the empty one. -/
-inductive V | none | ni | b (v : Bool) | i (v : Int) | k (n : Nat) | h (n : Nat) | it (n : Nat) | p (n : Nat)
+/-- k is a key of the case, h a hamt, it an iterator, p a tuple; the hamt 0 is the empty one.
+For the world of context.c: v is a variable with its hash, c a context, t a token, s a string, f a function of the case, miss Token.MISSING. -/
+inductive V | none | ni | b (v : Bool) | i (v : Int) | k (n : Nat) | h (n : Nat) | it (n : Nat) | p (n : Nat) | v (n : Nat) (h : Int) | c (n : Nat) | t (n : Nat) | s (t : String) | f (n : Nat) | miss
   deriving DecidableEq, Inhabited
-/-- An exception: one of a class with a text, KeyError with an argument, or the key itself, which is a KeyError -/
-inductive X | py (cls msg : String) | key (v : V) | self (v : V)
+/-- An exception: one of a class with a text, KeyError with an argument, the key itself, which is a KeyError, or one of another class with an argument -/
+inductive X | py (cls msg : String) | key (v : V) | self (v : V) | arg (cls : String) (v : V)
 structure St where
   trees : Array (Node V × Int) := #[]
   its : Array (ItObj V) := #[]
@@ -23,6 +24,8 @@ structure Case where
   keys : Array (Int × Int × Bool)
   bad : List Nat
   hNone : Int
+  /-- the hashes of the strings -/
+  strs : List (String × Int) := []
 def Case.key (c : Case) (n : Nat) : Int × Int × Bool := c.keys.getD n (0, 0, false)
 
 def call {α : Type} (c : Case) (f : String) (a b : V) (r : α) (s : St) : Except X α × St :=
@@ -33,6 +36,8 @@ def world (c : Case) : World V X St where
     | .k n => call c "hash" v .none (c.key n).1
     | .i n => fun s => (.ok (if n = -1 then -2 else n), s)
     | .none => fun s => (.ok c.hNone, s)
+    | .v _ h => fun s => (.ok h, s)
+    | .s t => fun s => (.ok ((c.strs.lookup t).getD 0), s)
     | _ => fun s => (.error (.py "TypeError" "?"), s)
   eq a b := match a, b with
     | .k m, .k n => call c "eq" a b ((c.key m).2.1 == (c.key n).2.1)
@@ -52,7 +57,7 @@ def world (c : Case) : World V X St where
   none := .none
   notImpl := .ni
   ofBool := .b
-  setObject cls o s := (if cls ≠ "KeyError" then .py cls "?" else match o with
+  setObject cls o s := (if cls ≠ "KeyError" then .arg cls o else match o with
     | .none => .py cls ""
     | .k n => if (c.key n).2.2 = true then .self o else .key o
     | _ => .key o, s)
