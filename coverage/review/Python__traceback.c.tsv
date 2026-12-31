@@ -14,8 +14,8 @@ Python/traceback.c	322	PyTraceBack_Here	FAITHFUL	yes	yes	yes	The old traceback b
 Python/traceback.c	340	_PyTraceback_Add	FAITHFUL	yes	yes	yes	Dict, code and frame in this order, each failure chained, the exception set again before PyTraceBack_Here().
 Python/traceback.c	377	_Py_FindSourceFile	FAITHFUL	yes	yes	yes	Tail, order of lookups, skipped items, the 4096 limit and each cleared exception agree with C; a folder whose name is no UTF-8 falls under an open() that raises.
 Python/traceback.c	469	_Py_WriteIndent	FAITHFUL	yes	yes	yes	Tens and then the rest, 0 or -1 at the first failure.
-Python/traceback.c	486	display_source_line	HOLLOW	yes	no	yes	The statement says that for the name '<' alone the answer is 0 and nothing is written, but C (:509-514) asks for '>' as the last character and opens the file: a file '<' is shown (run), and without one the answer is -1; the Lean law is right.
-Python/traceback.c	637	_Py_DisplaySourceLine	HOLLOW	yes	no	yes	Shares the false sentence on the name '<' alone: a run of this function with a file '<' writes its line, and without the file C gives -1; the Lean law is right.
+Python/traceback.c	486	display_source_line	FAITHFUL	yes	yes	yes	The mended sentence is true: a file named '<' is shown, '<a>' gives 0 and nothing, and '<' without a file gives -1
+Python/traceback.c	637	_Py_DisplaySourceLine	FAITHFUL	yes	yes	yes	Same as display_source_line(), run directly with the names '<' and '<a>'
 Python/traceback.c	648	ignore_source_errors	FAITHFUL	yes	yes	yes	KeyboardInterrupt and subclasses stay with -1, all else is cleared with 0.
 Python/traceback.c	659	tb_displayline	FAITHFUL	yes	yes	yes	The text of the line, NULL, the failure of the first write and the lost failure of the source line are as in C.
 Python/traceback.c	696	tb_print_line_repeated	FAITHFUL	yes	yes	yes	n - 3 with time for 1 or less and times above, and -1 on failure.

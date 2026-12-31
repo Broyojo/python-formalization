@@ -75,7 +75,7 @@ Python/errors.c	1421	1424	_PyErr_FiniTypes	_PyErr_FiniTypes(PyInterpreterState *
 Python/errors.c	1428	1459	make_unraisable_hook_args	make_unraisable_hook_args(PyThreadState *tstate, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb, PyObject *err_msg, PyObject *obj)	modelled	errors-unraisable-report	
 Python/errors.c	1470	1608	write_unraisable_exc_file	write_unraisable_exc_file(PyThreadState *tstate, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb, PyObject *err_msg, PyObject *obj, PyObject *file)	modelled	errors-unraisable-default	
 Python/errors.c	1612	1630	write_unraisable_exc	write_unraisable_exc(PyThreadState *tstate, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb, PyObject *err_msg, PyObject *obj)	modelled	errors-unraisable-default	
-Python/errors.c	1634	1656	_PyErr_WriteUnraisableDefaultHook	_PyErr_WriteUnraisableDefaultHook(PyObject *args)	todo	errors-unraisable-default	awaiting re-review: the false sentence is mended
+Python/errors.c	1634	1656	_PyErr_WriteUnraisableDefaultHook	_PyErr_WriteUnraisableDefaultHook(PyObject *args)	modelled	errors-unraisable-default	
 Python/errors.c	1672	1779	format_unraisable_v	format_unraisable_v(const char *format, va_list va, PyObject *obj)	modelled	errors-unraisable-report	
 Python/errors.c	1782	1789	PyErr_FormatUnraisable	PyErr_FormatUnraisable(const char *format, ...)	modelled	errors-unraisable-report	
 Python/errors.c	1792	1799	format_unraisable	format_unraisable(PyObject *obj, const char *format, ...)	modelled	errors-unraisable-report	
@@ -87,6 +87,6 @@ Python/errors.c	1935	1950	PyErr_SyntaxLocationEx	PyErr_SyntaxLocationEx(const ch
 Python/errors.c	1956	1973	_PyErr_RaiseSyntaxError	_PyErr_RaiseSyntaxError(PyObject *msg, PyObject *filename, int lineno, int col_offset, int end_lineno, int end_col_offset)	modelled	errors-syntax-raise	
 Python/errors.c	1980	1997	_PyErr_EmitSyntaxWarning	_PyErr_EmitSyntaxWarning(PyObject *msg, PyObject *filename, int lineno, int col_offset, int end_lineno, int end_col_offset, PyObject *module)	modelled	errors-syntax-raise	
 Python/errors.c	2006	2044	err_programtext	err_programtext(FILE *fp, int lineno, const char* encoding)	modelled	errors-syntax-text	
-Python/errors.c	2047	2061	PyErr_ProgramText	PyErr_ProgramText(const char *filename, int lineno)	todo	errors-syntax-text	awaiting re-review: the false sentence is mended
-Python/errors.c	2067	2098	_PyErr_ProgramDecodedTextObject	_PyErr_ProgramDecodedTextObject(PyObject *filename, int lineno, const char* encoding)	todo	errors-syntax-text	awaiting re-review: the false sentence is mended
-Python/errors.c	2101	2104	PyErr_ProgramTextObject	PyErr_ProgramTextObject(PyObject *filename, int lineno)	todo	errors-syntax-text	awaiting re-review: the false sentence is mended
+Python/errors.c	2047	2061	PyErr_ProgramText	PyErr_ProgramText(const char *filename, int lineno)	modelled	errors-syntax-text	
+Python/errors.c	2067	2098	_PyErr_ProgramDecodedTextObject	_PyErr_ProgramDecodedTextObject(PyObject *filename, int lineno, const char* encoding)	modelled	errors-syntax-text	
+Python/errors.c	2101	2104	PyErr_ProgramTextObject	PyErr_ProgramTextObject(PyObject *filename, int lineno)	modelled	errors-syntax-text	

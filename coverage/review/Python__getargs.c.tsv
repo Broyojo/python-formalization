@@ -1,0 +1,32 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/getargs.c	78	PyArg_Parse	FAITHFUL	yes	yes	yes	Whole result fixed for NULL, no item, one item and other formats in the old style; examples agree with 3.15.2
+Python/getargs.c	89	_PyArg_Parse_SizeT	FAITHFUL	yes	yes	yes	Same body as PyArg_Parse, with a law of its own
+Python/getargs.c	103	PyArg_ParseTuple	FAITHFUL	yes	yes	yes	Check for a tuple, count, items in order, clean-up and trailing character are fixed; examples agree with 3.15.2
+Python/getargs.c	115	_PyArg_ParseTuple_SizeT	FAITHFUL	yes	yes	yes	Same body as PyArg_ParseTuple, with a law of its own
+Python/getargs.c	128	_PyArg_ParseStack	FAITHFUL	yes	yes	yes	Hands the array and flags 0 to vgetargs1_impl(); the whole result is fixed
+Python/getargs.c	140	PyArg_ParseArray	FAITHFUL	yes	yes	yes	Hands the array and flags 0 to vgetargs1_impl(); the whole result is fixed
+Python/getargs.c	174	PyArg_VaParse	FAITHFUL	yes	yes	yes	Result fixed as for PyArg_ParseTuple; that va_copy() leaves the va_list of the caller alone is not said (note)
+Python/getargs.c	187	_PyArg_VaParse_SizeT	FAITHFUL	yes	yes	yes	Same body as PyArg_VaParse, with a law of its own
+Python/getargs.c	203	cleanup_ptr	FAITHFUL	yes	yes	yes	*p becomes NULL; that the memory is freed is named as outside the model
+Python/getargs.c	212	cleanup_buffer	FAITHFUL	yes	yes	yes	NULL, a buffer without an object and one with an object are each fixed
+Python/getargs.c	222	addcleanup	FAITHFUL	yes	yes	yes	The entry goes behind the others; the room of the list is a named limit where C is undefined
+Python/getargs.c	236	cleanreturn	FAITHFUL	yes	yes	yes	Nothing after a success, each entry once and in order after a failure, and the answer handed on
+Python/getargs.c	256	vgetargs1_impl	FAITHFUL	yes	yes	yes	Scan with nesting, bar, name, message and fatal errors, memory, old and new style, each count text, failures and trailing character match C line by line
+Python/getargs.c	413	vgetargs1	FAITHFUL	yes	yes	yes	Old style without a stack, new style with the check for a tuple; NULL in the new style is a mark that no entry point reaches
+Python/getargs.c	440	seterror	FAITHFUL	yes	yes	yes	Exception already set, message, name, place with its three stops, cuts, and SystemError or TypeError are fixed
+Python/getargs.c	501	converttuple	HOLLOW	yes	no	yes	The law is right, but 'When a call has raised, no message is written' is false: for '(ii)' and a sequence whose __len__() raises, C (and the entry itself, a sentence earlier) writes 'must be sequence of length 2, not -1' with the exception set
+Python/getargs.c	632	convertitem	HOLLOW	yes	no	yes	The law is right, but the entry's 'When a call has raised, no message is written' is false for the unit 'y*' with 5, where getbuffer() has raised and convertitem() hands on 'must be bytes-like object, not int'
+Python/getargs.c	663	_PyArg_BadArgument	FAITHFUL	yes	yes	yes	The whole text with its four cuts and None is fixed
+Python/getargs.c	673	converterr	FAITHFUL	yes	yes	yes	Both forms with their cuts in bytes and the size of the buffer are fixed
+Python/getargs.c	690	convertcharerr	FAITHFUL	yes	yes	yes	The whole text with its cuts and the size of the buffer is fixed
+Python/getargs.c	712	convertsimple	HOLLOW	yes	no	yes	The law is right, but two English sentences are false: 'i' with 2**63 is an OverflowError 'Python int too large to convert to C long', not 'signed integer is greater than maximum'; and 'y*' with 5 writes 'must be bytes-like object, not int' into msgbuf although an exception is set, against 'A failure writes no message when it has set an exception'
+Python/getargs.c	1384	convertbuffer	FAITHFUL	yes	yes	yes	*p is NULL first, the test for bf_releasebuffer, the buffer and its release are fixed with both error texts; that errmsg is written beside the exception is only in the law
+Python/getargs.c	1406	getbuffer	FAITHFUL	yes	yes	yes	Both outcomes of PyObject_GetBuffer() are fixed with the exception, the text and the state
+Python/getargs.c	1639	PyArg_ValidateKeywordArguments	FAITHFUL	yes	yes	yes	No dict, a key that is no str, and the good case, subclasses included, are fixed with their texts
+Python/getargs.c	2836	_PyArg_CheckPositional	FAITHFUL	yes	yes	yes	All branches with 'at least', 'at most', the plural, the text without a name and the cut are fixed
+Python/getargs.c	2880	unpack_stack	FAITHFUL	yes	yes	yes	Check of the count, then the objects in order to the targets, the others left alone
+Python/getargs.c	2898	PyArg_UnpackTuple	FAITHFUL	yes	yes	yes	Check for a tuple with its SystemError, then as unpack_stack()
+Python/getargs.c	2920	_PyArg_UnpackStack	FAITHFUL	yes	yes	yes	Hands everything to unpack_stack(); the missing direct test is named and harmless
+Python/getargs.c	2943	_PyArg_NoKeywords	FAITHFUL	yes	yes	yes	NULL, wrong type with line 2949, empty and not empty are fixed
+Python/getargs.c	2962	_PyArg_NoPositional	FAITHFUL	yes	yes	yes	NULL, wrong type with line 2967, empty and not empty are fixed
+Python/getargs.c	2979	_PyArg_NoKwnames	FAITHFUL	yes	yes	yes	NULL, empty and not empty are fixed, and the name is rightly not cut

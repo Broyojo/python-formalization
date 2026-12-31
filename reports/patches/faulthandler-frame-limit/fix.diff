@@ -1,0 +1,62 @@
+diff --git a/Lib/test/test_faulthandler.py b/Lib/test/test_faulthandler.py
+index 82b347c..d858137 100644
+--- a/Lib/test/test_faulthandler.py
++++ b/Lib/test/test_faulthandler.py
+@@ -540,6 +540,32 @@ class FaultHandlerTests(unittest.TestCase):
+         with temporary_filename() as filename:
+             self.check_dump_traceback(filename=filename)
+ 
++    def test_dump_traceback_max_frames(self):
++        # At most 100 frames are written, then "..." if there are more.
++        code = """
++            import faulthandler
++
++            def func(n):
++                if n > 1:
++                    func(n - 1)
++                else:
++                    faulthandler.dump_traceback(all_threads=False)
++
++            func({nframes} - 1)
++            """
++        for nframes in (100, 101, 150):
++            with self.subTest(nframes=nframes):
++                trace, exitcode = self.get_output(code.format(nframes=nframes))
++                self.assertEqual(exitcode, 0)
++                self.assertEqual(trace[0], STACK_HEADER_STR)
++                self.assertEqual(sum(' line ' in line for line in trace), 100)
++                if nframes > 100:
++                    self.assertEqual(trace[-1], '  ...')
++                    self.assertEqual(len(trace), 102)
++                else:
++                    self.assertEndsWith(trace[-1], ' in <module>')
++                    self.assertEqual(len(trace), 101)
++
+     @unittest.skipIf(sys.platform == "win32",
+                      "subprocess doesn't support pass_fds on Windows")
+     def test_dump_traceback_fd(self):
+diff --git a/Misc/NEWS.d/next/Library/2026-12-31-00-00-00.gh-issue-XXXXXX.FhDots.rst b/Misc/NEWS.d/next/Library/2026-12-31-00-00-00.gh-issue-XXXXXX.FhDots.rst
+new file mode 100644
+index 0000000..852afca
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-31-00-00-00.gh-issue-XXXXXX.FhDots.rst
+@@ -0,0 +1,2 @@
++Fix :mod:`faulthandler`: write ``...`` again after the 100th frame if a stack
++has more frames. Since Python 3.13 the rest was left out silently.
+diff --git a/Python/traceback.c b/Python/traceback.c
+index 7e99dcb..0fb9097 100644
+--- a/Python/traceback.c
++++ b/Python/traceback.c
+@@ -1126,11 +1126,7 @@ dump_traceback(int fd, PyThreadState *tstate, int write_header)
+     unsigned int depth = 0;
+     while (1) {
+         if (MAX_FRAME_DEPTH <= depth) {
+-            if (MAX_FRAME_DEPTH < depth) {
+-                PUTS(fd, "plus ");
+-                _Py_DumpDecimal(fd, depth);
+-                PUTS(fd, " frames\n");
+-            }
++            PUTS(fd, "  ...\n");
+             break;
+         }
+ 
