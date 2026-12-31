@@ -4,8 +4,10 @@ A case is a list of operations on None, bools, ints, str, bytes, subclasses of t
 What ctypes does not find is reached by Python code: _PyObject_IsAbstract() by property(f).__isabstractmethod__, _PyObject_NextNotImplemented() by a loop whose class loses __next__, PyObject_CallFinalizerFromDealloc() by del."""
 
 import ctypes
+import gc
 import os
 import re
+import sys
 import tempfile
 
 import common
@@ -46,6 +48,7 @@ P["Print"] = c("PyObject_Print", ctypes.c_int, PTR, PTR, ctypes.c_int)
 P["FunctionStr"] = c("_PyObject_FunctionStr", OBJ, PTR)
 P["Callable"] = c("PyCallable_Check", ctypes.c_int, PTR)
 P["Enter"], P["Leave"] = c("Py_ReprEnter", ctypes.c_int, PTR), c("Py_ReprLeave", None, PTR)
+P["SetImmortal"] = c("PyUnstable_SetImmortal", ctypes.c_int, PTR)
 P["Is"] = c("Py_Is", ctypes.c_int, PTR, PTR)
 for n in ("None", "True", "False"):
     P["Is" + n] = c("Py_Is" + n, ctypes.c_int, PTR)
@@ -163,6 +166,17 @@ def next_removed(name):
         del C.__next__
 
 
+MADE = {"inst": Boom, "list": lambda: [1, 2], "dict": lambda: {S: 1}, "int": lambda: int("9" * 20), "str": lambda: "".join(["a", "bc"]), "ss": lambda: SS("abc"), "bytes": lambda: bytes([1, 2]), "object": object}
+
+
+def immortal(kind, more):
+    """A new object that has one reference and more; it stays for ever when the function makes it immortal."""
+    box = [MADE[kind]()]
+    more = [box[0] for _ in range(more)]
+    a = P["SetImmortal"](id(box[0]))
+    return "%d %d %d %d" % (a, sys._is_immortal(box[0]), gc.is_tracked(box[0]), P["SetImmortal"](id(box[0])))
+
+
 def operate(op, o):
     if op in ("ascii", "bytes"):
         return enc(P[{"ascii": "ASCII", "bytes": "Bytes"}[op]](ptr_(o[1])))
@@ -228,6 +242,8 @@ def operate(op, o):
         return str(P["Is"](ptr_(o[1]), ptr_(o[2])))
     if op in ("const", "constb"):
         return enc(P["Const" if op == "const" else "ConstB"](o[1]))
+    if op == "immortal":
+        return immortal(o[1], o[2])
     assert op == "dealloc"
     S.saved.clear()
     x = S.classes[o[1]]()
@@ -288,7 +304,7 @@ def gen_case(rng):
     ob = lambda: ["o", rng.randrange(3)]
     ints = lambda: [rng.choice(["l", "t"]), [rng.choice([["i", rng.choice([0, 65, 255])], ["i", 97], ["b", True]]) if rng.random() < 0.95 else rng.choice([["i", 256], ["i", -1], ["s", [97]], ["none"]]) for _ in range(rng.randrange(4))]]
     for _ in range(rng.randrange(2, 9)):
-        op = rng.choice(["ascii", "ascii", "bytes", "bytes", "fstr", "fstr", "print", "print", "dump", "hashnot", "hash", "not", "callable", "abstract", "selfiter", "nextnot", "dir", "dir", "locals", "none", "new", "guard", "guard", "guard", "guard", "is", "const", "final", "final", "dealloc"])
+        op = rng.choice(["ascii", "ascii", "bytes", "bytes", "fstr", "fstr", "print", "print", "dump", "hashnot", "hash", "not", "callable", "abstract", "selfiter", "nextnot", "dir", "dir", "locals", "none", "new", "guard", "guard", "guard", "guard", "is", "const", "final", "final", "dealloc", "immortal"])
         if op == "none":
             o = [rng.choice(["nonerepr", "nonebool", "nonehash", "nirepr", "nireduce", "nibool"])]
         elif op == "new":
@@ -316,6 +332,9 @@ def gen_case(rng):
             o = [op, rng.choice([ob(), ["l", [["s", [ord(x)]] for x in rng.sample("abcxyz", rng.randrange(5))]]])]
         elif op == "abstract":
             o = [op, rng.choice([ob(), ob(), ["none"], ["i", 3]])]
+        elif op == "immortal":
+            k = rng.choice(["inst", "inst", "list", "dict", "int", "str", "ss", "bytes", "object"])
+            o = [op, k, rng.choice([0, 0, 0, 1, 2]), int(k in ("inst", "list", "dict", "ss"))]
         elif op == "dealloc":
             o = [op, rng.randrange(3), rng.choice([1, 2])]
         else:

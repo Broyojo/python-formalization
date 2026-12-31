@@ -100,10 +100,20 @@ def go (j : Json) : Except String Json := do
         return (do
           let a ← fns.fromDealloc W x
           if a = true ∧ two = 2 then do let b ← fns.fromDealloc W x; return s!"1 {if b then "1" else "0"}" else return (if a then "1" else "0"))
+      | "immortal" => do
+        let x : V := match args.getD 0 .null with | .str "inst" => .f 0 k | .str "list" => .l 99 | .str "dict" => .td | .str "int" => .i 7 | .str "str" => .s [97] | .str "ss" => .ss [97] | .str "bytes" => .by_ [97] | _ => .mb []
+        let more ← n 1
+        let gc ← n 2
+        modify fun s => { s with refs := [(x, 1 + more)], gcs := if gc = 1 then [x] else [] }
+        return (do
+          let a ← fns.setImmortal W x
+          let r ← withS fun s => return s!"{if immortal (W.refcnt x s) then "1" else "0"} {if W.tracked x s then "1" else "0"}"
+          let b ← fns.setImmortal W x
+          return s!"{if a then "1" else "0"} {r} {if b then "1" else "0"}")
       | _ => throw name
     k := k + 1
     let (p, s') ← one.run s
-    let s' := { s' with out := [], err := [], bad := [] }
+    let s' := { s' with out := [], err := [], bad := [], refs := if name = "immortal" then s'.refs else [] }
     let written (s : St) : St := if name = "print" then { s with log := s.log.push s!"wrote {s.out}" } else if name = "dump" then { s with log := s.log.push s!"wrote {s.err}" } else s
     match p.run 5000 s' with
     | none => throw "steps"

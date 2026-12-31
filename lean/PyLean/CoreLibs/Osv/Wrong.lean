@@ -43,8 +43,10 @@ structure Shot where
   err : List Nat
   bad : List Nat
   log : List String
+  refs : List (V × Int)
+  gcs : List V
   deriving DecidableEq
-def shot (s : St) : Shot := ⟨s.seqs.toList, s.guard, s.fin, s.saved, s.exc, s.out, s.err, s.bad, s.log.toList⟩
+def shot (s : St) : Shot := ⟨s.seqs.toList, s.guard, s.fin, s.saved, s.exc, s.out, s.err, s.bad, s.log.toList, s.refs, s.gcs⟩
 def differ {α : Type} [DecidableEq α] (p q : L X St α) (s : St) : Bool := match p.run 30 s, q.run 30 s with | some y, some z => decide (y.1 ≠ z.1) || decide (shot y.2 ≠ shot z.2) | _, _ => false
 theorem no {α : Type} [DecidableEq α] {A : Res X St α → Prop} {p q : L X St α} {s} (h : ∀ y, A y ↔ Gives p s y) (g : ∀ y, A y ↔ Gives q s y) (d : differ q p s = true) : False := by
   unfold differ at d
@@ -174,5 +176,15 @@ theorem isFalse_wrong3 : ¬Law { fns with isFalse := fun W x => decide (x = W.fa
 theorem dir_wrong1 : ¬Law { fns with dir := fun W v => match v with | none => fail "TypeError" "dir expected 1 argument, got 0" | some v => dirObject_ W v } := fun q => no (fun y => (law.dir (E := X) W0 s0 y).1) (fun y => (q.dir (E := X) W0 s0 y).1) (by decide +kernel)
 theorem dir_wrong2 : ¬Law { fns with dir := fun W _ => dirLocals_ W } := fun q => no (fun y => (law.dir (E := X) W0 s0 y).2 (.o 0)) (fun y => (q.dir (E := X) W0 s0 y).2 (.o 0)) (by decide +kernel)
 theorem dir_wrong3 : ¬Law { fns with dir := fun W v => match v with | none => dirLocals_ W | some v => op (W.seqList v) } := fun q => no (fun y => (law.dir (E := X) W0 s0 y).2 (.o 0)) (fun y => (q.dir (E := X) W0 s0 y).2 (.o 0)) (by decide +kernel)
+
+/-- A new instance of the class of o0 that the garbage collector tracks, a str, and an int, with one reference each -/
+def s4 : St where
+  refs := [(.f 0 0, 1), (.s [97], 1), (.i 5, 1)]
+  gcs := [.f 0 0]
+theorem setImmortal_wrong1 : ¬Law { fns with setImmortal := fun W x => step (W.setRefcnt x 3221225472) >>= fun _ => return true } := fun q => no (fun y => law.setImmortal (E := X) W0 (.o 0) s4 y) (fun y => q.setImmortal (E := X) W0 (.o 0) s4 y) (by decide +kernel)
+theorem setImmortal_wrong2 : ¬Law { fns with setImmortal := fun W x => withS fun s => if W.refcnt x s ≠ 1 then return false else step (W.setRefcnt x 3221225472) >>= fun _ => return true } := fun q => no (fun y => law.setImmortal (E := X) W0 (.s [97]) s4 y) (fun y => q.setImmortal (E := X) W0 (.s [97]) s4 y) (by decide +kernel)
+theorem setImmortal_wrong3 : ¬Law { fns with setImmortal := fun W x => withS fun s => if W.refcnt x s ≠ 1 ∨ W.isStr x s = true then return false else step (W.setRefcnt x 3221225472) >>= fun _ => return true } := fun q => no (fun y => law.setImmortal (E := X) W0 (.f 0 0) s4 y) (fun y => q.setImmortal (E := X) W0 (.f 0 0) s4 y) (by decide +kernel)
+theorem setImmortal_wrong4 : ¬Law { fns with setImmortal := fun W x => withS fun s => if W.refcnt x s ≠ 1 ∨ W.isStr x s = true then return false else return true } := fun q => no (fun y => law.setImmortal (E := X) W0 (.i 5) s4 y) (fun y => q.setImmortal (E := X) W0 (.i 5) s4 y) (by decide +kernel)
+theorem setImmortal_wrong5 : ¬Law { fns with setImmortal := fun W x => setImmortal_ W x >>= fun b => return !b } := fun q => no (fun y => law.setImmortal (E := X) W0 (.i 5) s4 y) (fun y => q.setImmortal (E := X) W0 (.i 5) s4 y) (by decide +kernel)
 
 end PyLean.CoreLibs.Osv

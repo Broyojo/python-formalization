@@ -297,5 +297,25 @@ theorem law : Law fns where
     refine Iff.trans ⟨fun g => g u hu, fun g t ht => by have := gives_one hu ht; cases this; exact g⟩ (Iff.trans ?_ gives_bind.symm)
     refine Iff.trans ?_ (Iff.symm (⟨fun ⟨r, a, b⟩ => by cases gives_one hu a; exact b, fun g => ⟨_, hu, g⟩⟩ : Behind (Gives (callFinalizer_ W x) (W.resurrectStart x s)) y (fun _ s => Gives (make (W.resurrectEnd x)) s y) ↔ Gives (make (W.resurrectEnd x)) u y))
     exact Iff.trans ⟨fun h a t e => (by rw [e] at h; exact h), fun h => h _ _ rfl⟩ ml
+  setImmortal W x s y := by
+    show _ ↔ Gives (setImmortal_ W x) s y
+    unfold setImmortal_
+    refine w1 ?_
+    by_cases a : W.refcnt x s ≠ 1 ∨ W.isStr x s = true
+    · rw [if_pos a]
+      exact Iff.trans ⟨fun g => g.1 a, fun g => ⟨fun _ => g, fun p q => (a.elim (absurd p) fun a => by rw [q] at a; cases a)⟩⟩ ok
+    · rw [if_neg a]
+      have p : W.refcnt x s = 1 := Decidable.byContradiction fun q => a (.inl q)
+      have q : W.isStr x s = false := (Bool.not_eq_true _).mp fun q => a (.inr q)
+      refine Iff.trans ⟨fun g => g.2 p q (if W.tracked x s = true then W.untrack x s else s) (fun e => if_pos e) (fun e => if_neg (by rw [e]; decide)), fun g => ⟨fun b => absurd b a, fun _ _ s1 h1 h2 => ?_⟩⟩ (sb (sb ?_))
+      · have : s1 = if W.tracked x s = true then W.untrack x s else s := by
+          cases h : W.tracked x s
+          · exact h2 h
+          · exact h1 h
+        subst this; exact g
+      · generalize (if W.tracked x s = true then W.untrack x s else s) = s1
+        cases h : immortal (W.refcnt x s1)
+        · simp; exact ok
+        · simp; exact ok
 
 end PyLean.CoreLibs.Osv

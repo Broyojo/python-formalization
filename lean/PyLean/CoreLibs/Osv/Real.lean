@@ -47,6 +47,9 @@ structure St where
   bad : List Nat := []
   locals : V := .none
   frame : Bool := true
+  /-- counts of references that are not the usual 7, and what the garbage collector tracks -/
+  refs : List (V × Int) := []
+  gcs : List V := []
   log : Array String := #[]
 abbrev M (α : Type) := St → Except X α × St
 def ret {α} (a : α) : M α := fun s => (.ok a, s)
@@ -207,7 +210,11 @@ def world : World V X St where
   utf8 := utf8
   addr := fun v _ => if v.isNone then "(nil)" else "ADDR"
   typeAddr := fun _ _ => "TADDR"
-  refcnt := fun v _ => match v with | .f _ _ => 0 | _ => 7
+  refcnt := fun v s => match s.refs.find? (·.1 = v), v with | some p, _ => p.2 | .none, .f _ _ => 0 | _, _ => 7
+  isStr := fun v _ => match v with | .s _ | .ss _ => true | _ => false
+  tracked := fun v s => s.gcs.contains v
+  untrack := fun v s => { s with gcs := s.gcs.filter (· ≠ v) }
+  setRefcnt := fun v n s => { s with refs := (v, n) :: s.refs }
   className := fun v _ => v.map (tpName C)
   isFreed := fun v _ => v.isNone
   exc := St.exc
@@ -241,4 +248,13 @@ theorem guard (C : Array Ob) : Guard (world C) Has where
   excs e l s h := h
 /-- ascii('é') is the str "'\\xe9'". -/
 theorem ascii_e : Gives (fns.ascii (world #[]) (some (.s [233]))) {} (.ok (.s (codes "'\\xe9'")), {}) := ⟨9, rfl⟩
+/-- An object whose class has `__hash__ = None` is one that the law unhashable of Deep is about. -/
+theorem no_hash (C : Array Ob) (n : Nat) (h : (ob C n).hash = .none) (s : St) : ∃ f, (world C).hashSlot (.o n) s = some f ∧ ∀ c m t, Gives (fns.hashNot (world C) (.o n)) s (.error (.new c m), t) → ∃ e t', f s = (.error e, t') ∧ (fun c m (e : X) (_ : St) => e = ⟨c, m⟩) c m e t' := by
+  refine ⟨raise "TypeError" s!"unhashable type: '{cut 200 (ob C n).cls}'", by show some _ = _; rw [h], fun c m t g => ?_⟩
+  obtain ⟨_, g⟩ := g
+  cases Option.some.inj g
+  exact ⟨_, _, rfl, rfl⟩
+/-- Counts and tracking are what the law immortal of Deep asks for. -/
+theorem counts (C : Array Ob) (x : V) : (∀ n t, (world C).refcnt x ((world C).setRefcnt x n t) = n) ∧ ∀ t, (world C).refcnt x ((world C).untrack x t) = (world C).refcnt x t :=
+  ⟨fun n t => by simp [world], fun _ => rfl⟩
 end PyLean.CoreLibs.Osv.Real

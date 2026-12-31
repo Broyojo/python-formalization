@@ -96,6 +96,11 @@ structure World (O E S : Type) where
   setFinalized : O → S → S
   resurrectStart : O → S → S
   resurrectEnd : O → S → Bool × S
+  /-- PyUnicode_Check(); PyObject_IS_GC() and _PyObject_GC_IS_TRACKED(), _PyObject_GC_UNTRACK(); the writing of the count of references -/
+  isStr : O → S → Bool
+  tracked : O → S → Bool
+  untrack : O → S → S
+  setRefcnt : O → Int → S → S
 
 /-! ### Texts -/
 def hexDigit (n : Nat) : Nat := if n < 10 then 48 + n else 87 + n
@@ -306,5 +311,15 @@ def fromDealloc_ (W : World O E S) (x : O) : L E S Bool := withS fun s =>
     step (W.resurrectStart x)
     callFinalizer_ W x
     make (W.resurrectEnd x)
+
+/-! ### Immortal objects -/
+/-- _Py_IsImmortal() (Include/refcount.h:126-136): the count as an int32_t is negative. -/
+def immortal (n : Int) : Bool := decide (2147483648 ≤ n % 4294967296)
+/-- PyUnstable_SetImmortal() (:2892-2901), with _Py_SetImmortal() (:2794-2801) and _Py_SetImmortalUntracked() (:2774-2792); 3 << 30 is _Py_IMMORTAL_INITIAL_REFCNT (Include/refcount.h:47). -/
+def setImmortal_ (W : World O E S) (x : O) : L E S Bool := withS fun s =>
+  if W.refcnt x s ≠ 1 ∨ W.isStr x s = true then return false else do
+    step (fun s => if W.tracked x s = true then W.untrack x s else s)
+    step (fun s => if immortal (W.refcnt x s) = true then s else W.setRefcnt x (3 <<< 30) s)
+    return true
 
 end PyLean.CoreLibs.Osv

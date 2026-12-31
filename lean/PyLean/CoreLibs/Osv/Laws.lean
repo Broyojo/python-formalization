@@ -43,6 +43,7 @@ structure Fns where
   getBorrowed : ∀ {O E S : Type}, World O E S → Nat → L E S O
   callFinalizer : ∀ {O E S : Type}, World O E S → O → L E S Unit
   fromDealloc : ∀ {O E S : Type}, World O E S → O → L E S Bool
+  setImmortal : ∀ {O E S : Type}, World O E S → O → L E S Bool
 def fns : Fns where
   ascii := ascii_
   bytes := bytes_
@@ -77,6 +78,7 @@ def fns : Fns where
   getBorrowed := getBorrowed_
   callFinalizer := callFinalizer_
   fromDealloc := fromDealloc_
+  setImmortal := setImmortal_
 
 section
 variable {O E S α β : Type}
@@ -157,4 +159,7 @@ structure Law (F : Fns) : Prop where
   callFinalizer : ∀ {O E S : Type} (W : World O E S) x s y, Opt (W.finalize x s) (y = (.ok (), s)) (fun f => (W.isGc x s = false → y = (.ok (), f s)) ∧ (W.isGc x s = true → (W.finalized x s = true → y = (.ok (), s)) ∧ (W.finalized x s = false → y = (.ok (), W.setFinalized x (f s))))) ↔ Gives (F.callFinalizer W x) s y
   fromDealloc : ∀ {O E S : Type} (W : World O E S) x s y, ((W.refcnt x s ≠ 0 → y = (.error (.new "ABORT" "PyObject_CallFinalizerFromDealloc called on object with a non-zero refcount"), s)) ∧
     (W.refcnt x s = 0 → ∀ t, Gives (F.callFinalizer W x) (W.resurrectStart x s) (.ok (), t) → y = (.ok (W.resurrectEnd x t).1, (W.resurrectEnd x t).2))) ↔ Gives (F.fromDealloc W x) s y
+  /-- An object with one reference that is no str: the collector forgets it, and its count is 3221225472, unless it is immortal already. -/
+  setImmortal : ∀ {O E S : Type} (W : World O E S) x s y, ((W.refcnt x s ≠ 1 ∨ W.isStr x s = true → y = (.ok false, s)) ∧ (W.refcnt x s = 1 → W.isStr x s = false → ∀ s1, (W.tracked x s = true → s1 = W.untrack x s) → (W.tracked x s = false → s1 = s) →
+    (immortal (W.refcnt x s1) = true → y = (.ok true, s1)) ∧ (immortal (W.refcnt x s1) = false → y = (.ok true, W.setRefcnt x 3221225472 s1)))) ↔ Gives (F.setImmortal W x) s y
 end PyLean.CoreLibs.Osv

@@ -6,12 +6,12 @@ namespace PyLean.CoreLibs.Oat
 
 open PyLean.CoreLibs.Blt PyLean.CoreLibs.Hamt
 
-/-- An object with a dict of its own: `get s v n` is what v has under the name n. Storing puts it there and leaves the rest, deleting takes it away, and deleting what is not there is a KeyError. -/
+/-- An object with a dict of its own: `get s v n` is what v has under the name n. Storing puts it there and leaves the rest, and deleting takes it away. Deleting what is not there is a KeyError, as from a dict, or the AttributeError with the name and the object itself, as _PyObject_StoreInstanceAttribute() makes it for values in the object (Objects/dictobject.c:7453-7459). -/
 structure Plain {O E S : Type} (W : World O E S) (get : S → O → List Nat → Option O) (Ok : S → O → Prop) : Prop where
   usual : ∀ s v, Ok s v → W.isReady (W.typeOf v s) s = true ∧ W.inlineValues (W.typeOf v s) s = true
   store : ∀ s v name x, Ok s v → ∃ s', W.storeInline v name (some x) s = (.ok (), s') ∧ Ok s' v ∧ ∀ n, get s' v n = if n = W.chars name s then some x else get s v n
   drop : ∀ s v name x, Ok s v → get s v (W.chars name s) = some x → ∃ s', W.storeInline v name none s = (.ok (), s') ∧ Ok s' v ∧ ∀ n, get s' v n = if n = W.chars name s then none else get s v n
-  absent : ∀ s v name, Ok s v → get s v (W.chars name s) = none → ∃ e s', W.storeInline v name none s = (.error e, s') ∧ W.keyErr e s' = true ∧ ∀ n, get s' v n = get s v n
+  absent : ∀ s v name, Ok s v → get s v (W.chars name s) = none → ∃ e s', W.storeInline v name none s = (.error e, s') ∧ (∀ n, get s' v n = get s v n) ∧ (W.keyErr e s' = true ∨ W.keyErr e s' = false ∧ MissingAt (β := Unit) W (W.typeOf v s) v name "'" s (.error (.out e), s'))
 
 structure Deep (F : Fns) : Prop where
   /-- A name that the class does not have: `x.a = v` stores v and changes no other attribute, `del x.a` takes it away, and without it is the AttributeError "'C' object has no attribute 'a'" with the name and the object. -/
@@ -49,10 +49,14 @@ theorem deep : Deep fns where
       exact ⟨s', (key _ _).1 (by rw [a]; exact rfl), b, c⟩
     · obtain ⟨s', a, b, c⟩ := P.drop s v name x ok g
       exact ⟨s', (key _ _).1 (by rw [a]; exact rfl), b, c⟩
-    · obtain ⟨e, s', a, k, c⟩ := P.absent s v name ok g
-      refine ⟨s', c, fun y => Iff.trans ?_ (key _ _)⟩
-      rw [a]
-      exact ⟨fun h => ⟨fun _ => h, fun q => (by rw [k] at q; cases q)⟩, fun h => h.1 k⟩
+    · obtain ⟨e, s', a, c, k | ⟨k, m⟩⟩ := P.absent s v name ok g
+      · refine ⟨s', c, fun y => Iff.trans ?_ (key _ _)⟩
+        rw [a]
+        exact ⟨fun h => ⟨fun _ => h, fun q => (by rw [k] at q; cases q)⟩, fun h => h.1 k⟩
+      · refine ⟨s, fun _ => rfl, fun y => Iff.trans ?_ (key _ _)⟩
+        rw [a]
+        have one : ∀ {y}, MissingAt W (W.typeOf v s) v name "'" s y → y = (.error (.out e), s') := fun h => gives_one (missing_iff.1 h) (missing_iff.1 m)
+        exact ⟨fun h => ⟨fun q => (by rw [k] at q; cases q), fun _ => one h⟩, fun h => by rw [h.2 k]; exact m⟩
   quiet _ _ _ _ := ⟨fun _ _ h => (quiet_run h).2 rfl, fun _ _ h => ⟨_, (quiet_run h).2 rfl⟩⟩
   quietString _ _ _ _ := ⟨fun _ _ h => (quiet_run h).2 rfl, fun _ _ h => ⟨_, (quiet_run h).2 rfl⟩⟩
   same W v name e s s1 s2 a b c d f := (law.context W v name e s _).1 ⟨fun q => (q.elim (fun q => by rw [a] at q; cases q) fun q => q.elim (absurd b) (absurd c)), fun _ _ _ => (by rw [d]; show Try (W.setErr e "obj" v s1) _ _; rw [f]; exact rfl)⟩

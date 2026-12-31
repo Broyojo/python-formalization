@@ -56,6 +56,8 @@ structure St where
   dicts : Array (List (V × V)) := #[]
   /-- the dict of each object -/
   of : List Nat := []
+  /-- the objects of `inline` that have a dict of their own: behind `x.__dict__ = d`, or a name that is no exact str -/
+  own : List Nat := []
   excs : Array Ex := #[]
   exc : Option X := .none
   q : Layout := {}
@@ -84,6 +86,14 @@ def dictGo (n : Nat) (name : V) (value : Option V) : M Unit := fun s =>
   match value with
   | some v => (.ok (), { s with dicts := s.dicts.setIfInBounds n (put l name v) })
   | .none => if (at_ l (key name)).isSome then (.ok (), { s with dicts := s.dicts.setIfInBounds n (l.filter fun p => key p.1 ≠ key name) }) else raise "KeyError" (key name) s
+/-- The AttributeError of store_instance_attr_lock_held() (Objects/dictobject.c:7453-7459) for a name that the object does not have, with the name and the object; msg is its text. -/
+def noAttr (msg : List Nat) (v name : V) : M Unit := fun s => (.error s.excs.size, { s with excs := s.excs.push { cls := "AttributeError", msg, name := some name, obj := some v } })
+/-- _PyObject_StoreInstanceAttribute(): an exact str has a place among the values of the object (which hold 30 names); another name, and an object with a dict of its own, go to the dict, whose KeyError it is. -/
+def inlineGo (msg : List Nat) (n : Nat) (name : V) (value : Option V) : M Unit := fun s =>
+  let k := s.of.getD n 0
+  match name with
+  | .s _ => if s.own.contains n = false ∧ value = .none ∧ at_ (s.dicts.getD k []) (key name) = .none then noAttr msg (.o n) name s else dictGo k name value s
+  | _ => dictGo k name value { s with own := if value.isSome then n :: s.own else s.own }
 /-- The runs of this world raise only exceptions that the state has. -/
 def runM {α} (p : L X St α) : M α := fun s => match p.run 60 s with
   | some (.ok a, s) => (.ok a, s)
@@ -161,7 +171,7 @@ def w0 : World V X St where
     | _ => .none
   inlineValues := fun tp _ => (ob C tp).place = .inline
   managedDict := fun tp _ => (ob C tp).place = .inline || (ob C tp).place = .managed
-  storeInline := fun v name x s => match v with | .o n => dictGo (s.of.getD n 0) name x s | _ => (.ok (), s)
+  storeInline := fun v name x s => match v with | .o n => inlineGo (codes "'" ++ codes (cut 100 (tpName C (.k n))) ++ codes "' object has no attribute '" ++ key name ++ codes "'") n name x s | _ => (.ok (), s)
   managedPtr := fun v _ => match v with | .o n => 1000 * n + 997 | _ => 0
   dictPtrSet := fun _ v p name x s => match v with
     | .o n => if p = (if (ob C v).place = .managed then 1000 * (n : Int) + 997 else 1000 * n + 16) then dictGo (s.of.getD n 0) name x s else raise "pointer" [] s
@@ -169,7 +179,7 @@ def w0 : World V X St where
   dictDel := fun d name => match d with | .d n => dictGo n name .none | _ => ret ()
   dictSet := fun d name x => match d with | .d n => dictGo n name (some x) | _ => ret ()
   setDict := fun v x => match x with
-    | .d k => if (ob C v).place = .nowhere then raise "AttributeError" (codes "This object has no __dict__") else fun s => match v with | .o n => (.ok (), { s with of := s.of.set n k }) | _ => (.ok (), s)
+    | .d k => if (ob C v).place = .nowhere then raise "AttributeError" (codes "This object has no __dict__") else fun s => match v with | .o n => (.ok (), { s with of := s.of.set n k, own := n :: s.own }) | _ => (.ok (), s)
     | x => raise "TypeError" (codes s!"__dict__ must be set to a dictionary, not a '{cut 200 (tpName C (typeOf x))}'")
   addr := fun v => match v with | .o n => 1000 * n | _ => 4096
   size := fun _ s => s.q.size

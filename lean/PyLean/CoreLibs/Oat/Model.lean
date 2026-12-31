@@ -181,7 +181,7 @@ def delString_ (W : World O E S) (v : O) (name : List Nat) : L E S Unit := setSt
 /-! ### The place of `__dict__`, and the default way to set an attribute -/
 /-- A size_t, a pointer or a Py_ssize_t after a cast: 64 bits -/
 def wrap (n : Int) : Int := n % 18446744073709551616
-/-- _PyObject_VAR_SIZE() (pycore_object.h) and _Py_SIZE_ROUND_UP() (pymacro.h:224): (n + 7) & ~7 as a size_t -/
+/-- _PyObject_VAR_SIZE() (Include/cpython/objimpl.h:23-27) and _Py_SIZE_ROUND_UP() (pymacro.h:224): (n + 7) & ~7 as a size_t -/
 def varSize_ (W : World O E S) (tp : O) (n : Int) (s : S) : Int := let m := wrap (W.basicSize tp s + n * W.itemSize tp s + 7); m - m % 8
 /-- _PyObject_ComputedDictPointer() (:1573-1599) -/
 def dictPtr_ (W : World O E S) (v : O) (s : S) : Option Int :=
