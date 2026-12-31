@@ -1,0 +1,50 @@
+file	line	name	verdict	mirror	property	settled	reason
+Objects/weakrefobject.c	42	_PyWeakref_GetWeakrefCount	FAITHFUL	yes	yes	yes	count fixes the length of the list and 0 for a type without support
+Objects/weakrefobject.c	62	init_weakref	FAITHFUL	yes	yes	yes	init fixes object, callback and hash -1; the pointers are a named limit
+Objects/weakrefobject.c	79	clear_weakref_lock_held	FAITHFUL	yes	yes	yes	clearHeld fixes list, object, and the callback for both values of the second argument, also for a dead one
+Objects/weakrefobject.c	107	clear_weakref	FAITHFUL	yes	yes	yes	ClearAt: out of the list, callback taken and given back, never called
+Objects/weakrefobject.c	133	_PyWeakref_ClearRef	FAITHFUL	yes	yes	yes	clearRef: out of the list and dead, the callback stays in it
+Objects/weakrefobject.c	141	weakref_dealloc	FAITHFUL	yes	yes	yes	dealloc: cleared first, freed last, callback given back and not called
+Objects/weakrefobject.c	150	gc_traverse	FAITHFUL	-	-	-	GC traversal only, excluded by the policy of AGENTS.md
+Objects/weakrefobject.c	159	gc_clear	FAITHFUL	yes	yes	yes	gcClear: the same steps as clear_weakref and no free
+Objects/weakrefobject.c	172	weakref_vectorcall	FAITHFUL	yes	yes	yes	keywords before arguments, both texts, object or None for dead and dying ones; texts confirmed on 3.15.2
+Objects/weakrefobject.c	190	weakref_hash_lock_held	FAITHFUL	yes	yes	yes	HashAt fixes the cached value, the dead text, the exception and what is stored
+Objects/weakrefobject.c	205	weakref_hash	FAITHFUL	yes	yes	yes	the lock is empty with the GIL and the law is that of the held function
+Objects/weakrefobject.c	216	weakref_repr	FAITHFUL	yes	yes	yes	all four branches with the exception of __name__ and what is given back; agrees with a run on a class
+Objects/weakrefobject.c	249	weakref_richcompare	FAITHFUL	yes	yes	yes	NotImplemented cases, referents with the same operator, identity when one is dead, for == and !=
+Objects/weakrefobject.c	281	get_basic_refs	FAITHFUL	yes	yes	yes	basics says by iff which reference and which proxy is found, for every list
+Objects/weakrefobject.c	306	insert_after	FAITHFUL	yes	yes	yes	insertAfter fixes the place directly behind prev; prev is always in the list
+Objects/weakrefobject.c	319	insert_head	FAITHFUL	yes	yes	yes	insertHead puts it first
+Objects/weakrefobject.c	334	try_reuse_basic_ref	FAITHFUL	yes	yes	yes	Again says by iff when one is used again: no callback, exact type, not on its way out
+Objects/weakrefobject.c	360	is_basic_ref	FAITHFUL	yes	yes	yes	iff no callback and the exact type ref
+Objects/weakrefobject.c	366	is_basic_proxy	FAITHFUL	yes	yes	yes	iff no callback and one of the two proxy types
+Objects/weakrefobject.c	372	is_basic_ref_or_proxy	FAITHFUL	yes	yes	yes	iff one of the two holds
+Objects/weakrefobject.c	379	insert_weakref	FAITHFUL	yes	yes	yes	Put fixes the list for each kind of new reference; fresh gives the order for a program
+Objects/weakrefobject.c	404	allocate_weakref	FAITHFUL	yes	yes	yes	alloc fixes type and fields of the new object; MemoryError is a named limit
+Objects/weakrefobject.c	415	get_or_create_weakref	FAITHFUL	yes	yes	yes	CreateAt fixes the text, None as callback, reuse and creation; again, fresh and twice say what it means
+Objects/weakrefobject.c	460	parse_weakref_init_args	FAITHFUL	yes	yes	yes	ParseAt fixes 0, 1, 2 and more arguments with the texts
+Objects/weakrefobject.c	467	weakref___new__	FAITHFUL	yes	yes	yes	argument count under its own name, then creation; the short call has a conjunct
+Objects/weakrefobject.c	477	weakref___init__	FAITHFUL	yes	yes	yes	keywords refused before the count, both texts, nothing else happens
+Objects/weakrefobject.c	528	proxy_check_ref	FAITHFUL	yes	yes	yes	the ReferenceError with its text, or the object
+Objects/weakrefobject.c	543	proxy_unwrap	FAITHFUL	yes	yes	yes	only proxies are followed, a dead or dying referent is ReferenceError
+Objects/weakrefobject.c	629	proxy_repr	FAITHFUL	yes	yes	yes	live and dead text, no exception for a dead one
+Objects/weakrefobject.c	649	proxy_setattr	FAITHFUL	yes	yes	yes	only the proxy itself is followed; NULL as value stays NULL for del
+Objects/weakrefobject.c	661	proxy_richcompare	FAITHFUL	yes	yes	yes	both operands followed in order, the operator kept, first one given back when the second is dead
+Objects/weakrefobject.c	712	proxy_bool	FAITHFUL	yes	yes	yes	ReferenceError or the truth of the object, exception passed on
+Objects/weakrefobject.c	724	proxy_dealloc	FAITHFUL	yes	yes	yes	same order as weakref_dealloc, callback not called
+Objects/weakrefobject.c	734	proxy_contains	FAITHFUL	yes	yes	yes	value goes on as it is, exceptions pass
+Objects/weakrefobject.c	748	proxy_length	FAITHFUL	yes	yes	yes	ReferenceError or the length, exceptions pass
+Objects/weakrefobject.c	762	proxy_setitem	FAITHFUL	yes	yes	yes	DelItem for NULL and SetItem else, key and value not followed
+Objects/weakrefobject.c	781	proxy_iter	FAITHFUL	yes	yes	yes	ReferenceError or iter() of the object
+Objects/weakrefobject.c	793	proxy_iternext	FAITHFUL	yes	yes	yes	type check with the name cut at 200 bytes, then the next item, the end or the exception
+Objects/weakrefobject.c	948	PyWeakref_NewRef	FAITHFUL	yes	yes	yes	CreateAt for the exact type ref
+Objects/weakrefobject.c	955	PyWeakref_NewProxy	FAITHFUL	yes	yes	yes	the class follows from whether the object can be called, then CreateAt
+Objects/weakrefobject.c	965	PyWeakref_IsDead	FAITHFUL	yes	yes	yes	NULL (line 968), wrong type with its full name, dead, dying and live
+Objects/weakrefobject.c	979	PyWeakref_GetRef	FAITHFUL	yes	yes	yes	NULL (line 983), wrong type, object or NULL
+Objects/weakrefobject.c	997	PyWeakref_GetObject	FAITHFUL	yes	yes	yes	SystemError (line 1001) for NULL and a wrong type, object given back, None for a dead one
+Objects/weakrefobject.c	1016	handle_callback	FAITHFUL	yes	yes	yes	one call with the reference, answer given back, exception reported with text and callback
+Objects/weakrefobject.c	1036	PyObject_ClearWeakRefs	FAITHFUL	yes	yes	yes	the guard (line 1044), basic ones, tuple failure, collection and calls each fixed; gone says all are dead before the first call and the order
+Objects/weakrefobject.c	1120	PyUnstable_Object_ClearWeakRefsNoCallbacks	FAITHFUL	yes	yes	yes	nothing for a type without support, else all go and no callback is called
+Objects/weakrefobject.c	1134	_PyStaticType_ClearWeakRefs	FAITHFUL	yes	yes	yes	all go from the first on, callbacks stay; that the list is one per interpreter is not said (note)
+Objects/weakrefobject.c	1146	_PyWeakref_ClearWeakRefsNoCallbacks	FAITHFUL	yes	yes	yes	the loop over the list is fixed turn by turn, callbacks stay
+Objects/weakrefobject.c	1161	_PyWeakref_IsDead	FAITHFUL	yes	yes	yes	dead, dying and live fixed

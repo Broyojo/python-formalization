@@ -1,28 +1,28 @@
 file	line	endline	name	signature	status	entry	note
-Objects/unionobject.c	20	32	unionobject_dealloc	unionobject_dealloc(PyObject *self)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
+Objects/unionobject.c	20	32	unionobject_dealloc	unionobject_dealloc(PyObject *self)	modelled	union-object	
 Objects/unionobject.c	35	43	union_traverse	union_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the four fields
-Objects/unionobject.c	46	68	union_hash	union_hash(PyObject *self)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	71	110	unions_equal	unions_equal(unionobject *a, unionobject *b)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	113	129	union_richcompare	union_richcompare(PyObject *a, PyObject *b, int op)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	143	157	unionbuilder_init	unionbuilder_init(unionbuilder *ub, bool is_checked)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
+Objects/unionobject.c	46	68	union_hash	union_hash(PyObject *self)	modelled	union-object	
+Objects/unionobject.c	71	110	unions_equal	unions_equal(unionobject *a, unionobject *b)	modelled	union-object	
+Objects/unionobject.c	113	129	union_richcompare	union_richcompare(PyObject *a, PyObject *b, int op)	modelled	union-object	
+Objects/unionobject.c	143	157	unionbuilder_init	unionbuilder_init(unionbuilder *ub, bool is_checked)	modelled	union-build	
 Objects/unionobject.c	160	165	unionbuilder_finalize	unionbuilder_finalize(unionbuilder *ub)	excluded		no-behaviour: gives back the references to the lists and the set of a builder, which nobody else has
-Objects/unionobject.c	168	205	unionbuilder_add_single_unchecked	unionbuilder_add_single_unchecked(unionbuilder *ub, PyObject *arg)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	208	229	unionbuilder_add_single	unionbuilder_add_single(unionbuilder *ub, PyObject *arg)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	232	241	unionbuilder_add_tuple	unionbuilder_add_tuple(unionbuilder *ub, PyObject *tuple)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	244	255	is_unionable	is_unionable(PyObject *obj)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	258	277	_Py_union_type_or	_Py_union_type_or(PyObject* self, PyObject* other)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	280	318	union_repr	union_repr(PyObject *self)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	327	339	union_init_parameters	union_init_parameters(unionobject *alias)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	342	357	union_getitem	union_getitem(PyObject *self, PyObject *item)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	364	371	union_parameters	union_parameters(PyObject *self, void *Py_UNUSED(unused))	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	374	377	union_name	union_name(PyObject *Py_UNUSED(self), void *Py_UNUSED(ignored))	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	380	383	union_origin	union_origin(PyObject *Py_UNUSED(self), void *Py_UNUSED(ignored))	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	398	410	union_nb_or	union_nb_or(PyObject *a, PyObject *b)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	422	436	union_getattro	union_getattro(PyObject *self, PyObject *name)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	439	443	_Py_union_args	_Py_union_args(PyObject *self)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	446	461	call_typing_func_object	call_typing_func_object(const char *name, PyObject **args, size_t nargs)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	464	482	type_check	type_check(PyObject *arg, const char *msg)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	485	504	_Py_union_from_tuple	_Py_union_from_tuple(PyObject *args)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	507	510	union_class_getitem	union_class_getitem(PyObject *cls, PyObject *args)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	513	517	union_mro_entries	union_mro_entries(PyObject *self, PyObject *args)	todo	union-object	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
-Objects/unionobject.c	551	601	make_union	make_union(unionbuilder *ub)	todo	union-build	awaiting re-review: mirrored from the 3.15.2 body, a law for each step and wrong functions refuted
+Objects/unionobject.c	168	205	unionbuilder_add_single_unchecked	unionbuilder_add_single_unchecked(unionbuilder *ub, PyObject *arg)	modelled	union-build	
+Objects/unionobject.c	208	229	unionbuilder_add_single	unionbuilder_add_single(unionbuilder *ub, PyObject *arg)	modelled	union-build	
+Objects/unionobject.c	232	241	unionbuilder_add_tuple	unionbuilder_add_tuple(unionbuilder *ub, PyObject *tuple)	modelled	union-build	
+Objects/unionobject.c	244	255	is_unionable	is_unionable(PyObject *obj)	modelled	union-build	
+Objects/unionobject.c	258	277	_Py_union_type_or	_Py_union_type_or(PyObject* self, PyObject* other)	modelled	union-build	
+Objects/unionobject.c	280	318	union_repr	union_repr(PyObject *self)	modelled	union-object	
+Objects/unionobject.c	327	339	union_init_parameters	union_init_parameters(unionobject *alias)	modelled	union-object	
+Objects/unionobject.c	342	357	union_getitem	union_getitem(PyObject *self, PyObject *item)	modelled	union-object	
+Objects/unionobject.c	364	371	union_parameters	union_parameters(PyObject *self, void *Py_UNUSED(unused))	modelled	union-object	
+Objects/unionobject.c	374	377	union_name	union_name(PyObject *Py_UNUSED(self), void *Py_UNUSED(ignored))	modelled	union-object	
+Objects/unionobject.c	380	383	union_origin	union_origin(PyObject *Py_UNUSED(self), void *Py_UNUSED(ignored))	modelled	union-object	
+Objects/unionobject.c	398	410	union_nb_or	union_nb_or(PyObject *a, PyObject *b)	todo		withdrawn: the statement says that a union on the right uses its own |, but int | Union[str, T] runs _Py_union_type_or and asks typing nothing (run on 3.15.2), and no law of Deep is about this function though the statement gives it the meaning of Union[a, b]; entries were union-build
+Objects/unionobject.c	422	436	union_getattro	union_getattro(PyObject *self, PyObject *name)	modelled	union-object	
+Objects/unionobject.c	439	443	_Py_union_args	_Py_union_args(PyObject *self)	modelled	union-object	
+Objects/unionobject.c	446	461	call_typing_func_object	call_typing_func_object(const char *name, PyObject **args, size_t nargs)	modelled	union-build	
+Objects/unionobject.c	464	482	type_check	type_check(PyObject *arg, const char *msg)	modelled	union-build	
+Objects/unionobject.c	485	504	_Py_union_from_tuple	_Py_union_from_tuple(PyObject *args)	todo		withdrawn: the step law is exact, but build leaves out members that typing checks (Union['A', int], Optional[T], Union[List[int], None]), and the sentence that Union[t] has the arguments of t is false for Union['A', int], which has ForwardRef('A'); entries were union-build
+Objects/unionobject.c	507	510	union_class_getitem	union_class_getitem(PyObject *cls, PyObject *args)	todo		withdrawn: as _Py_union_from_tuple: the meaning of Union['A', int], Optional[T] and Union[List[int], None] is left out of build and the sentence on ordinary arguments is false for a str; entries were union-build
+Objects/unionobject.c	513	517	union_mro_entries	union_mro_entries(PyObject *self, PyObject *args)	modelled	union-object	
+Objects/unionobject.c	551	601	make_union	make_union(unionbuilder *ub)	modelled	union-build	

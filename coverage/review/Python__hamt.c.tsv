@@ -11,7 +11,7 @@ Python/hamt.c	535	hamt_node_bitmap_clone	FAITHFUL	yes	yes	yes	bits and all cells
 Python/hamt.c	556	hamt_node_bitmap_clone_without	FAITHFUL	yes	yes	yes	both cells and the bit go, everything else stays in order, for each bit
 Python/hamt.c	586	hamt_node_new_bitmap_or_collision	FAITHFUL	yes	yes	yes	BocAt has the second hash of the stored key, its exception, the order in a collision node and both stores with the flag handed on
 Python/hamt.c	644	hamt_node_bitmap_assoc	FAITHFUL	yes	yes	yes	BmAssocAt has every branch: subnode, same value, new value, other key, free slot below 16 and the array node at 16 with each rehash
-Python/hamt.c	905	hamt_node_bitmap_without	HOLLOW	yes	no	yes	the field bitmapWithout assumes that rec gives W_EMPTY for no node at all, which is false for the real hamt_node_without() at every depth above 0 (a bitmap node with only this key), so it never applies to the function that C calls, and the notes wrongly call this an invariant shown by the deep laws
+Python/hamt.c	905	hamt_node_bitmap_without	FAITHFUL	yes	yes	yes	the only hypothesis left is one slot for each bit; the law holds for every recursion, and an empty child has its own conjunct with the named mark
 Python/hamt.c	1044	hamt_node_bitmap_find	FAITHFUL	yes	yes	yes	missing bit, subnode with shift + 5, key == stored key and its exception are fixed
 Python/hamt.c	1095	hamt_node_bitmap_traverse	FAITHFUL	-	-	-	only visits references for the collector, a stated limit of the project
 Python/hamt.c	1106	hamt_node_bitmap_dealloc	FAITHFUL	-	-	-	only untracks, drops references and frees memory, no explicit effect that a program can see

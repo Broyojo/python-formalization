@@ -1,0 +1,28 @@
+file	line	name	verdict	mirror	property	settled	reason
+Objects/unionobject.c	20	unionobject_dealloc	FAITHFUL	yes	yes	yes	weak references first, then the four fields in order with the two optional ones, then free
+Objects/unionobject.c	35	union_traverse	FAITHFUL	-	-	-	GC traversal only, excluded by the policy of AGENTS.md
+Objects/unionobject.c	46	union_hash	FAITHFUL	yes	yes	yes	hash of the frozenset, or the first exception of an unhashable member, or the text with the number
+Objects/unionobject.c	71	unions_equal	FAITHFUL	yes	yes	yes	EqualAt fixes both directions, the lengths, the one-sided case and exceptions; that set equality ignores order is only one instance (note)
+Objects/unionobject.c	113	union_richcompare	FAITHFUL	yes	yes	yes	NotImplemented for others and orderings, != is the negation, exceptions pass
+Objects/unionobject.c	143	unionbuilder_init	FAITHFUL	yes	yes	yes	empty lists, NULL and the flag as given
+Objects/unionobject.c	160	unionbuilder_finalize	FAITHFUL	-	-	-	only gives references back that nobody else can see
+Objects/unionobject.c	168	unionbuilder_add_single_unchecked	FAITHFUL	yes	yes	yes	AddAt fixes the swallowed exception of hash, both searches, both appends and their exceptions
+Objects/unionobject.c	208	unionbuilder_add_single	FAITHFUL	yes	yes	yes	AddTurn fixes None, a union, checked and unchecked arguments
+Objects/unionobject.c	232	unionbuilder_add_tuple	FAITHFUL	yes	yes	yes	the items in order until the first exception, by Runs of AddTurn
+Objects/unionobject.c	244	is_unionable	FAITHFUL	yes	yes	yes	iff one of the six kinds
+Objects/unionobject.c	258	_Py_union_type_or	FAITHFUL	yes	yes	yes	NotImplemented without any call, else both added unchecked in order; pipe leaves out unions with a type variable inside but the step law has them (note)
+Objects/unionobject.c	280	union_repr	FAITHFUL	yes	yes	yes	texts of the members in order with the separator, first exception comes out; the text of one member is a named outside
+Objects/unionobject.c	327	union_init_parameters	FAITHFUL	yes	yes	yes	made once, stored, an exception stores nothing
+Objects/unionobject.c	342	union_getitem	FAITHFUL	yes	yes	yes	parameters first, then the substitution, then Union[...] of its answer; the texts for wrong counts are of genericaliasobject.c
+Objects/unionobject.c	364	union_parameters	FAITHFUL	yes	yes	yes	made at the first use, the stored object after that
+Objects/unionobject.c	374	union_name	FAITHFUL	yes	yes	yes	constant body: a new str 'Union', object not looked at
+Objects/unionobject.c	380	union_origin	FAITHFUL	yes	yes	yes	constant body: the class, state unchanged
+Objects/unionobject.c	398	union_nb_or	HOLLOW	yes	no	yes	the statement says that a union on the right uses its own |, but int | Union[str, T] runs _Py_union_type_or and asks typing nothing (run on 3.15.2), and no law of Deep is about this function though the statement gives it the meaning of Union[a, b]
+Objects/unionobject.c	422	union_getattro	FAITHFUL	yes	yes	yes	__module__ from the class, everything else and names that are no str generic
+Objects/unionobject.c	439	_Py_union_args	FAITHFUL	yes	yes	yes	the stored tuple itself, state unchanged
+Objects/unionobject.c	446	call_typing_func_object	FAITHFUL	yes	yes	yes	import, lookup and call in order, each exception comes out
+Objects/unionobject.c	464	type_check	FAITHFUL	yes	yes	yes	None, the fast path, and the call with the message as given
+Objects/unionobject.c	485	_Py_union_from_tuple	HOLLOW	yes	no	yes	the step law is exact, but build leaves out members that typing checks (Union['A', int], Optional[T], Union[List[int], None]), and the sentence that Union[t] has the arguments of t is false for Union['A', int], which has ForwardRef('A')
+Objects/unionobject.c	507	union_class_getitem	HOLLOW	yes	no	yes	as _Py_union_from_tuple: the meaning of Union['A', int], Optional[T] and Union[List[int], None] is left out of build and the sentence on ordinary arguments is false for a str
+Objects/unionobject.c	513	union_mro_entries	FAITHFUL	yes	yes	yes	TypeError with the uncut repr, or the exception of the repr
+Objects/unionobject.c	551	make_union	FAITHFUL	yes	yes	yes	none, one and more members, with and without unhashable ones, parameters NULL

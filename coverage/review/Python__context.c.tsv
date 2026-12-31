@@ -1,0 +1,68 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/context.c	70	context_get_vars	FAITHFUL	yes	yes	yes	gives the mapping unchanged as the same object; a cleared context has the named NOT REACHED mark
+Python/context.c	82	context_get_current_vars	FAITHFUL	yes	yes	yes	gives the mapping unchanged as the same object, with a field of its own in Law
+Python/context.c	94	context_set_vars	FAITHFUL	yes	yes	yes	new mapping stored before the old one is dropped, as in C
+Python/context.c	106	_PyContext_NewHamtForTests	FAITHFUL	yes	yes	yes	gives the one empty hamt with the state unchanged
+Python/context.c	113	PyContext_New	FAITHFUL	yes	yes	yes	new context, not entered, no previous one, empty mapping
+Python/context.c	120	PyContext_Copy	FAITHFUL	yes	yes	yes	type check with exact text, then a new context over the same mapping; the deep law says the values are equal and independent
+Python/context.c	132	PyContext_CopyCurrent	FAITHFUL	yes	yes	yes	the current context, made when the thread has none, then the copy
+Python/context.c	143	context_event_name	FAITHFUL	yes	yes	yes	name for 1 and ? for every other number
+Python/context.c	154	notify_context_watchers	FAITHFUL	yes	yes	yes	bits read once, each watcher read again before its call, None for NULL, exception reported and the loop goes on
+Python/context.c	186	PyContext_AddWatcher	FAITHFUL	yes	yes	yes	first free place, bit set, RuntimeError with unchanged state when all 8 are taken
+Python/context.c	205	PyContext_ClearWatcher	FAITHFUL	yes	yes	yes	both ValueErrors in order with the number, then the place and exactly its bit are cleared
+Python/context.c	224	context_switched	FAITHFUL	yes	yes	yes	version grows by one modulo 2^64 before the watchers get the context of the thread
+Python/context.c	234	_PyContext_Enter	FAITHFUL	yes	yes	yes	type check, flag set, RuntimeError with repr, then previous context, thread and switch in the order of C
+Python/context.c	259	PyContext_Enter	FAITHFUL	yes	yes	yes	same body as _PyContext_Enter for the running thread, with a field of its own
+Python/context.c	268	_PyContext_Exit	FAITHFUL	yes	yes	yes	three refusals with exact texts in order, then thread, previous context, flag and switch
+Python/context.c	297	PyContext_Exit	FAITHFUL	yes	yes	yes	same body as _PyContext_Exit for the running thread, with a field of its own
+Python/context.c	306	PyContextVar_New	FAITHFUL	yes	yes	yes	the decoding error comes out first, then contextvar_new with default or NULL
+Python/context.c	319	PyContextVar_Get	FAITHFUL	yes	yes	yes	cache test on value, thread and version, lookup that fills the cache, argument before default, NULL without exception; the deep law needs Inv, which is an invariant of the real program
+Python/context.c	386	PyContextVar_Set	FAITHFUL	yes	yes	yes	token with the old value is made before the store; steps and exceptions in the order of C
+Python/context.c	420	PyContextVar_Reset	FAITHFUL	yes	yes	yes	four refusals in the order of C with exact texts, token marked used before the value is put back
+Python/context.c	469	_context_alloc	FAITHFUL	yes	yes	yes	all fields NULL and not entered; the English text describes it only through its callers
+Python/context.c	489	context_new_empty	FAITHFUL	yes	yes	yes	alloc and then the empty hamt, as in C
+Python/context.c	508	context_new_from_vars	FAITHFUL	yes	yes	yes	alloc and then the given mapping itself, not a copy of it
+Python/context.c	523	context_get	FAITHFUL	yes	yes	yes	same context when there is one, else a new empty one that stays; the version does not change
+Python/context.c	539	context_check_key_type	FAITHFUL	yes	yes	yes	TypeError with repr of the key, whose own exception comes out
+Python/context.c	551	context_tp_new	FAITHFUL	yes	yes	yes	any positional or keyword argument is refused with the exact text
+Python/context.c	562	context_tp_clear	FAITHFUL	yes	yes	yes	previous context before mapping, each field emptied before its object is dropped
+Python/context.c	571	context_tp_traverse	FAITHFUL	-	-	-	GC traversal is excluded by the policy
+Python/context.c	580	context_tp_dealloc	FAITHFUL	yes	yes	yes	weak references first, then tp_clear, then the memory
+Python/context.c	593	context_tp_iter	FAITHFUL	yes	yes	yes	new iterator of the keys over the mapping of this time
+Python/context.c	603	context_tp_richcompare	FAITHFUL	yes	yes	yes	NotImplemented for other types and orders, == by _PyHamt_Eq, != its opposite, exceptions come out
+Python/context.c	633	context_tp_len	FAITHFUL	yes	yes	yes	count of the mapping
+Python/context.c	643	context_tp_subscript	FAITHFUL	yes	yes	yes	key check, lookup, value itself or KeyError with the variable
+Python/context.c	665	context_tp_contains	FAITHFUL	yes	yes	yes	key check, then whether the lookup finds something
+Python/context.c	693	_contextvars_Context_get_impl	FAITHFUL	yes	yes	yes	value itself, given default or None, with a conjunct for the short call and both count errors
+Python/context.c	725	_contextvars_Context_items_impl	FAITHFUL	yes	yes	yes	new iterator of the pairs over the mapping of this time
+Python/context.c	742	_contextvars_Context_keys_impl	FAITHFUL	yes	yes	yes	new iterator of the keys over the mapping of this time
+Python/context.c	759	_contextvars_Context_values_impl	FAITHFUL	yes	yes	yes	new iterator of the values over the mapping of this time
+Python/context.c	776	_contextvars_Context_copy_impl	FAITHFUL	yes	yes	yes	new context, not entered, over the same mapping
+Python/context.c	787	context_run	FAITHFUL	yes	yes	yes	missing callable, enter, call with all arguments, exit in both cases, the error of the exit wins; limit on watchers is named and is the documented contract
+Python/context.c	857	contextvar_set	FAITHFUL	yes	yes	yes	cache emptied, stored, cache filled, mapping exchanged last, as in C
+Python/context.c	886	contextvar_del	FAITHFUL	yes	yes	yes	cache emptied, LookupError with the variable when the mapping stays the same object
+Python/context.c	914	contextvar_generate_hash	FAITHFUL	yes	yes	yes	xor with the address hash, -2 for -1, exception of the name comes out
+Python/context.c	942	contextvar_new	FAITHFUL	yes	yes	yes	str check first, then name, default or NULL, empty cache and hash
+Python/context.c	989	contextvar_tp_new	FAITHFUL	yes	yes	yes	every shape of arguments has its TypeError text, run on 3.15.2 and equal; default is keyword only
+Python/context.c	1005	contextvar_tp_clear	FAITHFUL	-	-	-	only drops references and resets the cache of an unreachable variable, which the policy allows
+Python/context.c	1019	contextvar_tp_traverse	FAITHFUL	-	-	-	GC traversal is excluded by the policy
+Python/context.c	1028	contextvar_tp_dealloc	FAITHFUL	-	-	-	only drops references and frees memory, no weak reference and no explicit effect
+Python/context.c	1036	contextvar_tp_hash	FAITHFUL	yes	yes	yes	the stored hash, with nothing asked and nothing changed
+Python/context.c	1043	contextvar_tp_repr	FAITHFUL	yes	yes	yes	both forms with address; an exception of either repr comes out
+Python/context.c	1100	_contextvars_ContextVar_get_impl	FAITHFUL	yes	yes	yes	count error, value, or LookupError with the variable; None as argument is kept apart from no argument
+Python/context.c	1132	_contextvars_ContextVar_set_impl	FAITHFUL	yes	yes	yes	the call of PyContextVar_Set, fixed by the same full statement
+Python/context.c	1150	_contextvars_ContextVar_reset_impl	FAITHFUL	yes	yes	yes	its own type check with its own text first, then PyContextVar_Reset, then None
+Python/context.c	1215	token_tp_new	FAITHFUL	yes	yes	yes	constant refusal for all arguments, state unchanged
+Python/context.c	1223	token_tp_clear	FAITHFUL	-	-	-	only drops references, which the policy allows
+Python/context.c	1233	token_tp_traverse	FAITHFUL	-	-	-	GC traversal is excluded by the policy
+Python/context.c	1243	token_tp_dealloc	FAITHFUL	-	-	-	only drops references and frees memory, no weak reference and no explicit effect
+Python/context.c	1251	token_tp_repr	FAITHFUL	yes	yes	yes	used flag read before the repr of the variable, text and exception as in C
+Python/context.c	1283	token_get_var	FAITHFUL	yes	yes	yes	the variable itself, state unchanged
+Python/context.c	1290	token_get_old_value	FAITHFUL	yes	yes	yes	the old value itself or Token.MISSING
+Python/context.c	1313	token_enter_impl	FAITHFUL	yes	yes	yes	the token itself, state unchanged
+Python/context.c	1331	token_exit_impl	FAITHFUL	yes	yes	yes	reset on the own variable with all its refusals, arguments not looked at, None as answer
+Python/context.c	1369	token_new	FAITHFUL	yes	yes	yes	new token with context, variable, old value or none, not used
+Python/context.c	1393	context_token_missing_tp_repr	FAITHFUL	yes	yes	yes	constant text for all states
+Python/context.c	1399	context_token_missing_tp_dealloc	FAITHFUL	-	-	-	empty body in the release build, never called for an immortal object, so there is nothing that Python can see
+Python/context.c	1422	get_token_missing	FAITHFUL	yes	yes	yes	the one singleton, state unchanged
+Python/context.c	1432	_PyContext_Init	FAITHFUL	yes	yes	yes	stores the singleton as MISSING, status text when this fails
