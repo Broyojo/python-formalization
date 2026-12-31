@@ -1,81 +1,81 @@
 file	line	endline	name	signature	status	entry	note
-Python/hamt.c	372	384	_hamt_node_array_validate	_hamt_node_array_validate(void *obj_raw)	todo		
-Python/hamt.c	395	427	hamt_hash	hamt_hash(PyObject *o)	todo		
-Python/hamt.c	430	433	hamt_mask	hamt_mask(int32_t hash, uint32_t shift)	todo		
-Python/hamt.c	436	439	hamt_bitpos	hamt_bitpos(int32_t hash, uint32_t shift)	todo		
-Python/hamt.c	442	445	hamt_bitindex	hamt_bitindex(uint32_t bitmap, uint32_t bit)	todo		
-Python/hamt.c	452	482	_hamt_dump_ident	_hamt_dump_ident(PyUnicodeWriter *writer, int level)	todo		
-Python/hamt.c	491	526	hamt_node_bitmap_new	hamt_node_bitmap_new(Py_ssize_t size)	todo		
-Python/hamt.c	529	532	hamt_node_bitmap_count	hamt_node_bitmap_count(PyHamtNode_Bitmap *node)	todo		
-Python/hamt.c	535	553	hamt_node_bitmap_clone	hamt_node_bitmap_clone(PyHamtNode_Bitmap *node)	todo		
-Python/hamt.c	556	583	hamt_node_bitmap_clone_without	hamt_node_bitmap_clone_without(PyHamtNode_Bitmap *o, uint32_t bit)	todo		
-Python/hamt.c	586	641	hamt_node_new_bitmap_or_collision	hamt_node_new_bitmap_or_collision(uint32_t shift, PyObject *key1, PyObject *val1, int32_t key2_hash, PyObject *key2, PyObject *val2)	todo		
-Python/hamt.c	644	902	hamt_node_bitmap_assoc	hamt_node_bitmap_assoc(PyHamtNode_Bitmap *self, uint32_t shift, int32_t hash, PyObject *key, PyObject *val, int* added_leaf)	todo		
-Python/hamt.c	905	1041	hamt_node_bitmap_without	hamt_node_bitmap_without(PyHamtNode_Bitmap *self, uint32_t shift, int32_t hash, PyObject *key, PyHamtNode **new_node)	todo		
-Python/hamt.c	1044	1092	hamt_node_bitmap_find	hamt_node_bitmap_find(PyHamtNode_Bitmap *self, uint32_t shift, int32_t hash, PyObject *key, PyObject **val)	todo		
-Python/hamt.c	1095	1103	hamt_node_bitmap_traverse	hamt_node_bitmap_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Python/hamt.c	1106	1133	hamt_node_bitmap_dealloc	hamt_node_bitmap_dealloc(PyObject *self)	todo		
-Python/hamt.c	1137	1208	hamt_node_bitmap_dump	hamt_node_bitmap_dump(PyHamtNode_Bitmap *node, PyUnicodeWriter *writer, int level)	todo		
-Python/hamt.c	1216	1242	hamt_node_collision_new	hamt_node_collision_new(int32_t hash, Py_ssize_t size)	todo		
-Python/hamt.c	1245	1269	hamt_node_collision_find_index	hamt_node_collision_find_index(PyHamtNode_Collision *self, PyObject *key, Py_ssize_t *idx)	todo		
-Python/hamt.c	1272	1373	hamt_node_collision_assoc	hamt_node_collision_assoc(PyHamtNode_Collision *self, uint32_t shift, int32_t hash, PyObject *key, PyObject *val, int* added_leaf)	todo		
-Python/hamt.c	1376	1379	hamt_node_collision_count	hamt_node_collision_count(PyHamtNode_Collision *node)	todo		
-Python/hamt.c	1382	1467	hamt_node_collision_without	hamt_node_collision_without(PyHamtNode_Collision *self, uint32_t shift, int32_t hash, PyObject *key, PyHamtNode **new_node)	todo		
-Python/hamt.c	1470	1492	hamt_node_collision_find	hamt_node_collision_find(PyHamtNode_Collision *self, uint32_t shift, int32_t hash, PyObject *key, PyObject **val)	todo		
-Python/hamt.c	1496	1504	hamt_node_collision_traverse	hamt_node_collision_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Python/hamt.c	1507	1519	hamt_node_collision_dealloc	hamt_node_collision_dealloc(PyObject *self)	todo		
-Python/hamt.c	1523	1556	hamt_node_collision_dump	hamt_node_collision_dump(PyHamtNode_Collision *node, PyUnicodeWriter *writer, int level)	todo		
-Python/hamt.c	1564	1582	hamt_node_array_new	hamt_node_array_new(Py_ssize_t count)	todo		
-Python/hamt.c	1585	1605	hamt_node_array_clone	hamt_node_array_clone(PyHamtNode_Array *node)	todo		
-Python/hamt.c	1608	1688	hamt_node_array_assoc	hamt_node_array_assoc(PyHamtNode_Array *self, uint32_t shift, int32_t hash, PyObject *key, PyObject *val, int* added_leaf)	todo		
-Python/hamt.c	1691	1842	hamt_node_array_without	hamt_node_array_without(PyHamtNode_Array *self, uint32_t shift, int32_t hash, PyObject *key, PyHamtNode **new_node)	todo		
-Python/hamt.c	1845	1862	hamt_node_array_find	hamt_node_array_find(PyHamtNode_Array *self, uint32_t shift, int32_t hash, PyObject *key, PyObject **val)	todo		
-Python/hamt.c	1865	1873	hamt_node_array_traverse	hamt_node_array_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Python/hamt.c	1876	1885	hamt_node_array_dealloc	hamt_node_array_dealloc(PyObject *self)	todo		
-Python/hamt.c	1889	1929	hamt_node_array_dump	hamt_node_array_dump(PyHamtNode_Array *node, PyUnicodeWriter *writer, int level)	todo		
-Python/hamt.c	1937	1968	hamt_node_assoc	hamt_node_assoc(PyHamtNode *node, uint32_t shift, int32_t hash, PyObject *key, PyObject *val, int* added_leaf)	todo		
-Python/hamt.c	1971	1995	hamt_node_without	hamt_node_without(PyHamtNode *node, uint32_t shift, int32_t hash, PyObject *key, PyHamtNode **new_node)	todo		
-Python/hamt.c	1998	2032	hamt_node_find	hamt_node_find(PyHamtNode *node, uint32_t shift, int32_t hash, PyObject *key, PyObject **val)	todo		
-Python/hamt.c	2036	2058	hamt_node_dump	hamt_node_dump(PyHamtNode *node, PyUnicodeWriter *writer, int level)	todo		
-Python/hamt.c	2070	2081	hamt_iterator_init	hamt_iterator_init(PyHamtIteratorState *iter, PyHamtNode *root)	todo		
-Python/hamt.c	2084	2118	hamt_iterator_bitmap_next	hamt_iterator_bitmap_next(PyHamtIteratorState *iter, PyObject **key, PyObject **val)	todo		
-Python/hamt.c	2121	2142	hamt_iterator_collision_next	hamt_iterator_collision_next(PyHamtIteratorState *iter, PyObject **key, PyObject **val)	todo		
-Python/hamt.c	2145	2183	hamt_iterator_array_next	hamt_iterator_array_next(PyHamtIteratorState *iter, PyObject **key, PyObject **val)	todo		
-Python/hamt.c	2186	2206	hamt_iterator_next	hamt_iterator_next(PyHamtIteratorState *iter, PyObject **key, PyObject **val)	todo		
-Python/hamt.c	2213	2247	_PyHamt_Assoc	_PyHamt_Assoc(PyHamtObject *o, PyObject *key, PyObject *val)	todo		
-Python/hamt.c	2250	2288	_PyHamt_Without	_PyHamt_Without(PyHamtObject *o, PyObject *key)	todo		
-Python/hamt.c	2291	2303	hamt_find	hamt_find(PyHamtObject *o, PyObject *key, PyObject **val)	todo		
-Python/hamt.c	2307	2320	_PyHamt_Find	_PyHamt_Find(PyHamtObject *o, PyObject *key, PyObject **val)	todo		
-Python/hamt.c	2324	2385	_PyHamt_Eq	_PyHamt_Eq(PyHamtObject *v, PyHamtObject *w)	todo		
-Python/hamt.c	2388	2391	_PyHamt_Len	_PyHamt_Len(PyHamtObject *o)	todo		
-Python/hamt.c	2394	2406	hamt_alloc	hamt_alloc(void)	todo		
-Python/hamt.c	2412	2417	_PyHamt_New	_PyHamt_New(void)	todo		
-Python/hamt.c	2421	2442	hamt_dump	hamt_dump(PyHamtObject *self)	todo		
-Python/hamt.c	2450	2459	hamt_baseiter_tp_clear	hamt_baseiter_tp_clear(PyObject *op)	todo		changed-in-3.15:
-Python/hamt.c	2462	2467	hamt_baseiter_tp_dealloc	hamt_baseiter_tp_dealloc(PyObject *it)	todo		
-Python/hamt.c	2470	2475	hamt_baseiter_tp_traverse	hamt_baseiter_tp_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Python/hamt.c	2478	2498	hamt_baseiter_tp_iternext	hamt_baseiter_tp_iternext(PyObject *op)	todo		
-Python/hamt.c	2501	2509	hamt_baseiter_tp_len	hamt_baseiter_tp_len(PyObject *op)	todo		changed-in-3.15:
-Python/hamt.c	2516	2530	hamt_baseiter_new	hamt_baseiter_new(PyTypeObject *type, binaryfunc yield, PyHamtObject *o)	todo		changed-in-3.15:
-Python/hamt.c	2555	2558	hamt_iter_yield_items	hamt_iter_yield_items(PyObject *key, PyObject *val)	todo		changed-in-3.15:
-Python/hamt.c	2561	2565	_PyHamt_NewIterItems	_PyHamt_NewIterItems(PyHamtObject *o)	todo		
-Python/hamt.c	2578	2581	hamt_iter_yield_keys	hamt_iter_yield_keys(PyObject *key, PyObject *val)	todo		
-Python/hamt.c	2584	2588	_PyHamt_NewIterKeys	_PyHamt_NewIterKeys(PyHamtObject *o)	todo		
-Python/hamt.c	2601	2604	hamt_iter_yield_values	hamt_iter_yield_values(PyObject *key, PyObject *val)	todo		
-Python/hamt.c	2607	2611	_PyHamt_NewIterValues	_PyHamt_NewIterValues(PyHamtObject *o)	todo		
-Python/hamt.c	2626	2629	hamt_tp_new	hamt_tp_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		
-Python/hamt.c	2632	2637	hamt_tp_clear	hamt_tp_clear(PyObject *op)	todo		
-Python/hamt.c	2641	2646	hamt_tp_traverse	hamt_tp_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Python/hamt.c	2649	2667	hamt_tp_dealloc	hamt_tp_dealloc(PyObject *self)	todo		
-Python/hamt.c	2671	2692	hamt_tp_richcompare	hamt_tp_richcompare(PyObject *v, PyObject *w, int op)	todo		
-Python/hamt.c	2695	2700	hamt_tp_contains	hamt_tp_contains(PyObject *op, PyObject *key)	todo		
-Python/hamt.c	2703	2719	hamt_tp_subscript	hamt_tp_subscript(PyObject *op, PyObject *key)	todo		
-Python/hamt.c	2722	2726	hamt_tp_len	hamt_tp_len(PyObject *op)	todo		
-Python/hamt.c	2729	2733	hamt_tp_iter	hamt_tp_iter(PyObject *op)	todo		
-Python/hamt.c	2736	2747	hamt_py_set	hamt_py_set(PyObject *op, PyObject *args)	todo		
-Python/hamt.c	2750	2775	hamt_py_get	hamt_py_get(PyObject *op, PyObject *args)	todo		
-Python/hamt.c	2778	2782	hamt_py_delete	hamt_py_delete(PyObject *op, PyObject *key)	todo		
-Python/hamt.c	2785	2789	hamt_py_items	hamt_py_items(PyObject *op, PyObject *args)	todo		
-Python/hamt.c	2792	2796	hamt_py_values	hamt_py_values(PyObject *op, PyObject *args)	todo		
-Python/hamt.c	2799	2803	hamt_py_keys	hamt_py_keys(PyObject *op, PyObject *Py_UNUSED(args))	todo		
-Python/hamt.c	2807	2811	hamt_py_dump	hamt_py_dump(PyObject *op, PyObject *Py_UNUSED(args))	todo		
+Python/hamt.c	372	384	_hamt_node_array_validate	_hamt_node_array_validate(void *obj_raw)	excluded		platform: compiled only under Py_DEBUG (#ifdef Py_DEBUG in Python/hamt.c), used only by assertions; absent from the release build that this project models
+Python/hamt.c	395	427	hamt_hash	hamt_hash(PyObject *o)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	430	433	hamt_mask	hamt_mask(int32_t hash, uint32_t shift)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	436	439	hamt_bitpos	hamt_bitpos(int32_t hash, uint32_t shift)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	442	445	hamt_bitindex	hamt_bitindex(uint32_t bitmap, uint32_t bit)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	452	482	_hamt_dump_ident	_hamt_dump_ident(PyUnicodeWriter *writer, int level)	excluded		platform: compiled only under Py_DEBUG (#ifdef Py_DEBUG in Python/hamt.c), text for debugging; absent from the release build that this project models
+Python/hamt.c	491	526	hamt_node_bitmap_new	hamt_node_bitmap_new(Py_ssize_t size)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	529	532	hamt_node_bitmap_count	hamt_node_bitmap_count(PyHamtNode_Bitmap *node)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	535	553	hamt_node_bitmap_clone	hamt_node_bitmap_clone(PyHamtNode_Bitmap *node)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	556	583	hamt_node_bitmap_clone_without	hamt_node_bitmap_clone_without(PyHamtNode_Bitmap *o, uint32_t bit)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	586	641	hamt_node_new_bitmap_or_collision	hamt_node_new_bitmap_or_collision(uint32_t shift, PyObject *key1, PyObject *val1, int32_t key2_hash, PyObject *key2, PyObject *val2)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	644	902	hamt_node_bitmap_assoc	hamt_node_bitmap_assoc(PyHamtNode_Bitmap *self, uint32_t shift, int32_t hash, PyObject *key, PyObject *val, int* added_leaf)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	905	1041	hamt_node_bitmap_without	hamt_node_bitmap_without(PyHamtNode_Bitmap *self, uint32_t shift, int32_t hash, PyObject *key, PyHamtNode **new_node)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1044	1092	hamt_node_bitmap_find	hamt_node_bitmap_find(PyHamtNode_Bitmap *self, uint32_t shift, int32_t hash, PyObject *key, PyObject **val)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1095	1103	hamt_node_bitmap_traverse	hamt_node_bitmap_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal, visits the references of the object; no heap model, a stated scope limit
+Python/hamt.c	1106	1133	hamt_node_bitmap_dealloc	hamt_node_bitmap_dealloc(PyObject *self)	excluded		no-behaviour: drops the references of a node and frees its memory (the trashcan and the free list or empty singleton are memory management); a node is not a Python-visible object, and no explicit effect
+Python/hamt.c	1137	1208	hamt_node_bitmap_dump	hamt_node_bitmap_dump(PyHamtNode_Bitmap *node, PyUnicodeWriter *writer, int level)	excluded		platform: compiled only under Py_DEBUG (#ifdef Py_DEBUG in Python/hamt.c), text for debugging; absent from the release build that this project models
+Python/hamt.c	1216	1242	hamt_node_collision_new	hamt_node_collision_new(int32_t hash, Py_ssize_t size)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1245	1269	hamt_node_collision_find_index	hamt_node_collision_find_index(PyHamtNode_Collision *self, PyObject *key, Py_ssize_t *idx)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1272	1373	hamt_node_collision_assoc	hamt_node_collision_assoc(PyHamtNode_Collision *self, uint32_t shift, int32_t hash, PyObject *key, PyObject *val, int* added_leaf)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1376	1379	hamt_node_collision_count	hamt_node_collision_count(PyHamtNode_Collision *node)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1382	1467	hamt_node_collision_without	hamt_node_collision_without(PyHamtNode_Collision *self, uint32_t shift, int32_t hash, PyObject *key, PyHamtNode **new_node)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1470	1492	hamt_node_collision_find	hamt_node_collision_find(PyHamtNode_Collision *self, uint32_t shift, int32_t hash, PyObject *key, PyObject **val)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1496	1504	hamt_node_collision_traverse	hamt_node_collision_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal, visits the references of the object; no heap model, a stated scope limit
+Python/hamt.c	1507	1519	hamt_node_collision_dealloc	hamt_node_collision_dealloc(PyObject *self)	excluded		no-behaviour: drops the references of a node and frees its memory (the trashcan and the free list or empty singleton are memory management); a node is not a Python-visible object, and no explicit effect
+Python/hamt.c	1523	1556	hamt_node_collision_dump	hamt_node_collision_dump(PyHamtNode_Collision *node, PyUnicodeWriter *writer, int level)	excluded		platform: compiled only under Py_DEBUG (#ifdef Py_DEBUG in Python/hamt.c), text for debugging; absent from the release build that this project models
+Python/hamt.c	1564	1582	hamt_node_array_new	hamt_node_array_new(Py_ssize_t count)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1585	1605	hamt_node_array_clone	hamt_node_array_clone(PyHamtNode_Array *node)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1608	1688	hamt_node_array_assoc	hamt_node_array_assoc(PyHamtNode_Array *self, uint32_t shift, int32_t hash, PyObject *key, PyObject *val, int* added_leaf)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1691	1842	hamt_node_array_without	hamt_node_array_without(PyHamtNode_Array *self, uint32_t shift, int32_t hash, PyObject *key, PyHamtNode **new_node)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1845	1862	hamt_node_array_find	hamt_node_array_find(PyHamtNode_Array *self, uint32_t shift, int32_t hash, PyObject *key, PyObject **val)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1865	1873	hamt_node_array_traverse	hamt_node_array_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal, visits the references of the object; no heap model, a stated scope limit
+Python/hamt.c	1876	1885	hamt_node_array_dealloc	hamt_node_array_dealloc(PyObject *self)	excluded		no-behaviour: drops the references of a node and frees its memory (the trashcan and the free list or empty singleton are memory management); a node is not a Python-visible object, and no explicit effect
+Python/hamt.c	1889	1929	hamt_node_array_dump	hamt_node_array_dump(PyHamtNode_Array *node, PyUnicodeWriter *writer, int level)	excluded		platform: compiled only under Py_DEBUG (#ifdef Py_DEBUG in Python/hamt.c), text for debugging; absent from the release build that this project models
+Python/hamt.c	1937	1968	hamt_node_assoc	hamt_node_assoc(PyHamtNode *node, uint32_t shift, int32_t hash, PyObject *key, PyObject *val, int* added_leaf)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1971	1995	hamt_node_without	hamt_node_without(PyHamtNode *node, uint32_t shift, int32_t hash, PyObject *key, PyHamtNode **new_node)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	1998	2032	hamt_node_find	hamt_node_find(PyHamtNode *node, uint32_t shift, int32_t hash, PyObject *key, PyObject **val)	todo	hamt-nodes	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2036	2058	hamt_node_dump	hamt_node_dump(PyHamtNode *node, PyUnicodeWriter *writer, int level)	excluded		platform: compiled only under Py_DEBUG (#ifdef Py_DEBUG in Python/hamt.c), text for debugging; absent from the release build that this project models
+Python/hamt.c	2070	2081	hamt_iterator_init	hamt_iterator_init(PyHamtIteratorState *iter, PyHamtNode *root)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2084	2118	hamt_iterator_bitmap_next	hamt_iterator_bitmap_next(PyHamtIteratorState *iter, PyObject **key, PyObject **val)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2121	2142	hamt_iterator_collision_next	hamt_iterator_collision_next(PyHamtIteratorState *iter, PyObject **key, PyObject **val)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2145	2183	hamt_iterator_array_next	hamt_iterator_array_next(PyHamtIteratorState *iter, PyObject **key, PyObject **val)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2186	2206	hamt_iterator_next	hamt_iterator_next(PyHamtIteratorState *iter, PyObject **key, PyObject **val)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2213	2247	_PyHamt_Assoc	_PyHamt_Assoc(PyHamtObject *o, PyObject *key, PyObject *val)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2250	2288	_PyHamt_Without	_PyHamt_Without(PyHamtObject *o, PyObject *key)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2291	2303	hamt_find	hamt_find(PyHamtObject *o, PyObject *key, PyObject **val)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2307	2320	_PyHamt_Find	_PyHamt_Find(PyHamtObject *o, PyObject *key, PyObject **val)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2324	2385	_PyHamt_Eq	_PyHamt_Eq(PyHamtObject *v, PyHamtObject *w)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2388	2391	_PyHamt_Len	_PyHamt_Len(PyHamtObject *o)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2394	2406	hamt_alloc	hamt_alloc(void)	excluded		no-behaviour: allocates a hamt object and sets the count to 0 and the root and the weak references to NULL; every caller fills root and count before it hands the object out (_PyHamt_Assoc, _PyHamt_Without), so only MemoryError could be seen
+Python/hamt.c	2412	2417	_PyHamt_New	_PyHamt_New(void)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2421	2442	hamt_dump	hamt_dump(PyHamtObject *self)	excluded		platform: compiled only under Py_DEBUG (#ifdef Py_DEBUG in Python/hamt.c), text for debugging; absent from the release build that this project models
+Python/hamt.c	2450	2459	hamt_baseiter_tp_clear	hamt_baseiter_tp_clear(PyObject *op)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt from the 3.15.2 body
+Python/hamt.c	2462	2467	hamt_baseiter_tp_dealloc	hamt_baseiter_tp_dealloc(PyObject *it)	excluded		no-behaviour: untracks the iterator, drops its reference to the hamt and frees the memory; no explicit effect, no finalization model
+Python/hamt.c	2470	2475	hamt_baseiter_tp_traverse	hamt_baseiter_tp_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal, visits the references of the object; no heap model, a stated scope limit
+Python/hamt.c	2478	2498	hamt_baseiter_tp_iternext	hamt_baseiter_tp_iternext(PyObject *op)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2501	2509	hamt_baseiter_tp_len	hamt_baseiter_tp_len(PyObject *op)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt from the 3.15.2 body
+Python/hamt.c	2516	2530	hamt_baseiter_new	hamt_baseiter_new(PyTypeObject *type, binaryfunc yield, PyHamtObject *o)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt from the 3.15.2 body
+Python/hamt.c	2555	2558	hamt_iter_yield_items	hamt_iter_yield_items(PyObject *key, PyObject *val)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt from the 3.15.2 body
+Python/hamt.c	2561	2565	_PyHamt_NewIterItems	_PyHamt_NewIterItems(PyHamtObject *o)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2578	2581	hamt_iter_yield_keys	hamt_iter_yield_keys(PyObject *key, PyObject *val)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2584	2588	_PyHamt_NewIterKeys	_PyHamt_NewIterKeys(PyHamtObject *o)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2601	2604	hamt_iter_yield_values	hamt_iter_yield_values(PyObject *key, PyObject *val)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2607	2611	_PyHamt_NewIterValues	_PyHamt_NewIterValues(PyHamtObject *o)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2626	2629	hamt_tp_new	hamt_tp_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2632	2637	hamt_tp_clear	hamt_tp_clear(PyObject *op)	excluded		no-behaviour: only drops the reference to the root for the collector; no finalization model, a stated scope limit
+Python/hamt.c	2641	2646	hamt_tp_traverse	hamt_tp_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal, visits the references of the object; no heap model, a stated scope limit
+Python/hamt.c	2649	2667	hamt_tp_dealloc	hamt_tp_dealloc(PyObject *self)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2671	2692	hamt_tp_richcompare	hamt_tp_richcompare(PyObject *v, PyObject *w, int op)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2695	2700	hamt_tp_contains	hamt_tp_contains(PyObject *op, PyObject *key)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2703	2719	hamt_tp_subscript	hamt_tp_subscript(PyObject *op, PyObject *key)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2722	2726	hamt_tp_len	hamt_tp_len(PyObject *op)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2729	2733	hamt_tp_iter	hamt_tp_iter(PyObject *op)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2736	2747	hamt_py_set	hamt_py_set(PyObject *op, PyObject *args)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2750	2775	hamt_py_get	hamt_py_get(PyObject *op, PyObject *args)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2778	2782	hamt_py_delete	hamt_py_delete(PyObject *op, PyObject *key)	todo	hamt-objects	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2785	2789	hamt_py_items	hamt_py_items(PyObject *op, PyObject *args)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2792	2796	hamt_py_values	hamt_py_values(PyObject *op, PyObject *args)	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2799	2803	hamt_py_keys	hamt_py_keys(PyObject *op, PyObject *Py_UNUSED(args))	todo	hamt-iterators	awaiting re-review: modelled in lean/PyLean/CoreLibs/Hamt
+Python/hamt.c	2807	2811	hamt_py_dump	hamt_py_dump(PyObject *op, PyObject *Py_UNUSED(args))	excluded		platform: compiled only under Py_DEBUG (#ifdef Py_DEBUG in Python/hamt.c), text for debugging; absent from the release build that this project models
