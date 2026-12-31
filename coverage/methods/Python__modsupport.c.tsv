@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Python/modsupport.c	15	35	_Py_convert_optional_to_ssize_t	_Py_convert_optional_to_ssize_t(PyObject *obj, void *result)	todo		
-Python/modsupport.c	38	48	_Py_convert_optional_to_non_negative_ssize_t	_Py_convert_optional_to_non_negative_ssize_t(PyObject *obj, void *result)	todo		changed-in-3.15: new function
+Python/modsupport.c	15	35	_Py_convert_optional_to_ssize_t	_Py_convert_optional_to_ssize_t(PyObject *obj, void *result)	todo	modsupport-convert	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	38	48	_Py_convert_optional_to_non_negative_ssize_t	_Py_convert_optional_to_non_negative_ssize_t(PyObject *obj, void *result)	todo	modsupport-convert	awaiting re-review: claimed on 2026-12-31
 Python/modsupport.c	54	93	countformat	countformat(const char *format, char endchar)	todo		
 Python/modsupport.c	106	122	check_end	check_end(const char **p_format, char endchar)	todo		
 Python/modsupport.c	125	146	do_ignore	do_ignore(const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo		
@@ -15,13 +15,13 @@ Python/modsupport.c	518	521	Py_VaBuildValue	Py_VaBuildValue(const char *format, 
 Python/modsupport.c	524	527	_Py_VaBuildValue_SizeT	_Py_VaBuildValue_SizeT(const char *format, va_list va)	todo		
 Python/modsupport.c	530	550	va_build_value	va_build_value(const char *format, va_list va)	todo		
 Python/modsupport.c	553	598	_Py_VaBuildStack	_Py_VaBuildStack(PyObject **small_stack, Py_ssize_t small_stack_len, const char *format, va_list va, Py_ssize_t *p_nargs)	todo		
-Python/modsupport.c	602	627	PyModule_AddObjectRef	PyModule_AddObjectRef(PyObject *mod, const char *name, PyObject *value)	todo		
-Python/modsupport.c	630	635	PyModule_Add	PyModule_Add(PyObject *mod, const char *name, PyObject *value)	todo		
-Python/modsupport.c	638	645	PyModule_AddObject	PyModule_AddObject(PyObject *mod, const char *name, PyObject *value)	todo		
-Python/modsupport.c	648	651	PyModule_AddIntConstant	PyModule_AddIntConstant(PyObject *m, const char *name, long value)	todo		
-Python/modsupport.c	654	657	PyModule_AddStringConstant	PyModule_AddStringConstant(PyObject *m, const char *name, const char *value)	todo		
-Python/modsupport.c	660	670	PyModule_AddType	PyModule_AddType(PyObject *module, PyTypeObject *type)	todo		
-Python/modsupport.c	672	704	_abiinfo_raise	static int _abiinfo_raise(const char *module_name, const char *format, ...)	todo		changed-in-3.15: new function
-Python/modsupport.c	706	783	PyABIInfo_Check	int PyABIInfo_Check(PyABIInfo *info, const char *module_name)	todo		changed-in-3.15: new function
-Python/modsupport.c	790	793	Py_PACK_FULL_VERSION	Py_PACK_FULL_VERSION(int x, int y, int z, int level, int serial)	todo		
-Python/modsupport.c	797	800	Py_PACK_VERSION	Py_PACK_VERSION(int x, int y)	todo		changed-in-3.15:
+Python/modsupport.c	602	627	PyModule_AddObjectRef	PyModule_AddObjectRef(PyObject *mod, const char *name, PyObject *value)	todo	modsupport-add	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	630	635	PyModule_Add	PyModule_Add(PyObject *mod, const char *name, PyObject *value)	todo	modsupport-add	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	638	645	PyModule_AddObject	PyModule_AddObject(PyObject *mod, const char *name, PyObject *value)	todo	modsupport-add	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	648	651	PyModule_AddIntConstant	PyModule_AddIntConstant(PyObject *m, const char *name, long value)	todo	modsupport-add	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	654	657	PyModule_AddStringConstant	PyModule_AddStringConstant(PyObject *m, const char *name, const char *value)	todo	modsupport-add	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	660	670	PyModule_AddType	PyModule_AddType(PyObject *module, PyTypeObject *type)	todo	modsupport-add	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	672	704	_abiinfo_raise	static int _abiinfo_raise(const char *module_name, const char *format, ...)	todo	modsupport-abi	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	706	783	PyABIInfo_Check	int PyABIInfo_Check(PyABIInfo *info, const char *module_name)	todo	modsupport-abi	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	790	793	Py_PACK_FULL_VERSION	Py_PACK_FULL_VERSION(int x, int y, int z, int level, int serial)	todo	modsupport-version	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	797	800	Py_PACK_VERSION	Py_PACK_VERSION(int x, int y)	todo	modsupport-version	awaiting re-review: claimed on 2026-12-31
