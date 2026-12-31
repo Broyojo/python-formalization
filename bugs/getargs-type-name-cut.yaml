@@ -2,7 +2,7 @@ id: getargs-type-name-cut
 title: "PyArg_ParseTuple(): UnicodeDecodeError instead of TypeError when the name of a type is cut within a character"
 priority: P4
 kind: wrong-exception
-status: known
+status: new
 module: corelibs
 files: [Python/getargs.c]
 functions: ["converterr", "convertcharerr", "converttuple", "seterror"]
@@ -11,7 +11,9 @@ summary: |
   the UTF-8 of tp_name after 50 bytes, also within a character. seterror() gives this text to PyErr_SetString(), which
   decodes it strictly. For a name whose byte 50 is not the last one of a character the caller gets a UnicodeDecodeError
   about the message instead of the TypeError. PyErr_Format() with "%.50s" would leave the part of the character out.
-  The same can happen to the name of the function, cut at 200 bytes, and to the message, cut at 256 and the whole at 511.
+  The same can happen to the name of the function behind ':', which is cut at 200 bytes. The other two cuts of seterror(), the
+  message at 256 bytes and the whole text at 511, are never reached: a message of converterr(), convertcharerr() or converttuple()
+  has less than 160 bytes, and the text before it less than 250.
 likelihood: |
   Low. It takes a class whose name has 50 bytes or more in UTF-8 with a character that is no ASCII at that place, given to a
   function that parses its arguments with PyArg_ParseTuple() and a unit that tells the type.
@@ -44,6 +46,9 @@ possible_fix: |
   end of a character.
 duplicates:
   issues: []
+  related: |
+    gh-55042: PyErr_Format() and PyUnicode_FromFormat() with "%.Ns"; its discussion says that a cut at N bytes can split a character of
+    UTF-8. It was closed without this fix.
   queries:
     - "gh search issues --include-prs snprintf type name truncated UnicodeDecodeError"
     - "gh search issues --include-prs getargs non-ASCII type name UnicodeDecodeError"

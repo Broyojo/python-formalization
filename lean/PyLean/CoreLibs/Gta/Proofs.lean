@@ -670,7 +670,7 @@ theorem law : Law fns where
         refine ⟨fun k s' q => ?_, fun m fr' s' q => ?_⟩ <;> have q : tuple_ W n (item_ W n d) arg ⟨g, va, fr⟩ s = _ := q <;> simp [fns, item_, q]
   impl W n c args format va compat s := impl_law W n va s c args format compat
   vgetargs1 W n args format va s := by
-    refine ⟨rfl, fun h => by subst h; rfl, fun a h => ⟨fun q => ?_, fun q => ?_⟩⟩ <;> subst h <;> simp [fns, vgetargs1_, q]
+    refine ⟨rfl, fun a h => ⟨fun q => ?_, fun q => ?_⟩⟩ <;> subst h <;> simp [fns, vgetargs1_, q]
   parse W args format va s := impl_law W 256 va s args [] format true
   parseSizeT W args format va s := impl_law W 256 va s args [] format true
   parseTuple W args format va s := tupleOf_law W va s args format

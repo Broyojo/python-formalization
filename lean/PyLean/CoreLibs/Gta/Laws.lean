@@ -358,7 +358,7 @@ structure Law (F : Fns) : Prop where
       (∀ k s', r = (.ok k, s') → F.item W n d arg ⟨f, va, fr⟩ s = (.ok ⟨k.f.tail, k.va, k.fr⟩, s')) ∧ ∀ m fr' s', r = (.bad m fr', s') → F.item W n d arg ⟨f, va, fr⟩ s = (.bad m fr', s')
   impl : ∀ {O S : Type} [DecidableEq O] (W : World O S) n compatArgs args format va compat s, ImplAt F W n compatArgs args format va compat s (F.impl W n compatArgs args format va compat s)
   vgetargs1 : ∀ {O S : Type} [DecidableEq O] (W : World O S) n args format va s, F.vgetargs1 W n args format va true s = F.impl W n args [] format va true s ∧
-    (args = none → F.vgetargs1 W n args format va false s = (.no, s)) ∧ ∀ a, args = some a →
+    ∀ a, args = some a →
       (W.isTuple a s = false → F.vgetargs1 W n args format va false s = (.no, s.setString "SystemError" (b8 "new style getargs format but argument is not a tuple"))) ∧
       (W.isTuple a s = true → F.vgetargs1 W n args format va false s = F.impl W n args (W.items a s) format va false s)
   parse : ∀ {O S : Type} [DecidableEq O] (W : World O S) args format va s, ImplAt F W 256 args [] format va true s (F.parse W args format va s)

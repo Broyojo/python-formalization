@@ -84,7 +84,7 @@ def convertcharerr_ (n : Nat) (expected what : T) (size : Nat) : B :=
   snp n (b8 "must be " ++ (utf8 expected).take 50 ++ b8 ", not " ++ (utf8 what).take 50 ++ b8 " of length " ++ utf8 (nat size))
 /-- PyOS_snprintf() of one more text behind those in buf, which has 512 bytes -/
 def more (buf b : B) : B := buf ++ snp (512 - buf.length) b
-/-- The loop of seterror() (:461-466), whose int i is 32 - k -/
+/-- The loop of seterror() (:459-464), whose int i is 32 - k -/
 def levels_ : Nat → List Nat → B → B
   | k + 1, l :: levels, p => if 0 < l ∧ p.length < 220 then levels_ k levels (more p (b8 ", item " ++ utf8 (int (l - 1 : Int)))) else p
   | _, _, p => p
@@ -170,7 +170,7 @@ def utf8_ (k : Cur O) (s : St O S) (go : B → St O S → Got O × St O S) : Got
 def star_ (k : Cur O) (s : St O S) : Got O × St O S := match getbuffer_ W arg (adr k.va) s with
   | (.error m, s) => errMsg (converterr_ W n m arg s) k s
   | (.ok b, s) => done { k with f := k.f.tail, va := k.va.tail, fr := addcleanup_ (.buf (adr k.va)) k.fr } (s.put (adr k.va) (.buf b))
-/-- 'y' (:991-1028) -/
+/-- 'y' (:1011-1040) -/
 def unitY (k : Cur O) (s : St O S) : Got O × St O S :=
   let p := adr k.va
   if k.f.headD '\x00' = '*' then star_ W n arg k s else
@@ -180,7 +180,7 @@ def unitY (k : Cur O) (s : St O S) : Got O × St O S :=
     if k.f.headD '\x00' = '#' then done { k with f := k.f.tail, va := k.va.tail.tail } (s.put (adr k.va.tail) (.num "Py_ssize_t" b.length))
     else if 0 ∈ b then errSet k (s.setString "ValueError" (b8 "embedded null byte"))
     else done { k with va := k.va.tail } s
-/-- 's' and 'z' (:1030-1113) -/
+/-- 's' and 'z' (:1042-1121) -/
 def unitS (z : Bool) (k : Cur O) (s : St O S) : Got O × St O S :=
   let p := adr k.va
   if k.f.headD '\x00' = '*' then
@@ -206,7 +206,7 @@ def unitS (z : Bool) (k : Cur O) (s : St O S) : Got O × St O S :=
 def Cell.toInt : Cell O → Int | .num _ v => v | _ => 0
 /-- The encoding, or "utf-8" for NULL -/
 def encoding_ : List (VA O) → T | .enc t :: _ => t | _ => cs "utf-8"
-/-- 'e' (:1115-1271) -/
+/-- 'e' (:1123-1281) -/
 def unitE (k : Cur O) (s : St O S) : Got O × St O S :=
   let encoding := encoding_ k.va
   let bad (m : T) (s : St O S) := errMsg (converterr_ W n m arg s) k s
@@ -239,7 +239,7 @@ def unitE (k : Cur O) (s : St O S) : Got O × St O S :=
 /-- S, Y and U -/
 def typed_ (ok : Bool) (expected : String) (k : Cur O) (s : St O S) : Got O × St O S :=
   if ok = true then done { k with va := k.va.tail } (s.put (adr k.va) (.obj arg)) else errMsg (converterr_ W n (cs expected) arg s) k s
-/-- 'O' (:1303-1343); Py_CLEANUP_SUPPORTED is 0x20000. -/
+/-- 'O' (:1311-1343); Py_CLEANUP_SUPPORTED is 0x20000. -/
 def unitO (k : Cur O) (s : St O S) : Got O × St O S :=
   if k.f.headD '\x00' = '!' then match k.va.headD (.adr 0) with
     | .typ type =>
@@ -254,13 +254,13 @@ def unitO (k : Cur O) (s : St O S) : Got O × St O S :=
       if res = 0 then errMsg (converterr_ W n (cs "(unspecified)") arg s) k s
       else done ⟨k.f.tail, k.va.tail.tail, if res = 0x20000 then addcleanup_ (.conv f addr) k.fr else k.fr⟩ s
   else done { k with va := k.va.tail } (s.put (adr k.va) (.obj arg))
-/-- 'w' (:1346-1373) -/
+/-- 'w' (:1346-1370) -/
 def unitW (k : Cur O) (s : St O S) : Got O × St O S :=
   if k.f.headD '\x00' ≠ '*' then errMsg (converterr_ W n (cs "(invalid use of 'w' format character)") arg s) k s else
   match W.getBuffer arg true (adr k.va) s with
   | (.error _, s) => let s := s.clear; errMsg (converterr_ W n (cs "read-write bytes-like object") arg s) k s
   | (.ok b, s) => done { k with f := k.f.tail, va := k.va.tail, fr := addcleanup_ (.buf (adr k.va)) k.fr } (s.put (adr k.va) (.buf b))
-/-- 'c' (:938-962) and 'C' (:964-985) -/
+/-- 'c' (:953-974) and 'C' (:976-994) -/
 def unitC (k : Cur O) (s : St O S) : Got O × St O S :=
   let one (what : String) : Got O × St O S := match W.bytesOf arg s with
     | [b] => done { k with va := k.va.tail } (s.put (adr k.va) (.num "char" b))
@@ -315,7 +315,7 @@ end
 
 /-! ### Tuples in the format -/
 
-/-- The first loop of converttuple() (:514-558), behind the '(': the number of the items, and whether it must be a tuple -/
+/-- The first loop of converttuple() (:513-557), behind the '(': the number of the items, and whether it must be a tuple -/
 def count_ : T → Nat → Nat → Bool → Nat × Bool
   | [], _, m, t => (m, t)
   | c :: f, level, m, t =>
@@ -331,13 +331,13 @@ decreasing_by all_goals simp <;> omega
 
 section
 variable [DecidableEq O] (n : Nat)
-/-- The last loop of converttuple() (:610-623), from the item i on; item is convertitem(). -/
+/-- The last loop of converttuple() (:607-619), from the item i on; item is convertitem(). -/
 def items_ (item : O → Step O S) : Nat → List O → Step O S
   | _, [], k, s => (.ok k, s)
   | i, a :: l, k, s => match item a k s with
     | (.bad m fr, s) => (.bad { m with levels := (i + 1) :: m.levels } fr, s)
     | (.ok k, s) => items_ item (i + 1) l k s
-/-- converttuple() (:481-629). The two failures without a message have an exception set, and seterror() does not look at msgbuf and levels then. -/
+/-- converttuple() (:481-626). The two failures without a message have an exception set, and seterror() does not look at msgbuf and levels then. -/
 def tuple_ (item : O → Step O S) (arg : O) (k : Cur O) (s : St O S) : Got O × St O S :=
   let istuple := W.isTuple arg s
   let (m, mustbetuple) := count_ k.f 0 0 istuple
@@ -371,7 +371,7 @@ def item_ : Nat → O → Step O S
 
 /-! ### The whole format -/
 
-/-- What the first loop of vgetargs1_impl() (:281-327) finds: the least and the greatest number of arguments, the name and the message, or the end of the process -/
+/-- What the first loop of vgetargs1_impl() (:282-328) finds: the least and the greatest number of arguments, the name and the message, or the end of the process -/
 def scan_ : T → (level mx : Nat) → (mn : Option Nat) → Except String (Nat × Nat × Option T × Option T)
   | [], level, mx, mn => close level mx mn none none
   | c :: f, level, mx, mn =>
@@ -387,7 +387,7 @@ where close (level mx : Nat) (mn : Option Nat) (fname message : Option T) : Exce
   if level ≠ 0 then .error "missing ')' in getargs format" else .ok (mn.getD mx, mx, fname, message)
 /-- `fname==NULL ? "function" : fname` as %.Ns with `fname==NULL ? "" : "()"` -/
 def func_ (n : Nat) (fname : Option T) : T := match fname with | none => cs "function" | some f => cutUtf8 n f ++ cs "()"
-/-- The loop over the arguments (:380-391), from the argument i on; the arguments that are converted, or what the function gives -/
+/-- The loop over the arguments (:389-399), from the argument i on; the arguments that are converted, or what the function gives -/
 def args_ (d : Nat) (fname message : Option T) : Nat → List O → Cur O → St O S → Except (Bool × St O S) (Cur O × St O S)
   | _, [], k, s => .ok (k, s)
   | i, a :: l, k, s =>
@@ -428,7 +428,7 @@ def impl_ (compatArgs : Option O) (stack : List O) (format : T) (va : List (VA O
         if c ≠ '\x00' ∧ alpha c = false ∧ c ≠ '(' ∧ c ≠ '|' ∧ c ≠ ':' ∧ c ≠ ';' then
           toRet (cleanreturn_ W false k.fr (s.format "SystemError" (cs "bad format string: " ++ cutUtf8 200 format)))
         else toRet (cleanreturn_ W true k.fr s)
-/-- vgetargs1() (:412-436); flags is FLAG_COMPAT or 0. -/
+/-- vgetargs1() (:412-436); flags is FLAG_COMPAT or 0. Without FLAG_COMPAT the C code reads args without a look for NULL: that input is outside, and the laws say nothing about it. -/
 def vgetargs1_ (args : Option O) (format : T) (va : List (VA O)) (compat : Bool) (s : St O S) : Ret × St O S :=
   if compat = false then match args with
     | none => (.no, s)
