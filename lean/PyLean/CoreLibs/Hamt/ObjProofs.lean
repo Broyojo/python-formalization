@@ -228,6 +228,53 @@ theorem iternextEnd_ok {O E S : Type} {W : World O E S} {i s y} (h : (W.iter i s
   · rintro ⟨r, a, b⟩
     have := gives_one a ⟨1, e 0⟩; subst this
     exact gives_fail.2 (st.1 b)
+theorem same_iff {O E S β : Type} [DecidableEq O] {N : Keys O E S} {a b} {k : Bool → L E S β} {K : Bool → S → Prop} {s y} (h : ∀ a s, K a s ↔ Gives (k a) s y) : SameK N a b s y K ↔ Gives (lift (same_ N a b) >>= k) s y := by
+  rw [← lift_iff (K := K) h]
+  unfold SameK
+  by_cases c : a = b
+  · rw [show same_ N a b s = (.ok true, s) by unfold same_; rw [ite_eq_left c]; rfl]; exact ⟨fun g => g.1 c, fun g => ⟨fun _ => g, fun n => absurd c n⟩⟩
+  · refine (⟨fun g => g.2 c, fun g => ⟨fun e => absurd e c, fun _ => g⟩⟩ : _ ↔ Ask (N.eq a b s) y K).trans ?_
+    rcases e : N.eq a b s with ⟨x | i, s'⟩
+    · rw [show same_ N a b s = (.error (.out x), s') by unfold same_; rw [ite_eq_right c]; exact ask_error e]; exact Iff.rfl
+    · rw [show same_ N a b s = (.ok i, s') by unfold same_; rw [ite_eq_right c]; exact ask_ok e]; exact Iff.rfl
+theorem eqX_ok {O E S : Type} [DecidableEq O] {W : World O E S} {v w s y} (n : v ≠ w) (c : (W.tree v s).2 = (W.tree w s).2) :
+    Runs (EqTurn W w) ⟨fun i => if i = 0 then some (W.tree v s).1 else none, fun _ => 0, 0⟩ s y ↔ Gives (eq_ W v w) s y := by
+  unfold eq_
+  rw [ite_eq_right n]
+  refine Iff.trans ?_ withS_iff.symm
+  rw [ite_eq_right (not_not_intro c)]
+  refine loop_iff fun st s x => ?_
+  have body : ∀ (r : Nx O) (st' : ItState O), ((r = .never → x = (.error (.new "NOT REACHED" ""), s)) ∧ (r = .ended → x = (.ok (.inr true), s)) ∧ ∀ k v, r = .item (k, v) → Behind (FindX W w k s) x fun o s =>
+      (o = none → x = (.ok (.inr false), s)) ∧ ∀ v', o = some v' → SameK W.toKeys v v' s x fun b s => (b = true → x = (.ok (.inl st'), s)) ∧ (b = false → x = (.ok (.inr false), s))) ↔
+      Gives (match r with
+        | .never => lift never
+        | .ended => return .inr true
+        | .item (k, v) => do
+          match ← find_ W w k with
+          | none => return .inr false
+          | some y => do let cmp ← lift (same_ W.toKeys v y); if cmp = true then return .inl st' else return .inr false : L E S (ItState O ⊕ Bool)) s x := fun r st' => by
+    cases r with
+    | never => exact ⟨fun g => ⟨0, by rw [g.1 rfl]; rfl⟩, fun g => ⟨fun _ => gives_one g ⟨0, rfl⟩, nofun, nofun⟩⟩
+    | ended => exact ⟨fun g => gives_pure.1 (g.2.1 rfl), fun g => ⟨nofun, fun _ => gives_pure.2 g, nofun⟩⟩
+    | item p =>
+      obtain ⟨k, v⟩ := p
+      refine (⟨fun g => g.2.2 k v rfl, fun g => ⟨nofun, nofun, fun _ _ e => by cases e; exact g⟩⟩ : _ ↔ Behind (FindX W w k s) x _).trans ?_
+      refine behind_iff (fun _ => findX_ok) fun o s => ?_
+      refine opt2 gives_pure fun v' => ?_
+      refine same_iff fun b s => ?_
+      cases b
+      · exact ⟨fun g => gives_pure.1 (g.2 rfl), fun g => ⟨nofun, fun _ => gives_pure.2 g⟩⟩
+      · exact ⟨fun g => gives_pure.1 (g.1 rfl), fun g => ⟨fun _ => gives_pure.2 g, nofun⟩⟩
+  refine Iff.trans ?_ gives_bind.symm
+  constructor
+  · rintro ⟨n, r, st', e, g⟩
+    exact ⟨(.ok (r, st'), s), ⟨n, by show (iterNext n st).map _ = _; rw [e]; rfl⟩, (body r st').1 g⟩
+  · rintro ⟨y, ⟨n, e⟩, g⟩
+    have e : (iterNext n st).map (fun r => ((.ok r, s) : Res E S _)) = some y := e
+    rcases q : iterNext n st with _ | ⟨r, st'⟩
+    · rw [q] at e; cases e
+    · rw [q] at e; cases e
+      exact ⟨n, r, st', q, (body r st').2 g⟩
 theorem iternextX_ok {O E S : Type} {W : World O E S} {i s n r it y} (h : iterNext n (W.iter i s).st = some (r, it)) :
     ((r = .never → y = (.error (.new "NOT REACHED" ""), W.putIter i { W.iter i s with st := it } s)) ∧
      (r = .ended → y = (.error (.new "StopIteration" ""), W.putIter i { W.iter i s with st := it } s)) ∧ ∀ k v, r = .item (k, v) → y = match (W.iter i (W.putIter i { W.iter i s with st := it } s)).kind with
@@ -308,6 +355,7 @@ theorem oLaw : OLaw oFns where
     refine ⟨fun h y => ?_, fun h c y => ?_⟩
     · rw [ite_eq_left h]; exact gives_pure
     · rw [ite_eq_right h]; refine Iff.trans ?_ withS_iff.symm; rw [ite_eq_left c]; exact gives_pure
+  eqX _ _ _ _ n c _ := eqX_ok n c
   eqDeep _ _ _ _ _ _ _ f g v w := eq_does g f v w
   eqPairs W h q K e v w s r s' f g wv ww ev a n := by
     have b := (does_one (eq_does g f wv ww) a).2 n

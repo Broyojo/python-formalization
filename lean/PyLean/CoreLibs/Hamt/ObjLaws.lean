@@ -93,6 +93,10 @@ def WithoutX (W : World O E S) (o k : O) (s : S) (y : Res E S O) : Prop := HashA
 /-- An empty hamt does not ask for the hash. -/
 def FindX (W : World O E S) (o k : O) (s : S) (y : Res E S (Option O)) : Prop :=
   ((W.tree o s).2 = 0 → y = (.ok none, s)) ∧ ((W.tree o s).2 ≠ 0 → HashAt W.toKeys k s y fun h s => y = nodeFind W.toKeys maxDepth (W.tree o s).1 0 h k s)
+/-- One turn of _PyHamt_Eq(): the next pair of v, its key looked up in w, and `value of v == value of w` -/
+def EqTurn (W : World O E S) (w : O) (st : ItState O) (s : S) (x : Res E S (ItState O ⊕ Bool)) : Prop := ∃ n r st', iterNext n st = some (r, st') ∧
+  (r = .never → x = (.error (.new "NOT REACHED" ""), s)) ∧ (r = .ended → x = (.ok (.inr true), s)) ∧ ∀ k v, r = .item (k, v) → Behind (FindX W w k s) x fun o s =>
+    (o = none → x = (.ok (.inr false), s)) ∧ ∀ v', o = some v' → SameK W.toKeys v v' s x fun b s => (b = true → x = (.ok (.inl st'), s)) ∧ (b = false → x = (.ok (.inr false), s))
 /-- The value of the first pair whose key is k or equal to it -/
 def valueOf (q : O → O → Bool) (k : O) (l : List (O × O)) : Option O := (l.find? fun p => decide (Like q k p.1)).map (·.2)
 def NewIterX (W : World O E S) (kind : Kind) (o : O) (s : S) (y : Res E S O) : Prop :=
@@ -131,6 +135,8 @@ structure OLaw (F : OFns) : Prop where
   find : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) o k s y, FindX W o k s y ↔ Gives (F.find W o k) s y
   findDeep : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h q K o k s, Frozen W → Good W h q K → Wf W h q K o s → K k → Does (F.find W o k) s fun y => FindAt W q o k s y ∧ ∀ r s', y = (.ok r, s') → r = valueOf q k (items W o s)
   eq : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) v w s, (v = w → ∀ y, y = (.ok true, s) ↔ Gives (F.eq W v w) s y) ∧ (v ≠ w → (W.tree v s).2 ≠ (W.tree w s).2 → ∀ y, y = (.ok false, s) ↔ Gives (F.eq W v w) s y)
+  eqX : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) v w s, v ≠ w → (W.tree v s).2 = (W.tree w s).2 →
+    ∀ y, Runs (EqTurn W w) ⟨fun i => if i = 0 then some (W.tree v s).1 else none, fun _ => 0, 0⟩ s y ↔ Gives (F.eq W v w) s y
   eqDeep : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h q K v w s, Frozen W → Good W h q K → Wf W h q K v s → Wf W h q K w s → Does (F.eq W v w) s (SameAt W q v w s)
   /-- e says what `==` of two values answers. -/
   eqPairs : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h q K e v w s r s', Frozen W → Good W h q K → Wf W h q K v s → Wf W h q K w s → (∀ x x' s1 b s2, (∃ k, (k, x) ∈ items W v s) → W.eq x x' s1 = (.ok b, s2) → b = e x x') →
