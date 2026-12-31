@@ -1,0 +1,59 @@
+id: traceback-dump-cut-silently
+title: "faulthandler ends a stack of more than 100 frames without a word: the text \"plus N frames\" cannot be reached"
+priority: P4
+kind: wrong-result
+status: new
+module: corelibs
+files: [Python/traceback.c]
+functions: ["dump_traceback", "PyUnstable_DumpTraceback", "PyUnstable_DumpTracebackThreads"]
+summary: |
+  dump_traceback() writes at most 100 frames. The source has a text for the rest, "plus N frames", but only for a depth
+  above 100, and the loop ends at 100, so nothing is ever written. A stack of exactly 100 frames and one of 1000 look
+  alike, while the dump says so when it leaves out threads ("..."), characters of a name ("...") or C calls
+  ("<truncated rest of calls>").
+likelihood: |
+  High for a crash in deep recursion, which is where faulthandler is used; the harm is small: a reader may take the
+  hundredth frame for the outermost one.
+maybe_intended: |
+  The limit is documented; that nothing tells of it is not. The branch with the text shows that it was meant to be told.
+reproducer: |
+  import faulthandler, tempfile
+  def f(n):
+      if n:
+          return f(n - 1)
+      faulthandler.dump_traceback(out, all_threads=False)
+  with tempfile.TemporaryFile() as out:
+      f(200)
+      out.seek(0)
+      lines = out.read().decode().splitlines()
+  print(len(lines), lines[-1])
+  if len(lines) == 101 and lines[-1].endswith(" in f"):
+      print("REPRODUCED traceback-dump-cut-silently")
+expected: |
+  A last line that tells that there are more frames, such as "plus 102 frames".
+observed: |
+  The header and 100 lines, the last one like each other: File "...", line 4 in f.
+  python3 3.15.2, python3.14 3.14.4 and main (3.16.0a2+dev), twice each: REPRODUCED.
+promised_by: |
+  Python/traceback.c:1136-1140, the branch itself. Doc/library/faulthandler.rst:34 has only the limit: "It is limited to
+  100 frames per thread, and 100 threads".
+cause: |
+  Python/traceback.c:1135-1142: depth grows by one in each turn and the loop breaks as soon as MAX_FRAME_DEPTH <= depth, so
+  that MAX_FRAME_DEPTH < depth is never true there.
+possible_fix: |
+  Count the frames that are left, with a limit, or write "  ...\n" when the depth is reached and a frame is left.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs MAX_FRAME_DEPTH traceback"
+    - "gh search issues --include-prs faulthandler truncated frames"
+    - "gh search issues --include-prs faulthandler plus frames"
+    - "gh search issues --include-prs dump_traceback 100 frames"
+    - "gh search issues --include-prs faulthandler deep recursion ellipsis"
+    - "gh search issues --include-prs _Py_DumpTraceback depth frames"
+    - "bugforge-results/README.md: traceback, faulthandler: nothing"
+  main: |
+    Python/traceback.c of main, read on 2026-12-31: the same lines (1128-1135); 3.13 and 3.14 have them too.
+lean:
+  property: PyLean.CoreLibs.Tbd.Told
+  theorem: PyLean.CoreLibs.Tbd.told_refuted

@@ -100,7 +100,7 @@ where go : Nat → Int → P O S Int
       | some _ => go k (n - 10)) else return 0
 /-- The answer of display_source_line(), *truncation and *line behind it -/
 abbrev Shown (O : Type) := Int × Option Int × Option O
-/-- :592-633, for the line x, when i characters of it are blanks -/
+/-- :589-633, for the line x, when i characters of it are blanks -/
 def put_ (f x : O) (indent : Int) (trunc : Option Int) (want : Bool) (i : Nat) : P O S (Shown O) :=
   let out (r : Int) : Shown O := (r, trunc.map fun _ => (i : Int) - indent, if want then some x else none)
   let fin (y : O) : P O S (Shown O) := do
@@ -116,22 +116,22 @@ def put_ (f x : O) (indent : Int) (trunc : Option Int) (want : Bool) (i : Nat) :
     | some y => fin y
 /-- `ch == ' ' || ch == '\t' || ch == '\014'` -/
 def blank (c : Nat) : Bool := c = 32 || c = 9 || c = 12
-/-- :562-570: up to n lines are read, and the last one counts. -/
+/-- :567-574: up to n lines are read, and the last one counts. -/
 def read_ (t : O) : Nat → Option O → P O S (Option O)
   | 0, l => return l
   | k + 1, _ => do match ← call_ (W.getLine t) with | none => clr_ (return none) | some x => read_ t k (some x)
-/-- :573-590: the line that was read is looked at, and shown when it is a str. -/
+/-- :584-633: the line that was read is looked at, and shown when it is a str. -/
 def last_ (f : O) (indent : Int) (trunc : Option Int) (want : Bool) (l : Option O) : P O S (Shown O) := match l with
   | none => return (-1, trunc, none)
   | some x => withS fun s => if W.isStr x s = false then return (-1, trunc, none) else put_ W f x indent trunc want ((W.chars x s).takeWhile blank).length
 /-- close(), whose exception is dropped, and then k -/
 def closing_ (b : O) (k : P O S α) : P O S α := do match ← call_ (W.close b) with | none => clr_ k | some _ => k
-/-- :544-590: the binary file b as a text with the encoding e -/
+/-- :549-583: the binary file b as a text with the encoding e -/
 def wrap_ (io f : O) (lineno indent : Int) (trunc : Option Int) (want : Bool) (b : O) (e : List Nat) : P O S (Shown O) := do
   match ← call_ (W.textWrap io b e) with
   | none => clr_ (closing_ W b (return (0, trunc, none)))
   | some t => do let l ← read_ W t lineno.toNat none; closing_ W t (last_ W f indent trunc want l)
-/-- :522-543: the encoding of the file b with the name n is looked for. -/
+/-- :531-547: the encoding of the file b with the name n is looked for. -/
 def opened_ (io n f : O) (lineno indent : Int) (trunc : Option Int) (want : Bool) (b : O) : P O S (Shown O) := do
   match ← call_ (W.fileno b) with
   | none => return (0, trunc, none)
