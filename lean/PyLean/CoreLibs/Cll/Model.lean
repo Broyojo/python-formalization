@@ -76,8 +76,8 @@ def read (W : World O E S) (p : Option Ptr) (n : Nat) (s : S) : List O := match 
   | none => []
   | some p => (List.range n).map fun (i : Nat) => W.load (p.add i) s
 
-/-- null_error() (:13-21), called without an exception -/
-def nullError_ : L E S α := fail "SystemError" "null argument to internal routine"
+/-- null_error() (:14-21); set is the exception that is set already, and it stays. -/
+def nullError_ (set : Option E) : L E S α := match set with | none => fail "SystemError" "null argument to internal routine" | some e => throwX (.out e)
 /-- The text of _Py_CheckFunctionResult(): %R of the object, or the name -/
 def who_ (W : World O E S) (c : Option O) (where_ : String) : L E S String := match c with | some c => op (W.repr c) | none => return where_
 /-- p, whose exception does not end what is around it -/
@@ -209,9 +209,9 @@ def callObject_ [Inhabited O] (W : World O E S) (c : O) (args : Option O) : L E 
 def callPrepend_ [Inhabited O] (W : World O E S) (c obj args : O) (kwargs : Option O) : L E S O := withS fun s => do
   let a ← make (W.newArr (obj :: W.items args s))
   vectorDictT_ W c (some ⟨a, 0⟩) ((W.items args s).length + 1) kwargs
-/-- _PyObject_CallFunctionVa() (:516-563) -/
-def callVa_ (W : World O E S) (c : Option O) (format : Option String) (va : List O) : L E S O := match c with
-  | none => nullError_
+/-- _PyObject_CallFunctionVa() (:516-563). For this function and the ones below, set is the exception that is set when the call begins: a C program gets here with one when it hands on a NULL. -/
+def callVa_ (W : World O E S) (set : Option E) (c : Option O) (format : Option String) (va : List O) : L E S O := match c with
+  | none => nullError_ set
   | some c =>
     if format.getD "" = "" then vectorT_ W c none 0 none
     else do
@@ -225,35 +225,35 @@ def callVa_ (W : World O E S) (c : Option O) (format : Option String) (va : List
           let a ← make (W.newArr l)
           vectorT_ W c (some ⟨a, 0⟩) l.length none
 /-- PyObject_CallFunction() (:566-578), PyEval_CallFunction() (:581-595), _PyObject_CallFunction_SizeT() (:598-612): three copies -/
-def callFunction_ (W : World O E S) (c : Option O) (format : Option String) (va : List O) : L E S O := callVa_ W c format va
-def evalFunction_ (W : World O E S) (c : Option O) (format : Option String) (va : List O) : L E S O := callVa_ W c format va
-def functionSizeT_ (W : World O E S) (c : Option O) (format : Option String) (va : List O) : L E S O := callVa_ W c format va
+def callFunction_ (W : World O E S) (set : Option E) (c : Option O) (format : Option String) (va : List O) : L E S O := callVa_ W set c format va
+def evalFunction_ (W : World O E S) (set : Option E) (c : Option O) (format : Option String) (va : List O) : L E S O := callVa_ W set c format va
+def functionSizeT_ (W : World O E S) (set : Option E) (c : Option O) (format : Option String) (va : List O) : L E S O := callVa_ W set c format va
 /-- callmethod() (:615-627) -/
 def callmethod_ (W : World O E S) (c : O) (format : Option String) (va : List O) : L E S O := withS fun s =>
-  if W.callable c s = false then fail "TypeError" s!"attribute of type '{cut 200 (W.tpName c s)}' is not callable" else callVa_ W (some c) format va
+  if W.callable c s = false then fail "TypeError" s!"attribute of type '{cut 200 (W.tpName c s)}' is not callable" else callVa_ W none (some c) format va
 /-- PyObject_CallMethod() (:629-650), PyEval_CallMethod() (:653-675), _PyObject_CallMethod_SizeT() (:741-764): three copies -/
-def callMethod_ (W : World O E S) (o : Option O) (name : Option String) (format : Option String) (va : List O) : L E S O := match o, name with
+def callMethod_ (W : World O E S) (set : Option E) (o : Option O) (name : Option String) (format : Option String) (va : List O) : L E S O := match o, name with
   | some o, some n => do let c ← op (W.attrString o n); callmethod_ W c format va
-  | _, _ => nullError_
-def evalMethod_ (W : World O E S) (o : Option O) (name : Option String) (format : Option String) (va : List O) : L E S O := match o, name with
+  | _, _ => nullError_ set
+def evalMethod_ (W : World O E S) (set : Option E) (o : Option O) (name : Option String) (format : Option String) (va : List O) : L E S O := match o, name with
   | some o, some n => do let c ← op (W.attrString o n); callmethod_ W c format va
-  | _, _ => nullError_
-def methodSizeT_ (W : World O E S) (o : Option O) (name : Option String) (format : Option String) (va : List O) : L E S O := match o, name with
+  | _, _ => nullError_ set
+def methodSizeT_ (W : World O E S) (set : Option E) (o : Option O) (name : Option String) (format : Option String) (va : List O) : L E S O := match o, name with
   | some o, some n => do let c ← op (W.attrString o n); callmethod_ W c format va
-  | _, _ => nullError_
+  | _, _ => nullError_ set
 /-- _PyObject_CallMethod() (:678-699) -/
-def callMethodO_ (W : World O E S) (o name : Option O) (format : Option String) (va : List O) : L E S O := match o, name with
+def callMethodO_ (W : World O E S) (set : Option E) (o name : Option O) (format : Option String) (va : List O) : L E S O := match o, name with
   | some o, some n => do let c ← op (W.attr o n); callmethod_ W c format va
-  | _, _ => nullError_
+  | _, _ => nullError_ set
 /-- _PyObject_CallMethodId() (:702-726) -/
-def callMethodId_ (W : World O E S) (o : Option O) (name : Option String) (format : Option String) (va : List O) : L E S O := match o, name with
+def callMethodId_ (W : World O E S) (set : Option E) (o : Option O) (name : Option String) (format : Option String) (va : List O) : L E S O := match o, name with
   | some o, some n => do let c ← op (W.attrId o n); callmethod_ W c format va
-  | _, _ => nullError_
+  | _, _ => nullError_ set
 /-- _PyObject_CallMethodFormat() (:729-738) -/
 def callMethodFormat_ (W : World O E S) (c : O) (format : Option String) (va : List O) : L E S O := callmethod_ W c format va
 /-- object_vacall() (:769-829); vargs are the arguments up to the first NULL. -/
-def vacall_ (W : World O E S) (base c : Option O) (vargs : List O) : L E S O := match c with
-  | none => nullError_
+def vacall_ (W : World O E S) (set : Option E) (base c : Option O) (vargs : List O) : L E S O := match c with
+  | none => nullError_ set
   | some c => do
     let a ← make (W.newArr (base.toList ++ vargs))
     vectorT_ W c (some ⟨a, 0⟩) (base.toList ++ vargs).length none
@@ -283,9 +283,9 @@ def vectorMethod_ [DecidableEq O] (W : World O E S) (name : O) (args : Ptr) (nar
     if o = W.load args s then vectorT_ W m (some args) (nargs nargsf) kwnames
     else vectorPrepend_ W m o (some (args.add 1)) (nargsf - 1) kwnames
 /-- PyObject_CallMethodObjArgs() (:937-966) -/
-def methodObjArgs_ (W : World O E S) (o name : Option O) (vargs : List O) : L E S O := match o, name with
-  | some o, some n => do let (self, m) ← op (W.method o n); vacall_ W self (some m) vargs
-  | _, _ => nullError_
+def methodObjArgs_ (W : World O E S) (set : Option E) (o name : Option O) (vargs : List O) : L E S O := match o, name with
+  | some o, some n => do let (self, m) ← op (W.method o n); vacall_ W none self (some m) vargs
+  | _, _ => nullError_ set
 /-- PyObject_CallFunctionObjArgs() (:969-981) -/
-def functionObjArgs_ (W : World O E S) (c : Option O) (vargs : List O) : L E S O := vacall_ W none c vargs
+def functionObjArgs_ (W : World O E S) (set : Option E) (c : Option O) (vargs : List O) : L E S O := vacall_ W set none c vargs
 end PyLean.CoreLibs.Cll

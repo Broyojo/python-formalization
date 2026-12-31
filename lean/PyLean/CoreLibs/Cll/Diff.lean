@@ -50,7 +50,9 @@ def go (j : Json) : Except String Json := do
     withS fun s => return match r with | .val v => s!"val {show' s v}" | .null => "null" | .both v e => s!"both {show' s v} {e.cls}: {e.msg}"
   let one (o : Json) : StateT St (Except String) (L X St String) := do
     match (← liftM o.getArr?).toList with
-    | [.str op, x, y, z, rest] => do
+    | [.str op, x, y, z, rest, pend] => do
+      -- the exception that is set when the call begins
+      let e : Option X := match pend with | .str t => some ⟨"Boom", t, Option.none⟩ | _ => Option.none
       let x ← dec x; let y ← dec y; let z ← dec z
       let rest := (← liftM rest.getArr?).toList
       let flag := rest[1]? == some (.bool true)
@@ -69,16 +71,16 @@ def go (j : Json) : Except String Json := do
       | "ptrcall" => return ret (fns.vectorCall W x y kw)
       | "function" => return withS fun s => return if fns.function W x s then "True" else "False"
       | "asdict" => return val (fns.asDict W (itemsOf y s) x)
-      | "fmt" => return val (fns.callFunction W (opt x) f va)
-      | "efmt" => return val (fns.evalFunction W (opt x) f va)
-      | "sfmt" => return val (fns.functionSizeT W (opt x) f va)
-      | "meth" => return val (fns.callMethod W (opt x) (text y) f va)
-      | "emeth" => return val (fns.evalMethod W (opt x) (text y) f va)
-      | "smeth" => return val (fns.methodSizeT W (opt x) (text y) f va)
-      | "ometh" => return val (fns.callMethodO W (opt x) (opt y) f va)
-      | "imeth" => return val (fns.callMethodId W (opt x) (text y) f va)
-      | "mobj" => return val (fns.methodObjArgs W (opt x) (opt y) va)
-      | "fobj" => return val (fns.functionObjArgs W (opt x) va)
+      | "fmt" => return val (fns.callFunction W e (opt x) f va)
+      | "efmt" => return val (fns.evalFunction W e (opt x) f va)
+      | "sfmt" => return val (fns.functionSizeT W e (opt x) f va)
+      | "meth" => return val (fns.callMethod W e (opt x) (text y) f va)
+      | "emeth" => return val (fns.evalMethod W e (opt x) (text y) f va)
+      | "smeth" => return val (fns.methodSizeT W e (opt x) (text y) f va)
+      | "ometh" => return val (fns.callMethodO W e (opt x) (opt y) f va)
+      | "imeth" => return val (fns.callMethodId W e (opt x) (text y) f va)
+      | "mobj" => return val (fns.methodObjArgs W e (opt x) (opt y) va)
+      | "fobj" => return val (fns.functionObjArgs W e (opt x) va)
       | "check" => match opt (va.getD 0 .nul), text (va.getD 1 .nul) with
         | Option.none, some e => return throwX (.out ⟨"Boom", e, Option.none⟩)
         | Option.none, Option.none => return val (fns.check W (opt x) "place" .null)

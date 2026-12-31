@@ -181,10 +181,14 @@ theorem call_iff [Inhabited O] {c t : O} {kw : Option O} {K : Res E S (Ret O E) 
     rcases r with ⟨e | r, s⟩
     · exact Iff.rfl
     · exact ev_map
+theorem null_iff {e : Option E} {K : Res E S O → Prop} : NullAt e s K ↔ Ev (nullError_ e) s K := by
+  cases e with
+  | none => exact Iff.trans ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, nofun⟩⟩ ev_fail
+  | some e => exact Iff.trans ⟨fun g => g.2 e rfl, fun g => ⟨nofun, fun _ h => by cases h; exact g⟩⟩ ev_throw
 theorem array_iff {c : O} {l : List O} {K : Res E S O → Prop} : ArrayAt W c l s K ↔ Ev (make (W.newArr l) >>= fun a => vectorT_ W c (some ⟨a, 0⟩) l.length none) s K := made_iff fun a s => vec_iff
-theorem format_iff {c : Option O} {f : Option String} {va : List O} {K : Res E S O → Prop} : FormatAt W c f va s K ↔ Ev (callVa_ W c f va) s K := by
+theorem format_iff {x : Option E} {c : Option O} {f : Option String} {va : List O} {K : Res E S O → Prop} : FormatAt W x c f va s K ↔ Ev (callVa_ W x c f va) s K := by
   cases c with
-  | none => exact ev_fail
+  | none => exact null_iff
   | some c =>
     refine ev_if Iff.rfl vec_iff (ev_op fun l s => ?_)
     have other : ∀ l : List O, (∀ x, l ≠ [x]) → (((∀ x, l = [x] → W.isTuple x s = true → VecAt W c (some (W.itemsPtr x s)) (W.items x s).length none s K) ∧ (¬(∃ x, l = [x] ∧ W.isTuple x s = true) → ArrayAt W c l s K)) ↔ ArrayAt W c l s K) :=
@@ -195,12 +199,12 @@ theorem format_iff {c : Option O} {f : Option String} {va : List O} {K : Res E S
     | [x] =>
       refine Iff.trans ⟨fun g => ⟨g.1 x rfl, fun h => g.2 fun ⟨z, e, i⟩ => by cases e; rw [h] at i; cases i⟩, fun g => ⟨fun z e i => by cases e; exact g.1 i, fun h => g.2 (by cases i : W.isTuple x s; rfl; exact absurd ⟨x, rfl, i⟩ h)⟩⟩ (ev_bool' (b := W.isTuple x s) vec_iff array_iff)
 theorem attr_iff {c : O} {f : Option String} {va : List O} {K : Res E S O → Prop} : AttrAt W c f va s K ↔ Ev (callmethod_ W c f va) s K := ev_bool ev_fail format_iff
-theorem method_iff {N : Type} {get : O → N → Op E S O} {o : Option O} {n : Option N} {f : Option String} {va : List O} {K : Res E S O → Prop} :
-    MethodAt W get o n f va s K ↔ Ev (match o, n with | some o, some n => do let c ← op (get o n); callmethod_ W c f va | _, _ => nullError_) s K := by
+theorem method_iff {N : Type} {get : O → N → Op E S O} {x : Option E} {o : Option O} {n : Option N} {f : Option String} {va : List O} {K : Res E S O → Prop} :
+    MethodAt W get x o n f va s K ↔ Ev (match o, n with | some o, some n => do let c ← op (get o n); callmethod_ W c f va | _, _ => nullError_ x) s K := by
   cases o with
-  | none => exact Iff.trans ⟨fun g => g.1 (.inl rfl), fun g => ⟨fun _ => g, nofun⟩⟩ ev_fail
+  | none => exact Iff.trans ⟨fun g => g.1 (.inl rfl), fun g => ⟨fun _ => g, nofun⟩⟩ null_iff
   | some o => cases n with
-    | none => exact Iff.trans ⟨fun g => g.1 (.inr rfl), fun g => ⟨fun _ => g, fun _ _ _ => nofun⟩⟩ ev_fail
+    | none => exact Iff.trans ⟨fun g => g.1 (.inr rfl), fun g => ⟨fun _ => g, fun _ _ _ => nofun⟩⟩ null_iff
     | some n => exact Iff.trans ⟨fun g => g.2 o n rfl rfl, fun g => ⟨fun h => (by rcases h with h | h <;> cases h), fun _ _ e e' => by cases e; cases e'; exact g⟩⟩ (ev_op fun c s => attr_iff)
 theorem prepend_iff {c x : O} {a : Option Ptr} {n : Nat} {kw : Option O} {K : Res E S O → Prop} (h : 2 ^ 63 ≤ n → a ≠ none) : PrependAt W c x a n kw s K ↔ Ev (vectorPrepend_ W c x a n kw) s K := by
   by_cases f : 2 ^ 63 ≤ n
@@ -216,14 +220,14 @@ theorem prepend_iff {c x : O} {a : Option Ptr} {n : Nat} {kw : Option O} {K : Re
   · unfold vectorPrepend_; refine Iff.trans ?_ ev_withS; rw [if_neg (show ¬OFFSET ≤ n from f)]
     refine Iff.trans ⟨fun g => g.2 (Nat.not_le.1 f), fun g => ⟨fun _ _ h => absurd h f, fun _ => g⟩⟩ ?_
     exact ev_if Iff.rfl array_iff (made_iff fun a s => vec_iff)
-theorem vacall_iff {b c : Option O} {l : List O} {K : Res E S O → Prop} : ((c = none → NullAt s K) ∧ ∀ x, c = some x → ArrayAt W x (b.toList ++ l) s K) ↔ Ev (vacall_ W b c l) s K := by
+theorem vacall_iff {e : Option E} {b c : Option O} {l : List O} {K : Res E S O → Prop} : ((c = none → NullAt e s K) ∧ ∀ x, c = some x → ArrayAt W x (b.toList ++ l) s K) ↔ Ev (vacall_ W e b c l) s K := by
   refine Iff.trans opt_two ?_
   cases c
-  · exact ev_fail
+  · exact null_iff
   · exact array_iff
 
 theorem law : Law fns where
-  nullError s y := Iff.trans ev_fail ev_gives
+  nullError e s y := Iff.trans null_iff ev_gives
   check W c wh r s y := Iff.trans check_iff ev_gives
   slotResult t n a b := by cases a <;> cases b <;> simp [fns, slotResult_]
   notCallable W c s y := Iff.trans notCallable_iff ev_gives
@@ -268,28 +272,28 @@ theorem law : Law fns where
     · exact Iff.trans vec_iff ev_map
     · exact ev_bool ev_fail call_iff
   callPrepend W c x t k s y := Iff.trans (made_iff fun a s => dict_iff) ev_gives
-  callVa W c f l s y := Iff.trans format_iff ev_gives
-  callFunction W c f l s y := Iff.trans format_iff ev_gives
-  evalFunction W c f l s y := Iff.trans format_iff ev_gives
-  functionSizeT W c f l s y := Iff.trans format_iff ev_gives
+  callVa W e c f l s y _ := Iff.trans format_iff ev_gives
+  callFunction W e c f l s y _ := Iff.trans format_iff ev_gives
+  evalFunction W e c f l s y _ := Iff.trans format_iff ev_gives
+  functionSizeT W e c f l s y _ := Iff.trans format_iff ev_gives
   callmethod W c f l s y := Iff.trans attr_iff ev_gives
-  callMethod W o n f l s y := by
+  callMethod W e o n f l s y _ := by
     refine Iff.trans (method_iff (get := W.attrString)) (Iff.trans (iff_of_eq ?_) ev_gives)
     cases o <;> cases n <;> rfl
-  evalMethod W o n f l s y := by
+  evalMethod W e o n f l s y _ := by
     refine Iff.trans (method_iff (get := W.attrString)) (Iff.trans (iff_of_eq ?_) ev_gives)
     cases o <;> cases n <;> rfl
-  methodSizeT W o n f l s y := by
+  methodSizeT W e o n f l s y _ := by
     refine Iff.trans (method_iff (get := W.attrString)) (Iff.trans (iff_of_eq ?_) ev_gives)
     cases o <;> cases n <;> rfl
-  callMethodO W o n f l s y := by
+  callMethodO W e o n f l s y _ := by
     refine Iff.trans (method_iff (get := W.attr)) (Iff.trans (iff_of_eq ?_) ev_gives)
     cases o <;> cases n <;> rfl
-  callMethodId W o n f l s y := by
+  callMethodId W e o n f l s y _ := by
     refine Iff.trans (method_iff (get := W.attrId)) (Iff.trans (iff_of_eq ?_) ev_gives)
     cases o <;> cases n <;> rfl
   callMethodFormat W c f l s y := Iff.trans attr_iff ev_gives
-  vacall W b c l s y := Iff.trans vacall_iff ev_gives
+  vacall W e b c l s y _ := Iff.trans vacall_iff ev_gives
   vectorPrepend W c x a n k s y h := Iff.trans (prepend_iff h) ev_gives
   vectorMethod W n a k m s y h := by
     refine Iff.trans (ev_op (k := fun r => match r.1 with
@@ -302,12 +306,12 @@ theorem law : Law fns where
         exact Iff.trans ⟨fun g => g.2.1 rfl, fun g => ⟨nofun, fun _ => g, fun _ e ne => absurd (Option.some.inj e).symm ne⟩⟩ vec_iff
       · dsimp only; rw [if_neg e]
         exact Iff.trans ⟨fun g => g.2.2 o rfl e, fun g => ⟨nofun, fun h => absurd (Option.some.inj h) e, fun _ h _ => by cases h; exact g⟩⟩ (prepend_iff fun _ => nofun)
-  methodObjArgs W o n l s y := by
+  methodObjArgs W e o n l s y _ := by
     refine Iff.trans ?_ ev_gives
     cases o with
-    | none => exact Iff.trans ⟨fun g => g.1 (.inl rfl), fun g => ⟨fun _ => g, nofun⟩⟩ ev_fail
+    | none => exact Iff.trans ⟨fun g => g.1 (.inl rfl), fun g => ⟨fun _ => g, nofun⟩⟩ null_iff
     | some o => cases n with
-      | none => exact Iff.trans ⟨fun g => g.1 (.inr rfl), fun g => ⟨fun _ => g, fun _ _ _ => nofun⟩⟩ ev_fail
+      | none => exact Iff.trans ⟨fun g => g.1 (.inr rfl), fun g => ⟨fun _ => g, fun _ _ _ => nofun⟩⟩ null_iff
       | some n => exact Iff.trans ⟨fun g => g.2 o n rfl rfl, fun g => ⟨fun h => (by rcases h with h | h <;> cases h), fun _ _ e e' => by cases e; cases e'; exact g⟩⟩ (ev_op fun r s => array_iff)
-  functionObjArgs W c l s y := Iff.trans (vacall_iff (b := none) (l := l)) ev_gives
+  functionObjArgs W e c l s y _ := Iff.trans (vacall_iff (b := none) (l := l)) ev_gives
 end PyLean.CoreLibs.Cll

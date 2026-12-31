@@ -143,8 +143,8 @@ def gen_case(rng):
         six = [value() for _ in range(6)]
         o = rng.choice(["noargs", "one", "call", "call", "cfcall", "withkw", "object", "ptrcall", "new", "new", "function", "asdict", "fmt", "efmt", "sfmt", "meth", "emeth", "smeth", "ometh", "imeth", "mobj", "mobj", "fobj", "check"] + list(VALUES) * 2 + ["vmeth"] * 2)
         fmt = ["null"] if rng.random() < 0.08 else ["str", rng.choice(FMT)]
-        h = ["null"] if rng.random() < 0.04 else ["h", 0]
-        name = ["null"] if rng.random() < 0.04 else ["str", rng.choice(NAMES)]
+        h = ["null"] if rng.random() < 0.08 else ["h", 0]
+        name = ["null"] if rng.random() < 0.08 else ["str", rng.choice(NAMES)]
         names = rng.sample(["a", "b", "k", "é"], rng.randrange(0, 4))
         cut = rng.randrange(7)
         if f == ["f", 1] and o not in ("noargs", "function"):
@@ -164,13 +164,13 @@ def gen_case(rng):
         elif o == "asdict":
             ops.append([o, ["t", [["str", x] for x in names]], ["t", [value() for _ in names]], ["null"], []])
         elif o in ("fmt", "efmt", "sfmt"):
-            ops.append([o, ["null"] if rng.random() < 0.05 else f, ["null"], fmt, six])
+            ops.append([o, ["null"] if rng.random() < 0.12 else f, ["null"], fmt, six])
         elif o in ("meth", "emeth", "smeth", "ometh", "imeth"):
             ops.append([o, h, name, fmt, six])
         elif o == "mobj":
             ops.append([o, h, name, ["null"], six[:cut]])
         elif o == "fobj":
-            ops.append([o, ["null"] if rng.random() < 0.05 else f, ["null"], ["null"], six[:cut]])
+            ops.append([o, ["null"] if rng.random() < 0.12 else f, ["null"], ["null"], six[:cut]])
         elif o == "check":
             r = rng.random()
             ops.append([o, ["null"] if rng.random() < 0.3 else ["c", rng.randrange(3)], ["null"], ["null"], [["i", 4] if r < 0.6 else ["null"], ["str", "e"] if r > 0.3 else ["null"]]])
@@ -190,6 +190,9 @@ def gen_case(rng):
             else:
                 null = not names and rng.random() < 0.7
                 ops.append([o, f if o != "mktp" or f[0] != "f" else ["c", 1], ["t", args + [value() for _ in names]], ["null"] if null else ["t", [["str", x] for x in names]], [["i", len(args)], off]])
+    for o in ops:  # with NULL for an object, often an exception is set already, as when a C program hands on what a failed call gave it
+        null = o[0] in ("fmt", "efmt", "sfmt", "fobj") and o[1] == ["null"] or o[0] in ("meth", "emeth", "smeth", "ometh", "imeth", "mobj") and ["null"] in o[1:3]
+        o.append(rng.choice(["set", "é", ""]) if null and rng.random() < 0.6 else None)
     return {"mod": "corelibs", "fn": "cll.run", "cs": cs, "mods": mods, "attrs": attrs, "ops": ops}
 
 
@@ -226,7 +229,8 @@ def run_python(c):
             op, x = "call", type("N", (), {"__new__": x})
             S.named["N"] = [x]
         try:
-            r = shim.run(op, x, y, z, *rest)
+            pend = NUL if o[5] is None else Boom(o[5])
+            r = shim.run(op, x, y, z, *rest, pend)
             if isinstance(r, bool):
                 t = str(r)
             elif r[0] == "both":
@@ -238,6 +242,9 @@ def run_python(c):
             raise
         except Exception as e:
             t = "!%s: %s" % (type(e).__name__, e)
+            if pend is not NUL:
+                n = COUNT.setdefault("set, kept" if e is pend else "set, lost", [0, 0])
+                n[0] += 1
             if e.__cause__ is not None:
                 assert e.__cause__ is e.__context__
                 t += " <- %s: %s" % (type(e.__cause__).__name__, e.__cause__)

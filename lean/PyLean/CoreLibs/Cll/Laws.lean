@@ -9,7 +9,7 @@ namespace PyLean.CoreLibs.Cll
 open PyLean.CoreLibs.Blt PyLean.CoreLibs.Hamt
 
 structure Fns where
-  nullError : ∀ {O E S : Type}, L E S O
+  nullError : ∀ {O E S : Type}, Option E → L E S O
   check : ∀ {O E S : Type}, World O E S → Option O → String → Ret O E → L E S O
   slotResult : String → String → Bool → Bool → Option String
   notCallable : ∀ {O E S : Type}, World O E S → O → L E S O
@@ -31,22 +31,22 @@ structure Fns where
   callWithKw : ∀ {O E S : Type} [Inhabited O], World O E S → O → Option O → Option O → L E S (Ret O E)
   callObject : ∀ {O E S : Type} [Inhabited O], World O E S → O → Option O → L E S (Ret O E)
   callPrepend : ∀ {O E S : Type} [Inhabited O], World O E S → O → O → O → Option O → L E S O
-  callVa : ∀ {O E S : Type}, World O E S → Option O → Option String → List O → L E S O
-  callFunction : ∀ {O E S : Type}, World O E S → Option O → Option String → List O → L E S O
-  evalFunction : ∀ {O E S : Type}, World O E S → Option O → Option String → List O → L E S O
-  functionSizeT : ∀ {O E S : Type}, World O E S → Option O → Option String → List O → L E S O
+  callVa : ∀ {O E S : Type}, World O E S → Option E → Option O → Option String → List O → L E S O
+  callFunction : ∀ {O E S : Type}, World O E S → Option E → Option O → Option String → List O → L E S O
+  evalFunction : ∀ {O E S : Type}, World O E S → Option E → Option O → Option String → List O → L E S O
+  functionSizeT : ∀ {O E S : Type}, World O E S → Option E → Option O → Option String → List O → L E S O
   callmethod : ∀ {O E S : Type}, World O E S → O → Option String → List O → L E S O
-  callMethod : ∀ {O E S : Type}, World O E S → Option O → Option String → Option String → List O → L E S O
-  evalMethod : ∀ {O E S : Type}, World O E S → Option O → Option String → Option String → List O → L E S O
-  methodSizeT : ∀ {O E S : Type}, World O E S → Option O → Option String → Option String → List O → L E S O
-  callMethodO : ∀ {O E S : Type}, World O E S → Option O → Option O → Option String → List O → L E S O
-  callMethodId : ∀ {O E S : Type}, World O E S → Option O → Option String → Option String → List O → L E S O
+  callMethod : ∀ {O E S : Type}, World O E S → Option E → Option O → Option String → Option String → List O → L E S O
+  evalMethod : ∀ {O E S : Type}, World O E S → Option E → Option O → Option String → Option String → List O → L E S O
+  methodSizeT : ∀ {O E S : Type}, World O E S → Option E → Option O → Option String → Option String → List O → L E S O
+  callMethodO : ∀ {O E S : Type}, World O E S → Option E → Option O → Option O → Option String → List O → L E S O
+  callMethodId : ∀ {O E S : Type}, World O E S → Option E → Option O → Option String → Option String → List O → L E S O
   callMethodFormat : ∀ {O E S : Type}, World O E S → O → Option String → List O → L E S O
-  vacall : ∀ {O E S : Type}, World O E S → Option O → Option O → List O → L E S O
+  vacall : ∀ {O E S : Type}, World O E S → Option E → Option O → Option O → List O → L E S O
   vectorPrepend : ∀ {O E S : Type}, World O E S → O → O → Option Ptr → Nat → Option O → L E S O
   vectorMethod : ∀ {O E S : Type} [DecidableEq O], World O E S → O → Ptr → Nat → Option O → L E S O
-  methodObjArgs : ∀ {O E S : Type}, World O E S → Option O → Option O → List O → L E S O
-  functionObjArgs : ∀ {O E S : Type}, World O E S → Option O → List O → L E S O
+  methodObjArgs : ∀ {O E S : Type}, World O E S → Option E → Option O → Option O → List O → L E S O
+  functionObjArgs : ∀ {O E S : Type}, World O E S → Option E → Option O → List O → L E S O
 def fns : Fns where
   nullError := nullError_
   check := check_
@@ -150,17 +150,18 @@ def CallAt [Inhabited O] (W : World O E S) (c t : O) (kw : Option O) (s : S) (K 
     (W.callable c s = false → NotCallableAt W c s (valK K)) ∧ (W.callable c s = true → SlotAt W c t kw s (valK K)))
 /-- A new array of these objects, and the call with all of them -/
 def ArrayAt (W : World O E S) (c : O) (l : List O) (s : S) (K : Res E S O → Prop) : Prop := ∀ a s1, W.newArr l s = (a, s1) → VecAt W c (some ⟨a, 0⟩) l.length none s1 K
-def NullAt (s : S) (K : Res E S O → Prop) : Prop := Raises "SystemError" "null argument to internal routine" s K
+/-- NULL where an object is needed: the exception that is set already stays, and without one it is a SystemError. -/
+def NullAt (set : Option E) (s : S) (K : Res E S O → Prop) : Prop := (set = none → Raises "SystemError" "null argument to internal routine" s K) ∧ ∀ e, set = some e → K (.error (.out e), s)
 /-- NULL or an empty format is a call without arguments; one object that is a tuple stands for its items. -/
-def FormatAt (W : World O E S) (c : Option O) (format : Option String) (va : List O) (s : S) (K : Res E S O → Prop) : Prop := match c with
-  | none => NullAt s K
+def FormatAt (W : World O E S) (set : Option E) (c : Option O) (format : Option String) (va : List O) (s : S) (K : Res E S O → Prop) : Prop := match c with
+  | none => NullAt set s K
   | some c => (format.getD "" = "" → VecAt W c none 0 none s K) ∧ (format.getD "" ≠ "" → Asks (W.build (format.getD "") va s) K fun l s =>
     (∀ x, l = [x] → W.isTuple x s = true → VecAt W c (some (W.itemsPtr x s)) (W.items x s).length none s K) ∧ (¬(∃ x, l = [x] ∧ W.isTuple x s = true) → ArrayAt W c l s K))
 def AttrAt (W : World O E S) (c : O) (format : Option String) (va : List O) (s : S) (K : Res E S O → Prop) : Prop :=
-  (W.callable c s = false → Raises "TypeError" s!"attribute of type '{cut 200 (W.tpName c s)}' is not callable" s K) ∧ (W.callable c s = true → FormatAt W (some c) format va s K)
+  (W.callable c s = false → Raises "TypeError" s!"attribute of type '{cut 200 (W.tpName c s)}' is not callable" s K) ∧ (W.callable c s = true → FormatAt W none (some c) format va s K)
 /-- NULL for the object or the name is a SystemError; else the attribute is asked for by `get` and called. -/
-def MethodAt {N : Type} (W : World O E S) (get : O → N → Op E S O) (o : Option O) (name : Option N) (format : Option String) (va : List O) (s : S) (K : Res E S O → Prop) : Prop :=
-  (o = none ∨ name = none → NullAt s K) ∧ ∀ x n, o = some x → name = some n → Asks (get x n s) K fun c s => AttrAt W c format va s K
+def MethodAt {N : Type} (W : World O E S) (get : O → N → Op E S O) (set : Option E) (o : Option O) (name : Option N) (format : Option String) (va : List O) (s : S) (K : Res E S O → Prop) : Prop :=
+  (o = none ∨ name = none → NullAt set s K) ∧ ∀ x n, o = some x → name = some n → Asks (get x n s) K fun c s => AttrAt W c format va s K
 /-- x stands before the arguments: in the place before them with the flag, which gets back what it had, and else in a new array. -/
 def PrependAt (W : World O E S) (c x : O) (args : Option Ptr) (nargsf : Nat) (kw : Option O) (s : S) (K : Res E S O → Prop) : Prop :=
   let total := nargsf % 2 ^ 63 + (kw.elim 0 fun k => (W.items k s).length)
@@ -168,9 +169,9 @@ def PrependAt (W : World O E S) (c x : O) (args : Option Ptr) (nargsf : Nat) (kw
   (nargsf < 2 ^ 63 → (total = 0 → ArrayAt W c [x] s K) ∧ (total ≠ 0 → ∀ a s1, W.newArr (x :: read W args total s) s = (a, s1) → VecAt W c (some ⟨a, 0⟩) (nargsf % 2 ^ 63 + 1) kw s1 K))
 end
 
-/-- One field for each function -/
+/-- One field for each function. e is the exception that is set when the call begins; one is there only when an object is NULL, as when a C program hands on what a failed call gave it. -/
 structure Law (F : Fns) : Prop where
-  nullError : ∀ {O E S : Type} (s : S) (y : Res E S O), NullAt s (y = ·) ↔ Gives F.nullError s y
+  nullError : ∀ {O E S : Type} (e : Option E) (s : S) (y : Res E S O), NullAt e s (y = ·) ↔ Gives (F.nullError e) s y
   check : ∀ {O E S : Type} (W : World O E S) c wh r s y, CheckedAt W c wh r s (y = ·) ↔ Gives (F.check W c wh r) s y
   /-- The process ends with this text when success and exception do not fit; else the answer is 1. -/
   slotResult : ∀ type slot success raised, (success = raised → F.slotResult type slot success raised = some (if success = true then s!"Slot {slot} of type {type} succeeded with an exception set" else s!"Slot {slot} of type {type} failed without setting an exception")) ∧ (success ≠ raised → F.slotResult type slot success raised = none)
@@ -198,23 +199,23 @@ structure Law (F : Fns) : Prop where
     ((∃ d, k = some d ∧ W.isDict d s = false) → Raises "TypeError" "keyword list must be a dictionary" s (y = ·)) ∧ (¬(∃ d, k = some d ∧ W.isDict d s = false) → (a = none → DictAt W c none 0 k s (valK (y = ·))) ∧ ∀ t, a = some t → CallAt W c t k s (y = ·))) ↔ Gives (F.callWithKw W c a k) s y
   callObject : ∀ {O E S : Type} [Inhabited O] (W : World O E S) c a s y, ((a = none → VecAt W c none 0 none s (valK (y = ·))) ∧ ∀ t, a = some t → (W.isTuple t s = false → Raises "TypeError" "argument list must be a tuple" s (y = ·)) ∧ (W.isTuple t s = true → CallAt W c t none s (y = ·))) ↔ Gives (F.callObject W c a) s y
   callPrepend : ∀ {O E S : Type} [Inhabited O] (W : World O E S) c x t k s y, (∀ a s1, W.newArr (x :: W.items t s) s = (a, s1) → DictAt W c (some ⟨a, 0⟩) ((W.items t s).length + 1) k s1 (y = ·)) ↔ Gives (F.callPrepend W c x t k) s y
-  callVa : ∀ {O E S : Type} (W : World O E S) c f l s y, FormatAt W c f l s (y = ·) ↔ Gives (F.callVa W c f l) s y
-  callFunction : ∀ {O E S : Type} (W : World O E S) c f l s y, FormatAt W c f l s (y = ·) ↔ Gives (F.callFunction W c f l) s y
-  evalFunction : ∀ {O E S : Type} (W : World O E S) c f l s y, FormatAt W c f l s (y = ·) ↔ Gives (F.evalFunction W c f l) s y
-  functionSizeT : ∀ {O E S : Type} (W : World O E S) c f l s y, FormatAt W c f l s (y = ·) ↔ Gives (F.functionSizeT W c f l) s y
+  callVa : ∀ {O E S : Type} (W : World O E S) e c f l s y, (e = none ∨ c = none) → (FormatAt W e c f l s (y = ·) ↔ Gives (F.callVa W e c f l) s y)
+  callFunction : ∀ {O E S : Type} (W : World O E S) e c f l s y, (e = none ∨ c = none) → (FormatAt W e c f l s (y = ·) ↔ Gives (F.callFunction W e c f l) s y)
+  evalFunction : ∀ {O E S : Type} (W : World O E S) e c f l s y, (e = none ∨ c = none) → (FormatAt W e c f l s (y = ·) ↔ Gives (F.evalFunction W e c f l) s y)
+  functionSizeT : ∀ {O E S : Type} (W : World O E S) e c f l s y, (e = none ∨ c = none) → (FormatAt W e c f l s (y = ·) ↔ Gives (F.functionSizeT W e c f l) s y)
   callmethod : ∀ {O E S : Type} (W : World O E S) c f l s y, AttrAt W c f l s (y = ·) ↔ Gives (F.callmethod W c f l) s y
-  callMethod : ∀ {O E S : Type} (W : World O E S) o n f l s y, MethodAt W W.attrString o n f l s (y = ·) ↔ Gives (F.callMethod W o n f l) s y
-  evalMethod : ∀ {O E S : Type} (W : World O E S) o n f l s y, MethodAt W W.attrString o n f l s (y = ·) ↔ Gives (F.evalMethod W o n f l) s y
-  methodSizeT : ∀ {O E S : Type} (W : World O E S) o n f l s y, MethodAt W W.attrString o n f l s (y = ·) ↔ Gives (F.methodSizeT W o n f l) s y
-  callMethodO : ∀ {O E S : Type} (W : World O E S) o n f l s y, MethodAt W W.attr o n f l s (y = ·) ↔ Gives (F.callMethodO W o n f l) s y
-  callMethodId : ∀ {O E S : Type} (W : World O E S) o n f l s y, MethodAt W W.attrId o n f l s (y = ·) ↔ Gives (F.callMethodId W o n f l) s y
+  callMethod : ∀ {O E S : Type} (W : World O E S) e o n f l s y, (e = none ∨ o = none ∨ n = none) → (MethodAt W W.attrString e o n f l s (y = ·) ↔ Gives (F.callMethod W e o n f l) s y)
+  evalMethod : ∀ {O E S : Type} (W : World O E S) e o n f l s y, (e = none ∨ o = none ∨ n = none) → (MethodAt W W.attrString e o n f l s (y = ·) ↔ Gives (F.evalMethod W e o n f l) s y)
+  methodSizeT : ∀ {O E S : Type} (W : World O E S) e o n f l s y, (e = none ∨ o = none ∨ n = none) → (MethodAt W W.attrString e o n f l s (y = ·) ↔ Gives (F.methodSizeT W e o n f l) s y)
+  callMethodO : ∀ {O E S : Type} (W : World O E S) e o n f l s y, (e = none ∨ o = none ∨ n = none) → (MethodAt W W.attr e o n f l s (y = ·) ↔ Gives (F.callMethodO W e o n f l) s y)
+  callMethodId : ∀ {O E S : Type} (W : World O E S) e o n f l s y, (e = none ∨ o = none ∨ n = none) → (MethodAt W W.attrId e o n f l s (y = ·) ↔ Gives (F.callMethodId W e o n f l) s y)
   callMethodFormat : ∀ {O E S : Type} (W : World O E S) c f l s y, AttrAt W c f l s (y = ·) ↔ Gives (F.callMethodFormat W c f l) s y
-  vacall : ∀ {O E S : Type} (W : World O E S) b c l s y, ((c = none → NullAt s (y = ·)) ∧ ∀ x, c = some x → ArrayAt W x (b.toList ++ l) s (y = ·)) ↔ Gives (F.vacall W b c l) s y
+  vacall : ∀ {O E S : Type} (W : World O E S) e b c l s y, (e = none ∨ c = none) → (((c = none → NullAt e s (y = ·)) ∧ ∀ x, c = some x → ArrayAt W x (b.toList ++ l) s (y = ·)) ↔ Gives (F.vacall W e b c l) s y)
   /-- With the flag args is not NULL. -/
   vectorPrepend : ∀ {O E S : Type} (W : World O E S) c x a n k s y, (2 ^ 63 ≤ n → a ≠ none) → (PrependAt W c x a n k s (y = ·) ↔ Gives (F.vectorPrepend W c x a n k) s y)
   /-- The object is args[0], so there is one argument at least. An attribute is called without it, a function of the class with it, and a class method with the class in its place. -/
   vectorMethod : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) n (a : Ptr) k names s y, 1 ≤ k % 2 ^ 63 → (Asks (W.method (W.load a s) n s) (y = ·) (fun r s1 => (r.1 = none → VecAt W r.2 (some ⟨a.arr, a.off + 1⟩) (k - 1) names s1 (y = ·)) ∧
     (r.1 = some (W.load a s) → VecAt W r.2 (some a) (k % 2 ^ 63) names s1 (y = ·)) ∧ ∀ o, r.1 = some o → o ≠ W.load a s → PrependAt W r.2 o (some ⟨a.arr, a.off + 1⟩) (k - 1) names s1 (y = ·)) ↔ Gives (F.vectorMethod W n a k names) s y)
-  methodObjArgs : ∀ {O E S : Type} (W : World O E S) o n l s y, ((o = none ∨ n = none → NullAt s (y = ·)) ∧ ∀ x m, o = some x → n = some m → Asks (W.method x m s) (y = ·) fun r s => ArrayAt W r.2 (r.1.toList ++ l) s (y = ·)) ↔ Gives (F.methodObjArgs W o n l) s y
-  functionObjArgs : ∀ {O E S : Type} (W : World O E S) c l s y, ((c = none → NullAt s (y = ·)) ∧ ∀ x, c = some x → ArrayAt W x l s (y = ·)) ↔ Gives (F.functionObjArgs W c l) s y
+  methodObjArgs : ∀ {O E S : Type} (W : World O E S) e o n l s y, (e = none ∨ o = none ∨ n = none) → (((o = none ∨ n = none → NullAt e s (y = ·)) ∧ ∀ x m, o = some x → n = some m → Asks (W.method x m s) (y = ·) fun r s => ArrayAt W r.2 (r.1.toList ++ l) s (y = ·)) ↔ Gives (F.methodObjArgs W e o n l) s y)
+  functionObjArgs : ∀ {O E S : Type} (W : World O E S) e c l s y, (e = none ∨ c = none) → (((c = none → NullAt e s (y = ·)) ∧ ∀ x, c = some x → ArrayAt W x l s (y = ·)) ↔ Gives (F.functionObjArgs W e c l) s y)
 end PyLean.CoreLibs.Cll

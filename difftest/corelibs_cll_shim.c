@@ -119,7 +119,8 @@ static _Py_Identifier *ident(PyObject *n)
 }
 #define A(i) PyTuple_GET_ITEM(a, i)
 #define V A(4), A(5), A(6), A(7), A(8), A(9)
-/* run(op, x, y, z, six objects) */
+/* run(op, x, y, z, six objects, an exception that is set when the call begins) */
+#define S(call) (P(A(10)) ? PyErr_SetObject((PyObject *)Py_TYPE(A(10)), A(10)) : (void)0, done(call))
 static PyObject *run(PyObject *m, PyObject *a)
 {
     PyThreadState *ts = PyThreadState_Get();
@@ -134,17 +135,19 @@ static PyObject *run(PyObject *m, PyObject *a)
     if (is(op, "function")) return PyBool_FromLong(PyVectorcall_Function(x) != NULL);
     if (is(op, "asdict")) return done(_PyStack_AsDict(&PyTuple_GET_ITEM(y, 0), x));
     const char *f = z && PyUnicode_Check(z) ? PyUnicode_AsUTF8(z) : NULL;
-    if (is(op, "fmt")) return done(PyObject_CallFunction(x, f, V));
-    if (is(op, "efmt")) return done(PyEval_CallFunction(x, f, V));
-    if (is(op, "sfmt")) return done(_PyObject_CallFunction_SizeT(x, f, V));
-    if (is(op, "meth")) return done(PyObject_CallMethod(x, y ? PyUnicode_AsUTF8(y) : NULL, f, V));
-    if (is(op, "emeth")) return done(PyEval_CallMethod(x, y ? PyUnicode_AsUTF8(y) : NULL, f, V));
-    if (is(op, "smeth")) return done(_PyObject_CallMethod_SizeT(x, y ? PyUnicode_AsUTF8(y) : NULL, f, V));
-    if (is(op, "ometh")) return done(_PyObject_CallMethod(x, y, f, V));
-    if (is(op, "imeth")) return done(_PyObject_CallMethodId(x, y ? ident(y) : NULL, f, V));
+    const char *yn = y && PyUnicode_Check(y) ? PyUnicode_AsUTF8(y) : NULL;
+    if (is(op, "fmt")) return S(PyObject_CallFunction(x, f, V));
+    if (is(op, "efmt")) return S(PyEval_CallFunction(x, f, V));
+    if (is(op, "sfmt")) return S(_PyObject_CallFunction_SizeT(x, f, V));
+    if (is(op, "meth")) return S(PyObject_CallMethod(x, yn, f, V));
+    if (is(op, "emeth")) return S(PyEval_CallMethod(x, yn, f, V));
+    if (is(op, "smeth")) return S(_PyObject_CallMethod_SizeT(x, yn, f, V));
+    if (is(op, "ometh")) return S(_PyObject_CallMethod(x, y, f, V));
+    _Py_Identifier *yi = is(op, "imeth") && y ? ident(y) : NULL;
+    if (is(op, "imeth")) return S(_PyObject_CallMethodId(x, yi, f, V));
 #define U P(A(4)), P(A(5)), P(A(6)), P(A(7)), P(A(8)), P(A(9)), NULL
-    if (is(op, "mobj")) return done(PyObject_CallMethodObjArgs(x, y, U));
-    if (is(op, "fobj")) return done(PyObject_CallFunctionObjArgs(x, U));
+    if (is(op, "mobj")) return S(PyObject_CallMethodObjArgs(x, y, U));
+    if (is(op, "fobj")) return S(PyObject_CallFunctionObjArgs(x, U));
     if (is(op, "check")) {
         PyObject *v = P(A(4)), *e = P(A(5));
         if (e) PyErr_SetObject((PyObject *)Py_TYPE(e), e);
