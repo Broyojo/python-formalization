@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/structmember.c	13	member_get_object	FAITHFUL	yes	yes	yes	The same object, or NULL with the uncut AttributeError with the full class name.
+Python/structmember.c	25	_PyMember_GetOffset	FAITHFUL	yes	yes	yes	Offset, and with _Py_AFTER_ITEMS the size of the items rounded up to 8, are fixed.
+Python/structmember.c	36	PyMember_GetOne	HOLLOW	yes	no	yes	The law assumes 8 bytes from the member's start to the end of the object for every type, so a small last member is left out, e.g. typing.TypeVar('T').__contravariant__ (1 byte at 73 of 80) or the second of two C ints (at 20 of 24).
+Python/structmember.c	156	PyMember_SetOne	FAITHFUL	yes	yes	yes	Every type has its conversion, stored bytes, warning condition and exception, and the law needs only the k bytes of the member (the frame sentence on 8 bytes should go).

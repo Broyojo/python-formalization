@@ -1,0 +1,3 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/pystrcmp.c	7	PyOS_mystrnicmp	FAITHFUL	yes	yes	yes	First difference, end or last byte of size gives the exact unsigned difference; size 0 and negative sizes are fixed.
+Python/pystrcmp.c	22	PyOS_mystricmp	FAITHFUL	yes	yes	yes	The exact difference at the first differing byte or end, with only A-Z folded.

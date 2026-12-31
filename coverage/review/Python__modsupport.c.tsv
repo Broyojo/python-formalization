@@ -1,0 +1,27 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/modsupport.c	15	_Py_convert_optional_to_ssize_t	FAITHFUL	yes	yes	yes	None, __index__ and the 200-byte TypeError are fixed with target and state, also -1 with an exception that is set.
+Python/modsupport.c	38	_Py_convert_optional_to_non_negative_ssize_t	FAITHFUL	yes	yes	yes	The law fixes the ValueError below 0 with the number already written, and every failure of the first converter.
+Python/modsupport.c	54	countformat	FAITHFUL	yes	yes	yes	The law fixes the stop, the items at depth 0 and the SystemError independently of the loop, including levels below 0.
+Python/modsupport.c	106	check_end	FAITHFUL	yes	yes	yes	The passed separators, the place behind endchar or at the NUL, and the unchanged place on failure are all fixed.
+Python/modsupport.c	125	do_ignore	FAITHFUL	yes	yes	yes	n values made with no exception set, the old one put back behind each, no memory for the tuple, and a failing end are as in C.
+Python/modsupport.c	149	do_mkdict	FAITHFUL	yes	yes	yes	Odd n, NULL key, NULL value and failing PyDict_SetItem each leave the right number of values (n-i-1 or n-i-2) to do_ignore.
+Python/modsupport.c	195	do_mklist	FAITHFUL	yes	yes	yes	Negative n, no memory, the i-th value NULL and the failing end are fixed with place, arguments and state.
+Python/modsupport.c	225	do_mkstack	FAITHFUL	yes	yes	yes	Same loop on the array, with -1 for negative n and the rest read after a NULL value.
+Python/modsupport.c	257	do_mktuple	FAITHFUL	yes	yes	yes	Negative n, no memory, the i-th value NULL and the failing end are fixed with place, arguments and state.
+Python/modsupport.c	286	do_mkvalue	FAITHFUL	yes	yes	yes	Every case label has a clause with the C type that is read, # and & forms, NULL pointers, and both SystemErrors.
+Python/modsupport.c	496	Py_BuildValue	FAITHFUL	yes	yes	yes	Own conjunct for bad format, no item, one item and several items, as in va_build_value().
+Python/modsupport.c	507	_Py_BuildValue_SizeT	FAITHFUL	yes	yes	yes	Own conjunct with the same four cases; the body is the same as that of Py_BuildValue().
+Python/modsupport.c	518	Py_VaBuildValue	FAITHFUL	yes	yes	yes	Own conjunct with the same four cases for the forwarding body.
+Python/modsupport.c	524	_Py_VaBuildValue_SizeT	FAITHFUL	yes	yes	yes	Own conjunct with the same four cases for the forwarding body.
+Python/modsupport.c	530	va_build_value	FAITHFUL	yes	yes	yes	Count below 0, 0, 1 and above are fixed, with the text behind a single item unchecked as in C.
+Python/modsupport.c	553	_Py_VaBuildStack	FAITHFUL	yes	yes	yes	Array choice, MemoryError and each write or non-write of *p_nargs follow the C body, though the test cannot see them.
+Python/modsupport.c	602	PyModule_AddObjectRef	FAITHFUL	yes	yes	yes	The four branches stand in C order with their texts, and the dict call keeps name, value and failure.
+Python/modsupport.c	630	PyModule_Add	FAITHFUL	yes	yes	yes	The result of PyModule_AddObjectRef() and then one Py_DECREF in both outcomes, none for NULL.
+Python/modsupport.c	638	PyModule_AddObject	FAITHFUL	yes	yes	yes	The Py_DECREF comes only after success, and the result is that of PyModule_AddObjectRef().
+Python/modsupport.c	648	PyModule_AddIntConstant	FAITHFUL	yes	yes	yes	The new int goes through PyModule_Add(), with NULL and the exception when it cannot be made.
+Python/modsupport.c	654	PyModule_AddStringConstant	FAITHFUL	yes	yes	yes	The decoded str goes through PyModule_Add(), and a decoding failure stays or yields to the TypeError for a non-module.
+Python/modsupport.c	660	PyModule_AddType	FAITHFUL	yes	yes	yes	Readiness first with its failure, then the name behind the last dot read from the ready class.
+Python/modsupport.c	672	_abiinfo_raise	FAITHFUL	yes	yes	yes	Name, separator and text are fixed with every failing writer step and the UnicodeDecodeError of the name.
+Python/modsupport.c	706	PyABIInfo_Check	FAITHFUL	yes	yes	yes	All refusals, their order and texts match the C for a GIL build, including abi_version 0 and X.Y at both ends.
+Python/modsupport.c	790	Py_PACK_FULL_VERSION	FAITHFUL	yes	yes	yes	The sum with each part cut to 8 or 4 bits holds for all five ints, negative ones included.
+Python/modsupport.c	797	Py_PACK_VERSION	FAITHFUL	yes	yes	yes	The same number with the three last parts 0, for all ints.

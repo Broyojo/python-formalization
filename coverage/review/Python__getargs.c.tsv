@@ -14,12 +14,12 @@ Python/getargs.c	236	cleanreturn	FAITHFUL	yes	yes	yes	Nothing after a success, e
 Python/getargs.c	256	vgetargs1_impl	FAITHFUL	yes	yes	yes	Scan with nesting, bar, name, message and fatal errors, memory, old and new style, each count text, failures and trailing character match C line by line
 Python/getargs.c	413	vgetargs1	FAITHFUL	yes	yes	yes	Old style without a stack, new style with the check for a tuple; NULL in the new style is a mark that no entry point reaches
 Python/getargs.c	440	seterror	FAITHFUL	yes	yes	yes	Exception already set, message, name, place with its three stops, cuts, and SystemError or TypeError are fixed
-Python/getargs.c	501	converttuple	HOLLOW	yes	no	yes	The law is right, but 'When a call has raised, no message is written' is false: for '(ii)' and a sequence whose __len__() raises, C (and the entry itself, a sentence earlier) writes 'must be sequence of length 2, not -1' with the exception set
-Python/getargs.c	632	convertitem	HOLLOW	yes	no	yes	The law is right, but the entry's 'When a call has raised, no message is written' is false for the unit 'y*' with 5, where getbuffer() has raised and convertitem() hands on 'must be bytes-like object, not int'
+Python/getargs.c	501	converttuple	HOLLOW	yes	no	yes	The mended sentence 'An exception of a call stays set, also when a message is written beside it ... the caller sees that exception and not the message' is false for a w* item: '(w*):f' with (b'x',) drops the BufferError and tells "f() argument 1, item 0 must be read-write bytes-like object, not bytes"; the law is right.
+Python/getargs.c	632	convertitem	HOLLOW	yes	no	yes	Same sentence, false for the unit w*: 'w*:f' with b'x' clears the BufferError of PyObject_GetBuffer() (:1359) and the caller sees "f() argument 1 must be read-write bytes-like object, not bytes"; the law is right.
 Python/getargs.c	663	_PyArg_BadArgument	FAITHFUL	yes	yes	yes	The whole text with its four cuts and None is fixed
 Python/getargs.c	673	converterr	FAITHFUL	yes	yes	yes	Both forms with their cuts in bytes and the size of the buffer are fixed
 Python/getargs.c	690	convertcharerr	FAITHFUL	yes	yes	yes	The whole text with its cuts and the size of the buffer is fixed
-Python/getargs.c	712	convertsimple	HOLLOW	yes	no	yes	The law is right, but two English sentences are false: 'i' with 2**63 is an OverflowError 'Python int too large to convert to C long', not 'signed integer is greater than maximum'; and 'y*' with 5 writes 'must be bytes-like object, not int' into msgbuf although an exception is set, against 'A failure writes no message when it has set an exception'
+Python/getargs.c	712	convertsimple	FAITHFUL	yes	yes	yes	Both sentences named by the last review are true now (2**63 gives the text of PyLong_AsLong(), a message beside an exception is said), w* is told as an exception that is replaced, and the law fixes each unit.
 Python/getargs.c	1384	convertbuffer	FAITHFUL	yes	yes	yes	*p is NULL first, the test for bf_releasebuffer, the buffer and its release are fixed with both error texts; that errmsg is written beside the exception is only in the law
 Python/getargs.c	1406	getbuffer	FAITHFUL	yes	yes	yes	Both outcomes of PyObject_GetBuffer() are fixed with the exception, the text and the state
 Python/getargs.c	1639	PyArg_ValidateKeywordArguments	FAITHFUL	yes	yes	yes	No dict, a key that is no str, and the good case, subclasses included, are fixed with their texts
@@ -30,3 +30,28 @@ Python/getargs.c	2920	_PyArg_UnpackStack	FAITHFUL	yes	yes	yes	Hands everything t
 Python/getargs.c	2943	_PyArg_NoKeywords	FAITHFUL	yes	yes	yes	NULL, wrong type with line 2949, empty and not empty are fixed
 Python/getargs.c	2962	_PyArg_NoPositional	FAITHFUL	yes	yes	yes	NULL, wrong type with line 2967, empty and not empty are fixed
 Python/getargs.c	2979	_PyArg_NoKwnames	FAITHFUL	yes	yes	yes	NULL, empty and not empty are fixed, and the name is rightly not cut
+Python/getargs.c	150	PyArg_ParseArrayAndKeywords	FAITHFUL	yes	yes	yes	The check, its line 160 and the hand-over of nargs, kwnames, format and names are fixed by the law; the English leaves out that a NULL format or kwlist is refused too (note).
+Python/getargs.c	1422	PyArg_ParseTupleAndKeywords	FAITHFUL	yes	yes	yes	The four refusals with line 1435 and the call of the common body are fixed.
+Python/getargs.c	1446	_PyArg_ParseTupleAndKeywords_SizeT	FAITHFUL	yes	yes	yes	The four refusals with line 1459 and the call of the common body are fixed.
+Python/getargs.c	1472	PyArg_VaParseTupleAndKeywords	FAITHFUL	yes	yes	yes	The four refusals with line 1485 and the call of the common body are fixed.
+Python/getargs.c	1497	_PyArg_VaParseTupleAndKeywords_SizeT	FAITHFUL	yes	yes	yes	The four refusals with line 1510 and the call of the common body are fixed.
+Python/getargs.c	1522	_PyArg_ParseTupleAndKeywordsFast	FAITHFUL	yes	yes	yes	One call of vgetargskeywordsfast(); the law states the whole result.
+Python/getargs.c	1536	_PyArg_ParseTupleAndKeywordsFast_SizeT	FAITHFUL	yes	yes	yes	One call of vgetargskeywordsfast(); the law states the whole result.
+Python/getargs.c	1549	_PyArg_ParseStackAndKeywords	FAITHFUL	yes	yes	yes	One call of vgetargskeywordsfast_impl() without a dict; the law states the whole result.
+Python/getargs.c	1562	_PyArg_ParseStackAndKeywords_SizeT	FAITHFUL	yes	yes	yes	One call of vgetargskeywordsfast_impl() without a dict; the law states the whole result.
+Python/getargs.c	1576	error_unexpected_keyword_arg	FAITHFUL	yes	yes	yes	Order, non-str keyword, both texts with and without suggestion and name, the dropped and the kept exceptions and the last text are fixed.
+Python/getargs.c	1657	find_keyword_str	FAITHFUL	yes	yes	yes	The first name with the text and its value, or NULL, is fixed.
+Python/getargs.c	1673	vgetargskeywords_impl	HOLLOW	yes	no	yes	The English says that a second '|', a '|' behind '$' and a second '$' are the SystemErrors '(| specified twice)', '($ before |)' and '($ specified twice)', but only one of each is looked at before a parameter: '||i' with (1,) gives 'argument 1 (impossible<bad format char>)' and with () the call succeeds; the law is right.
+Python/getargs.c	2015	vgetargskeywords	FAITHFUL	yes	yes	yes	One call with the items and the size of the tuple and no kwnames; fixed by the law.
+Python/getargs.c	2026	scan_keywords	FAITHFUL	yes	yes	yes	Both counts and the SystemError for an empty name behind another are fixed.
+Python/getargs.c	2047	parse_format	HOLLOW	yes	no	yes	Same false sentence ('two '|', '|' behind '$', two '$'' with the same SystemErrors): '||i' or 'i$|i' gives "impossible<bad format char>: '|i'", since only one mark of each kind is taken before a parameter; the law is right.
+Python/getargs.c	2128	new_kwtuple	FAITHFUL	yes	yes	yes	Order, range, interning and both failures are fixed.
+Python/getargs.c	2150	_parser_init	FAITHFUL	yes	yes	yes	Order of names, format and tuple, the other interpreter, all fields, the list and an unchanged parser after a failure are fixed.
+Python/getargs.c	2227	parser_init	FAITHFUL	yes	yes	yes	Once after a success, again after a failure, is fixed.
+Python/getargs.c	2233	parser_clear	FAITHFUL	yes	yes	yes	Each field, an owned and a given tuple and the name are fixed.
+Python/getargs.c	2254	find_keyword	FAITHFUL	yes	yes	yes	Identity in all names first, then the text, is fixed.
+Python/getargs.c	2280	vgetargskeywordsfast_impl	FAITHFUL	yes	yes	yes	All checks in order, the loop, the early success, the texts, both searches behind the loop and the clean-up are fixed.
+Python/getargs.c	2495	vgetargskeywordsfast	FAITHFUL	yes	yes	yes	The refusals with line 2505 and the hand-over are fixed.
+Python/getargs.c	2519	_PyArg_UnpackKeywords	FAITHFUL	yes	yes	yes	The short way, all limits with minpos, maxpos, minkw and varpos, each written place of buf, the texts and the early end are fixed.
+Python/getargs.c	2698	skipitem	FAITHFUL	yes	yes	yes	The law is a table of the documented units read with a count of open tuples, and fixes the rest, the arguments and the three messages.
+Python/getargs.c	2996	_PyArg_Fini	FAITHFUL	yes	yes	yes	Each parser of the list is cleared and unlinked, the list is empty and the others are the same.
