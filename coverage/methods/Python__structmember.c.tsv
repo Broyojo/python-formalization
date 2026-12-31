@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
 Python/structmember.c	13	22	member_get_object	member_get_object(const char *addr, const char *obj_addr, PyMemberDef *l)	modelled	structmember-place	
 Python/structmember.c	25	33	_PyMember_GetOffset	_PyMember_GetOffset(PyObject *obj, PyMemberDef *mp)	modelled	structmember-place	
-Python/structmember.c	36	147	PyMember_GetOne	PyMember_GetOne(const char *obj_addr, PyMemberDef *l)	todo		withdrawn: The law assumes 8 bytes from the member's start to the end of the object for every type, so a small last member is left out, e.g. typing.TypeVar('T').__contravariant__ (1 byte at 73 of 80) or the second of two C ints (at 20 of 24).; entries were structmember-get
+Python/structmember.c	36	147	PyMember_GetOne	PyMember_GetOne(const char *obj_addr, PyMemberDef *l)	todo	structmember-get	awaiting re-review: the law asks only for the bytes that the type reads
 Python/structmember.c	156	392	PyMember_SetOne	PyMember_SetOne(char *addr, PyMemberDef *l, PyObject *v)	modelled	structmember-set	

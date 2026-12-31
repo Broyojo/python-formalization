@@ -126,17 +126,26 @@ def member(g, rng, strs):
     size, item = rng.choice([(0, 0), (0, 8), (1, 8), (3, 1), (3, 3), (5, 2), (2, 4), (7, 7), (1, 1)])
     flags = (16 if rng.random() < 0.3 else 0) | (rng.random() < 0.05) | (8 if rng.random() < 0.04 else 0) | rng.choice([0, 0, 0, 2, 4])
     offset = HEAD + rng.randrange(0, 40 // k) * k
-    mem = [0] * HEAD + [rng.choice([0, 1, 97, 127, 128, 255, 255, rng.randrange(256)]) for _ in range(LONG - HEAD - 8)] + [0] * 8
+    mem = [0] * HEAD + [rng.choice([0, 1, 97, 127, 128, 255, 255, rng.randrange(256)]) for _ in range(LONG - HEAD)]
+    if t == 13:
+        mem[-1] = 0
+    if rng.random() < 0.3:
+        # the last member of the object: its bytes are the last ones, also behind the items
+        offset = LONG - k - (size * item + 7) // 8 * 8 * (flags >> 4 & 1)
     pointers = []
     op = "get" if rng.random() < 0.4 else "set"
     if t == 13 and rng.random() < 0.7:
         # a text at each place where the member can be
         s = rng.choice(TEXTS[:9])
         offset = HEAD + rng.randrange(40)
-        for p in range(offset, LONG - 8, 1):
-            mem[p] = (s + b"\0")[(p - offset) % (len(s) + 1)]
+        if rng.random() < 0.3:
+            # the NUL is the last byte of the object
+            offset = LONG - len(s) - 1 - (size * item + 7) // 8 * 8 * (flags >> 4 & 1)
+        for p in range(offset, LONG):
+            mem[p] = (s + b"\0")[(p - LONG) % (len(s) + 1)]
+        mem[-1] = 0
     if t in (5, 6, 16):
-        for p in range(HEAD, LONG - 8, 8):
+        for p in range(HEAD, LONG, 8):
             w = rng.random()
             if w < 0.35:
                 a = 0

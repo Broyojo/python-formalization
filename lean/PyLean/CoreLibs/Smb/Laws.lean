@@ -96,13 +96,17 @@ def fns : Fns where
   ncmp := mystrnicmp_
   icmp := mystricmp_
 
-/-- The memory of the object has bytes, and the 8 bytes from p on belong to it. -/
-def Inside (p : Nat) (s : St O S) : Prop := p + 8 ≤ (raw s).length ∧ ∀ b ∈ raw s, b < 256
+/-- How many bytes PyMember_GetOne() reads at the member for a type: none for Py_T_STRING_INPLACE (13; it has a NUL, as the field inplace says), `_Py_T_NONE` (20) and an unknown type -/
+def reads : Nat → Nat
+  | 7 => 1 | 8 => 1 | 9 => 1 | 14 => 1 | 0 => 2 | 10 => 2 | 1 => 4 | 3 => 4 | 11 => 4
+  | 2 => 8 | 4 => 8 | 5 => 8 | 6 => 8 | 12 => 8 | 16 => 8 | 17 => 8 | 18 => 8 | 19 => 8 | _ => 0
+/-- The memory of the object has bytes, and those that are read at p belong to it; with Py_RELATIVE_OFFSET none is read. -/
+def Inside (m : Member) (p : Nat) (s : St O S) : Prop := (m.flags.testBit 3 = false → p + reads m.type ≤ (raw s).length) ∧ ∀ b ∈ raw s, b < 256
 structure Law (F : Fns) : Prop where
   offset : ∀ {O : Type} (ob : Ob O) m, Place ob m (F.offset ob m)
   object : ∀ {O S : Type} (W : World O S) ob m p s, (pointer p s = 0 → F.object W ob m p s = (none, s.format "AttributeError" (cs "'" ++ W.fullName ob.self s ++ cs "' object has no attribute '" ++ m.name ++ cs "'"))) ∧
     (pointer p s ≠ 0 → F.object W ob m p s = (some (W.obj (pointer p s)), s))
-  get : ∀ {O S : Type} (W : World O S) ob m s p, Place ob m p → Inside p s → GetAt W ob m p s (F.get W ob m s)
+  get : ∀ {O S : Type} (W : World O S) ob m s p, Place ob m p → Inside m p s → GetAt W ob m p s (F.get W ob m s)
   set : ∀ {O S : Type} (W : World O S) ob m v s p, Place ob m p → SetAt W m p v s (F.set W ob m v s)
   /-- a and b are strings without a NUL in them; a negative size acts as 1. -/
   ncmp : ∀ a b size, 0 ∉ a → 0 ∉ b → (size = 0 → F.ncmp a b size = 0) ∧ (size ≠ 0 → CmpAt a b (some (max 1 size).toNat) (F.ncmp a b size))

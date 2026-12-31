@@ -25,7 +25,7 @@ def num (y : Option (Val Nat) × R) : Int := match y.1 with | some (.int n) => n
 abbrev Set := ∀ {O S : Type}, World O S → Ob O → Member → Option O → St O S → Bool × St O S
 abbrev Get := ∀ {O S : Type}, World O S → Ob O → Member → St O S → Option (Val O) × St O S
 theorem at_ {F : Fns} (q : Law F) (m : Member) (v : Option Nat) (s : R) : SetAt W0 m (getOffset_ ob0 m) v s (F.set W0 ob0 m v s) := q.set _ _ _ _ _ _ (place_eq ..)
-theorem get_ {F : Fns} (q : Law F) (m : Member) (s : R) (h : getOffset_ ob0 m + 8 ≤ (raw s).length ∧ ∀ b ∈ raw s, b < 256) : GetAt W0 ob0 m (getOffset_ ob0 m) s (F.get W0 ob0 m s) := q.get _ _ _ _ _ (place_eq ..) h
+theorem get_ {F : Fns} (q : Law F) (m : Member) (s : R) (h : (m.flags.testBit 3 = false → getOffset_ ob0 m + reads m.type ≤ (raw s).length) ∧ ∀ b ∈ raw s, b < 256) : GetAt W0 ob0 m (getOffset_ ob0 m) s (F.get W0 ob0 m s) := q.get _ _ _ _ _ (place_eq ..) h
 theorem wr {p k : Nat} {n : Int} {s : R} {K : R → Prop} (h : Write p k n s K) (l : p + k ≤ (raw s).length) : K (store s p (bytes k n)) :=
   h l _ _ ((is_iff ..).2 rfl) (store_poke p _ s (by rw [bytes_len]; exact l))
 theorem nm {r : Except (Exc Nat) Int × R} {E : R → Prop} {K : Int → R → Prop} {v : Int} {s : R} (h : Num r E K) (e : r = (.ok v, s)) (c : ¬(v = -1 ∧ s.cur ≠ none)) : K v s := (h.2 v s e).2 c
@@ -88,6 +88,12 @@ theorem get_wrong20 : ¬Law { fns with get := get' 6 (as 16) } := fun q => absur
 theorem get_wrong21 : ¬Law { fns with get := get' 16 (as 6) } := fun q => absurd (congrArg (·.1) (((get_ q (M 16) (mem []) (by decide)).objectEx (by decide) rfl).1 (by decide))) (by decide +kernel)
 theorem get_wrong22 : ¬Law { fns with get := get' 15 (as 20) } := fun q => absurd (congrArg (·.1) ((get_ q (M 15) (mem []) (by decide)).other (by decide) (.inl rfl))) (by decide +kernel)
 theorem get_wrong23 : ¬Law { fns with get := get' 20 (as 15) } := fun q => absurd (congrArg (·.1) ((get_ q (M 20) (mem []) (by decide)).none_ (by decide) rfl)) (by decide +kernel)
+
+/-- a small member is read only when 8 bytes follow it: the last char of an object, the last C int -/
+def roomy : Get := fun W ob m s => if getOffset_ ob m + 8 ≤ (raw s).length then getOne_ W ob m s else (none, s)
+def short (l : B) : R := { cur := none, mem := [(0, .room (List.replicate 8 9 ++ l))], out := {} }
+theorem get_wrong24 : ¬Law { fns with get := get' 14 roomy } := fun q => absurd (congrArg (·.1) ((get_ q (M 14) (short [1]) (by decide)).bool (by decide) rfl)) (by decide +kernel)
+theorem get_wrong25 : ¬Law { fns with get := get' 1 roomy } := fun q => absurd (int_ ((get_ q (M 1) (short [5, 0, 0, 0]) (by decide)).int (by decide) (1, 4, -2147483648, 2147483647) (by decide) rfl)) (by decide +kernel)
 
 /-! ### PyMember_SetOne() -/
 def set' (t : Nat) (G : Set) : Set := fun W ob m v s => if m.type = t then G W ob m v s else setOne_ W ob m v s

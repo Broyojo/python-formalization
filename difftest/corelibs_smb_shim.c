@@ -16,7 +16,8 @@ static PyObject *member(PyObject *self, PyObject *args)
     PyType_Spec spec = {PyUnicode_AsUTF8(A(1)), sizeof(PyVarObject), (int)N(2), Py_TPFLAGS_DEFAULT, slots};
     PyObject *type = PyType_FromSpec(&spec);
     if (type == NULL) return NULL;
-    memset(&block, 0, sizeof block);
+    memset(&block, 0xAA, sizeof block);
+    memset(&block, 0, sizeof(PyVarObject));
     Py_SET_REFCNT((PyObject *)&block, 1000);
     Py_SET_TYPE((PyObject *)&block, (PyTypeObject *)type);
     Py_SET_SIZE(&block.head, N(3));

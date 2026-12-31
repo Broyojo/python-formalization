@@ -208,7 +208,7 @@ def byName_ (kwargs kwnames : Option O) (kwstack : List O) (name : T) (s : St O 
 
 section
 variable (fname msg : Option T) (nargs pos len : Nat)
-/-- '|' and '$' before the parameter i (:1766-1822) -/
+/-- '|' and '$' before the parameter i (:1760-1823) -/
 def bar_ (i : Nat) (l : Loc O) (s : St O S) : Next (Loc O) O S :=
   if l.k.f.headD '\x00' = '|' then
     if l.min.isSome = true then .ret (l.fail W (sys "Invalid format string (| specified twice)" s))
@@ -230,7 +230,7 @@ variable [DecidableEq O] (kwargs kwnames : Option O) (args kwstack : List O)
 def pass_ (l : Loc O) (s : St O S) : Next (Loc O) O S := match skip_ l.k.f l.k.va with
   | .error m => .ret (l.fail W (skipErr_ m l.k.f s))
   | .ok (f, va) => .go { l with k := { l.k with f := f, va := va } } s
-/-- The parameter i with its name, behind '|' and '$' (:1823-1889) -/
+/-- The parameter i with its name, behind '|' and '$' (:1824-1892) -/
 def param_ (i : Nat) (name : T) (l : Loc O) (s : St O S) : Next (Loc O) O S :=
   if isEnd l.k.f = true then .ret (l.fail W (moreKeys_ len i s))
   else if l.skip = true then pass_ W l s
@@ -250,7 +250,7 @@ def param_ (i : Nat) (name : T) (l : Loc O) (s : St O S) : Next (Loc O) O S :=
       | (.ok (some a), s) => conv a { l with nkw := l.nkw - 1 } s
       | (.ok none, s) => without l s
     else without l s
-/-- The loop (:1765-1890), from the parameter i on: what the function returns, or i and the variables behind it -/
+/-- The loop (:1759-1893), from the parameter i on: what the function returns, or i and the variables behind it -/
 def loop_ : Nat → List T → Loc O → St O S → (Bool × St O S) ⊕ (Nat × Loc O × St O S)
   | i, [], l, s => .inr (i, l, s)
   | i, name :: names, l, s => match bar_ W i l s with

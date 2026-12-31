@@ -105,7 +105,7 @@ variable [DecidableEq O] (kwargs kwnames : Option O) (kwstack : List O)
 def byKey_ (keyword : O) (s : St O S) : Except (Exc O) (Option O) × St O S := match kwargs with
   | some d => W.getItem d keyword s
   | none => (.ok (match kwnames with | some n => find_ W n kwstack keyword s | none => none), s)
-/-- The names of the parameters that have a positional argument (:2456-2482, :2659-2685) -/
+/-- The names of the parameters that have a positional argument (:2461-2485, :2664-2688) -/
 def bothKeys_ (fname : Option T) : Nat → List O → St O S → Except (St O S) (St O S)
   | _, [], s => .ok s
   | i, key :: keys, s => match byKey_ W kwargs kwnames kwstack key s with
@@ -114,7 +114,7 @@ def bothKeys_ (fname : Option T) : Nat → List O → St O S → Except (St O S)
     | (.ok none, s) => bothKeys_ fname (i + 1) keys s
 def countKw (s : St O S) : Nat := (keysOf W kwargs kwnames s).length
 
-/-- The loop of vgetargskeywordsfast_impl() (:2378-2452), from the parameter i on, of which n are left: what the function returns, or the place, the number of keywords that are left -/
+/-- The loop of vgetargskeywordsfast_impl() (:2378-2457), from the parameter i on, of which n are left: what the function returns, or the place, the number of keywords that are left -/
 def fastLoop_ (x : Parser O) (keys : List O) (nargs : Nat) (args : List O) : Nat → Nat → Cur O → Nat → St O S → (Bool × St O S) ⊕ (Cur O × Nat × St O S)
   | 0, _, k, nkw, s => .inr (k, nkw, s)
   | n + 1, i, k, nkw, s =>
@@ -185,7 +185,7 @@ section
 variable [DecidableEq O] (kwargs kwnames : Option O) (kwstack : List O)
 /-- `buf[i] = o`; what buf holds is a list of the places that are written, the last first. -/
 abbrev Bufs (O : Type) := List (Nat × Option O)
-/-- The loop over the parameters without a positional argument (:2623-2657), from i on, of which n are left -/
+/-- The loop over the parameters without a positional argument (:2625-2662), from i on, of which n are left -/
 def unpackLoop_ (fname : Option T) (keys : List O) (posonly minpos maxpos reqlimit : Nat) : Nat → Nat → Nat → Bufs O → St O S → (Bufs O × St O S) ⊕ (Nat × Bufs O × St O S)
   | 0, _, nkw, b, s => .inr (nkw, b, s)
   | n + 1, i, nkw, b, s =>
@@ -201,7 +201,7 @@ def unpackLoop_ (fname : Option T) (keys : List O) (posonly minpos maxpos reqlim
     else if reqlimit ≤ i then .inr (nkw, b, s)
     else next none s
 end
-/-- `buf[i] = args[i]` for i < nargs (:2617-2620) -/
+/-- `buf[i] = args[i]` for i < nargs (:2620-2623) -/
 def copy_ : Nat → List O → Bufs O → Bufs O
   | _, [], b => b
   | i, a :: l, b => copy_ (i + 1) l ((i, some a) :: b)

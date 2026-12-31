@@ -128,15 +128,15 @@ theorem place_only (ob : Ob O) (m : Member) (p : Nat) (h : Place ob m p) : getOf
   | true => have a := h.2 q; have b := this.2 q; omega
 section
 variable (W : World O S) (ob : Ob O) (m : Member)
-theorem field_len (p k : Nat) (s : St O S) (h : Inside p s) (hk : k ≤ 8) : (field p k s).length = k ∧ ∀ x ∈ field p k s, x < 256 := by
-  refine ⟨by simp [field]; have := h.1; omega, fun x hx => h.2 x (List.mem_of_mem_drop (List.mem_of_mem_take hx))⟩
-theorem sint_ok (p k : Nat) (hk : k ∈ [1, 2, 4, 8]) (s : St O S) (h : Inside p s) : -(2 ^ (8 * k - 1)) ≤ signed k (little (field p k s)) ∧ signed k (little (field p k s)) ≤ 2 ^ (8 * k - 1) - 1 ∧ Is (field p k s) k (signed k (little (field p k s))) := by
-  have hf := field_len p k s h (by simp at hk; omega)
+theorem field_len (p k : Nat) (s : St O S) (hk : p + k ≤ (raw s).length) (hb : ∀ b ∈ raw s, b < 256) : (field p k s).length = k ∧ ∀ x ∈ field p k s, x < 256 := by
+  refine ⟨by simp [field]; omega, fun x hx => hb x (List.mem_of_mem_drop (List.mem_of_mem_take hx))⟩
+theorem sint_ok (p k : Nat) (hk : k ∈ [1, 2, 4, 8]) (s : St O S) (hl : p + k ≤ (raw s).length) (hb : ∀ b ∈ raw s, b < 256) : -(2 ^ (8 * k - 1)) ≤ signed k (little (field p k s)) ∧ signed k (little (field p k s)) ≤ 2 ^ (8 * k - 1) - 1 ∧ Is (field p k s) k (signed k (little (field p k s))) := by
+  have hf := field_len p k s hl hb
   have a := signed_is _ hf.2; have b := little_lt _ hf.2
   rw [hf.1] at a b
   refine ⟨?_, ?_, a⟩ <;> unfold signed <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hk <;> rcases hk with rfl | rfl | rfl | rfl <;> split <;> simp_all <;> omega
-theorem uint_ok (p k : Nat) (hk : k ∈ [1, 2, 4, 8]) (s : St O S) (h : Inside p s) : (0 : Int) ≤ little (field p k s) ∧ (little (field p k s) : Int) ≤ 2 ^ (8 * k) - 1 ∧ Is (field p k s) k (little (field p k s)) := by
-  have hf := field_len p k s h (by simp at hk; omega)
+theorem uint_ok (p k : Nat) (hk : k ∈ [1, 2, 4, 8]) (s : St O S) (hl : p + k ≤ (raw s).length) (hb : ∀ b ∈ raw s, b < 256) : (0 : Int) ≤ little (field p k s) ∧ (little (field p k s) : Int) ≤ 2 ^ (8 * k) - 1 ∧ Is (field p k s) k (little (field p k s)) := by
+  have hf := field_len p k s hl hb
   have a := unsigned_is _ hf.2; have b := little_lt _ hf.2
   rw [hf.1] at a b
   refine ⟨by omega, ?_, a⟩
@@ -153,31 +153,34 @@ theorem from_law (b : B) (s : St O S) : (∀ t, strict b = some t → fromString
   constructor
   · intro t h; simp [fromString, h]
   · intro h; simp [fromString, h]
-theorem get_law (s : St O S) (p : Nat) (hp : Place ob m p) (hi : Inside p s) : GetAt W ob m p s (getOne_ W ob m s) := by
+theorem get_law (s : St O S) (p : Nat) (hp : Place ob m p) (hi : Inside m p s) : GetAt W ob m p s (getOne_ W ob m s) := by
   have hp := place_only ob m p hp
   have nb : m.flags.testBit 3 = false → ¬(m.flags &&& 8 ≠ 0) := fun h => by rw [bit3, h]; simp
-  have si := fun k hk => sint_ok p k hk s hi
-  have ui := fun k hk => uint_ok p k hk s hi
+  have hl := hi.1
+  have hb := hi.2
   constructor
   · intro h; unfold getOne_; rw [if_pos ((bit3 _).2 h)]
   · intro h t ht hm
     unfold getOne_; rw [if_neg (nb h), hp]
     simp only [ints, List.mem_cons, List.not_mem_nil, or_false] at ht
-    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [] at hm <;> simp only [hm]
-    · exact ⟨_, (si 2 (by simp)).1, (si 2 (by simp)).2.1, (si 2 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (si 4 (by simp)).1, (si 4 (by simp)).2.1, (si 4 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (si 8 (by simp)).1, (si 8 (by simp)).2.1, (si 8 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (si 1 (by simp)).1, (si 1 (by simp)).2.1, (si 1 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (ui 1 (by simp)).1, (ui 1 (by simp)).2.1, (ui 1 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (ui 2 (by simp)).1, (ui 2 (by simp)).2.1, (ui 2 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (ui 4 (by simp)).1, (ui 4 (by simp)).2.1, (ui 4 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (ui 8 (by simp)).1, (ui 8 (by simp)).2.1, (ui 8 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (si 8 (by simp)).1, (si 8 (by simp)).2.1, (si 8 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (ui 8 (by simp)).1, (ui 8 (by simp)).2.1, (ui 8 (by simp)).2.2, rfl⟩
-    · exact ⟨_, (si 8 (by simp)).1, (si 8 (by simp)).2.1, (si 8 (by simp)).2.2, rfl⟩
+    have hl := hl h
+    have si := fun k hk (q : p + k ≤ (raw s).length) => sint_ok p k hk s q hb
+    have ui := fun k hk (q : p + k ≤ (raw s).length) => uint_ok p k hk s q hb
+    rcases ht with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [] at hm <;> simp only [hm] <;> rw [hm] at hl <;> simp only [reads] at hl
+    · exact ⟨_, (si 2 (by simp) hl).1, (si 2 (by simp) hl).2.1, (si 2 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (si 4 (by simp) hl).1, (si 4 (by simp) hl).2.1, (si 4 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (si 8 (by simp) hl).1, (si 8 (by simp) hl).2.1, (si 8 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (si 1 (by simp) hl).1, (si 1 (by simp) hl).2.1, (si 1 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (ui 1 (by simp) hl).1, (ui 1 (by simp) hl).2.1, (ui 1 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (ui 2 (by simp) hl).1, (ui 2 (by simp) hl).2.1, (ui 2 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (ui 4 (by simp) hl).1, (ui 4 (by simp) hl).2.1, (ui 4 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (ui 8 (by simp) hl).1, (ui 8 (by simp) hl).2.1, (ui 8 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (si 8 (by simp) hl).1, (si 8 (by simp) hl).2.1, (si 8 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (ui 8 (by simp) hl).1, (ui 8 (by simp) hl).2.1, (ui 8 (by simp) hl).2.2, rfl⟩
+    · exact ⟨_, (si 8 (by simp) hl).1, (si 8 (by simp) hl).2.1, (si 8 (by simp) hl).2.2, rfl⟩
   · intro h hm
     unfold getOne_; rw [if_neg (nb h), hp]; simp only [hm]
-    obtain ⟨h1, h2⟩ := field_len p 1 s hi (by omega)
+    obtain ⟨h1, h2⟩ := field_len p 1 s (by have := hl h; rw [hm] at this; exact this) hb
     obtain ⟨c, hc⟩ := List.length_eq_one_iff.1 h1
     have : load s p 1 = [c] := hc
     have hc2 := h2 c (by rw [hc]; simp)
@@ -193,7 +196,7 @@ theorem get_law (s : St O S) (p : Nat) (hp : Place ob m p) (hi : Inside p s) : G
       rw [hb, List.takeWhile_append_of_pos (fun x hx => by simp; exact fun c => h0 (c ▸ hx))]; simp
     rw [this]; exact from_law _ s
   · intro h hm c hc; unfold getOne_; rw [if_neg (nb h), hp]; simp only [hm]
-    have hb := (field_len p 1 s hi (by omega)).2 c (by rw [hc]; simp)
+    have hb := (field_len p 1 s (by have := hl h; rw [hm] at this; exact this) hb).2 c (by rw [hc]; simp)
     rw [show load s p 1 = [c] from hc]
     have := one c hb
     exact ⟨fun q => (from_law _ s).1 _ (this.1 q), fun q => (from_law _ s).2 (this.2 q)⟩
@@ -202,7 +205,7 @@ theorem get_law (s : St O S) (p : Nat) (hp : Place ob m p) (hi : Inside p s) : G
   · intro h hm; unfold getOne_; rw [if_neg (nb h), hp]; simp only [hm]
     exact ⟨fun q => by rw [(object_eq W ob m p s).1 q], fun q => by rw [(object_eq W ob m p s).2 q]⟩
   · intro h hm; unfold getOne_; rw [if_neg (nb h)]; simp only [hm]
-  · intro h hm; clear si ui hp hi; unfold getOne_; rw [if_neg (nb h)]; clear nb; dsimp only
+  · intro h hm; clear hl hb hp hi; unfold getOne_; rw [if_neg (nb h)]; clear nb; dsimp only
     split <;> rename_i q <;> first | exact absurd hm (by rw [q]; decide) | rfl
 
 /-! ### PyMember_SetOne() -/
