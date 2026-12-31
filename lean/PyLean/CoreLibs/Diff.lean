@@ -58,6 +58,7 @@ import PyLean.CoreLibs.Gal.Diff
 import PyLean.CoreLibs.Sml.Diff
 import PyLean.CoreLibs.Cll.Diff
 import PyLean.CoreLibs.Tva.Diff
+import PyLean.CoreLibs.Gta.Diff
 import PyLean.CoreLibs.Tal.Diff
 import PyLean.CoreLibs.Osv.Diff
 import PyLean.CoreLibs.Oat.Diff
@@ -99,7 +100,7 @@ def areas : List (String × Handler) := [
   ("sym", SymMod.handler), ("lsprof", LsprofMod.handler), ("blt", Blt.Diff.handler),
   ("blt2", Blt.EnvDiff.handler),
   ("blt3", Blt.RunDiff.handler),
-  ("mobj", Mobj.Diff.handler), ("dsc", Dsc.Diff.handler), ("fnc", Fnc.Diff.handler), ("mth", Fnc.MethDiff.handler), ("hamt", Hamt.Diff.handler), ("cvar", Cvar.Diff.handler), ("wkr", Wkr.Diff.handler), ("uni", Uni.Diff.handler), ("gal", Gal.Diff.handler), ("sml", Sml.Diff.handler), ("cll", Cll.Diff.handler), ("tva", Tva.Diff.handler), ("tal", Tal.Diff.handler), ("osv", Osv.Diff.handler), ("oat", Oat.Diff.handler), ("exs", Exs.Diff.handler), ("exm", Exm.Diff.handler), ("unr", Unr.Diff.handler), ("syn", Syn.Diff.handler), ("tbo", Tbo.Diff.handler), ("tbp", Tbp.Diff.handler), ("tbd", Tbd.Diff.handler), ("inspect", fun fn j => InspectMod.handler fn j <|> InspectMod.docHandler fn j <|> InspectMod.srcHandler fn j <|> InspectMod.sigHandler fn j <|> InspectMod.fmtHandler fn j <|> InspectMod.objHandler fn j <|> InspectMod.typedHandler fn j <|> InspectMod.wholeHandler fn j <|> InspectMod.ModDiff.handler fn j <|> InspectMod.StrDiff.handler fn j)
+  ("mobj", Mobj.Diff.handler), ("dsc", Dsc.Diff.handler), ("fnc", Fnc.Diff.handler), ("mth", Fnc.MethDiff.handler), ("hamt", Hamt.Diff.handler), ("cvar", Cvar.Diff.handler), ("wkr", Wkr.Diff.handler), ("uni", Uni.Diff.handler), ("gal", Gal.Diff.handler), ("sml", Sml.Diff.handler), ("cll", Cll.Diff.handler), ("tva", Tva.Diff.handler), ("tal", Tal.Diff.handler), ("osv", Osv.Diff.handler), ("oat", Oat.Diff.handler), ("exs", Exs.Diff.handler), ("exm", Exm.Diff.handler), ("unr", Unr.Diff.handler), ("syn", Syn.Diff.handler), ("tbo", Tbo.Diff.handler), ("tbp", Tbp.Diff.handler), ("tbd", Tbd.Diff.handler), ("gta", Gta.Diff.handler), ("inspect", fun fn j => InspectMod.handler fn j <|> InspectMod.docHandler fn j <|> InspectMod.srcHandler fn j <|> InspectMod.sigHandler fn j <|> InspectMod.fmtHandler fn j <|> InspectMod.objHandler fn j <|> InspectMod.typedHandler fn j <|> InspectMod.wholeHandler fn j <|> InspectMod.ModDiff.handler fn j <|> InspectMod.StrDiff.handler fn j)
 ]
 
 def handler : Handler := fun fn j =>

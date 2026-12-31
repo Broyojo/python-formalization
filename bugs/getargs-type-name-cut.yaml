@@ -1,0 +1,64 @@
+id: getargs-type-name-cut
+title: "PyArg_ParseTuple(): UnicodeDecodeError instead of TypeError when the name of a type is cut within a character"
+priority: P4
+kind: wrong-exception
+status: known
+module: corelibs
+files: [Python/getargs.c]
+functions: ["converterr", "convertcharerr", "converttuple", "seterror"]
+summary: |
+  For an argument of a wrong type converterr() writes "must be str, not NAME" with PyOS_snprintf() and "%.50s", which cuts
+  the UTF-8 of tp_name after 50 bytes, also within a character. seterror() gives this text to PyErr_SetString(), which
+  decodes it strictly. For a name whose byte 50 is not the last one of a character the caller gets a UnicodeDecodeError
+  about the message instead of the TypeError. PyErr_Format() with "%.50s" would leave the part of the character out.
+  The same can happen to the name of the function, cut at 200 bytes, and to the message, cut at 256 and the whole at 511.
+likelihood: |
+  Low. It takes a class whose name has 50 bytes or more in UTF-8 with a character that is no ASCII at that place, given to a
+  function that parses its arguments with PyArg_ParseTuple() and a unit that tells the type.
+maybe_intended: |
+  No.
+reproducer: |
+  import time
+  T = type("a" * 49 + "\u00e9", (), {})
+  try:
+      time.strftime(T())
+  except TypeError as e:
+      print("TypeError:", e)
+  except UnicodeDecodeError as e:
+      print("UnicodeDecodeError:", e)
+      print("REPRODUCED getargs-type-name-cut")
+expected: |
+  TypeError: strftime() argument 1 must be str, not aaaa... as for a name of 49 bytes.
+observed: |
+  UnicodeDecodeError: 'utf-8' codec can't decode byte 0xc3 in position 88: unexpected end of data
+  python3 3.15.2, python3.14 3.14.4 and main (3.16.0a2+dev), twice each: REPRODUCED.
+  array.array(T()) does the same on 3.15.2 and 3.14.4; on main array() no longer parses its arguments this way.
+promised_by: |
+  Doc/c-api/arg.rst:451-452, PyArg_ParseTuple(): "Returns true on success; on failure, it returns false and raises the
+  appropriate exception."
+cause: |
+  Python/getargs.c:683-685 (converterr), :694-696 (convertcharerr) and converttuple() cut bytes; :475-477 (seterror) decodes
+  them with PyErr_SetString().
+possible_fix: |
+  Decode the message in seterror() with the error handler "replace", or make it with PyUnicode_FromFormat(), which cuts at the
+  end of a character.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs snprintf type name truncated UnicodeDecodeError"
+    - "gh search issues --include-prs getargs non-ASCII type name UnicodeDecodeError"
+    - "gh search issues --include-prs converterr UTF-8 truncated"
+    - "gh search issues --include-prs PyOS_snprintf %.50s UTF-8 truncate"
+    - "gh search issues --include-prs PyArg_ParseTuple UnicodeDecodeError instead of TypeError"
+    - "gh search issues --include-prs getargs truncated type name"
+    - "gh search issues --include-prs seterror getargs UnicodeDecodeError"
+    - "gh search issues --include-prs error message truncated multibyte type name"
+    - "gh search issues --include-prs UnicodeDecodeError long class name TypeError array"
+    - "gh search issues --include-prs PyErr_SetString UnicodeDecodeError truncated UTF-8"
+    - "gh search issues --include-prs PyErr_Format %.50s truncates UTF-8 character"
+    - "bugforge-results/README.md: getargs, snprintf, truncat"
+  main: |
+    Python/getargs.c of main, read on 2026-12-31: the same calls of PyOS_snprintf() with "%.50s".
+lean:
+  property: PyLean.CoreLibs.Gta.TypeNameTold
+  theorem: PyLean.CoreLibs.Gta.typeNameTold_refuted

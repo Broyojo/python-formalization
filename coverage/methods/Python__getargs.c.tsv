@@ -1,28 +1,28 @@
 file	line	endline	name	signature	status	entry	note
-Python/getargs.c	78	87	PyArg_Parse	PyArg_Parse(PyObject *args, const char *format, ...)	todo		
-Python/getargs.c	89	99	_PyArg_Parse_SizeT	PyAPI_FUNC(int) _PyArg_Parse_SizeT(PyObject *args, const char *format, ...)	todo		
-Python/getargs.c	103	112	PyArg_ParseTuple	PyArg_ParseTuple(PyObject *args, const char *format, ...)	todo		
-Python/getargs.c	115	124	_PyArg_ParseTuple_SizeT	_PyArg_ParseTuple_SizeT(PyObject *args, const char *format, ...)	todo		
-Python/getargs.c	128	137	_PyArg_ParseStack	_PyArg_ParseStack(PyObject *const *args, Py_ssize_t nargs, const char *format, ...)	todo		
-Python/getargs.c	140	147	PyArg_ParseArray	PyArg_ParseArray(PyObject *const *args, Py_ssize_t nargs, const char *format, ...)	todo		changed-in-3.15: new function
+Python/getargs.c	78	87	PyArg_Parse	PyArg_Parse(PyObject *args, const char *format, ...)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	89	99	_PyArg_Parse_SizeT	PyAPI_FUNC(int) _PyArg_Parse_SizeT(PyObject *args, const char *format, ...)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	103	112	PyArg_ParseTuple	PyArg_ParseTuple(PyObject *args, const char *format, ...)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	115	124	_PyArg_ParseTuple_SizeT	_PyArg_ParseTuple_SizeT(PyObject *args, const char *format, ...)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	128	137	_PyArg_ParseStack	_PyArg_ParseStack(PyObject *const *args, Py_ssize_t nargs, const char *format, ...)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	140	147	PyArg_ParseArray	PyArg_ParseArray(PyObject *const *args, Py_ssize_t nargs, const char *format, ...)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
 Python/getargs.c	150	170	PyArg_ParseArrayAndKeywords	PyArg_ParseArrayAndKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, const char *format, const char * const *kwlist, ...)	todo		changed-in-3.15: new function
-Python/getargs.c	174	184	PyArg_VaParse	PyArg_VaParse(PyObject *args, const char *format, va_list va)	todo		
-Python/getargs.c	187	197	_PyArg_VaParse_SizeT	_PyArg_VaParse_SizeT(PyObject *args, const char *format, va_list va)	todo		
-Python/getargs.c	203	209	cleanup_ptr	cleanup_ptr(PyObject *self, void *ptr)	todo		
-Python/getargs.c	212	219	cleanup_buffer	cleanup_buffer(PyObject *self, void *ptr)	todo		
-Python/getargs.c	222	233	addcleanup	addcleanup(void *ptr, freelist_t *freelist, destr_t destructor)	todo		
-Python/getargs.c	236	252	cleanreturn	cleanreturn(int retval, freelist_t *freelist)	todo		
-Python/getargs.c	256	410	vgetargs1_impl	vgetargs1_impl(PyObject *compat_args, PyObject *const *stack, Py_ssize_t nargs, const char *format, va_list *p_va, int flags)	todo		
-Python/getargs.c	413	436	vgetargs1	vgetargs1(PyObject *args, const char *format, va_list *p_va, int flags)	todo		
-Python/getargs.c	440	479	seterror	seterror(Py_ssize_t iarg, const char *msg, int *levels, const char *fname, const char *message)	todo		
-Python/getargs.c	501	626	converttuple	converttuple(PyObject *arg, const char **p_format, va_list *p_va, int flags, int *levels, char *msgbuf, size_t bufsize, freelist_t *freelist)	todo		
-Python/getargs.c	632	654	convertitem	convertitem(PyObject *arg, const char **p_format, va_list *p_va, int flags, int *levels, char *msgbuf, size_t bufsize, freelist_t *freelist)	todo		
-Python/getargs.c	663	670	_PyArg_BadArgument	_PyArg_BadArgument(const char *fname, const char *displayname, const char *expected, PyObject *arg)	todo		
-Python/getargs.c	673	687	converterr	converterr(const char *expected, PyObject *arg, char *msgbuf, size_t bufsize)	todo		
-Python/getargs.c	690	698	convertcharerr	convertcharerr(const char *expected, const char *what, Py_ssize_t size, char *msgbuf, size_t bufsize)	todo		
-Python/getargs.c	712	1381	convertsimple	convertsimple(PyObject *arg, const char **p_format, va_list *p_va, int flags, char *msgbuf, size_t bufsize, freelist_t *freelist)	todo		changed-in-3.15:
-Python/getargs.c	1384	1403	convertbuffer	convertbuffer(PyObject *arg, const void **p, const char **errmsg)	todo		
-Python/getargs.c	1406	1415	getbuffer	getbuffer(PyObject *arg, Py_buffer *view, const char **errmsg)	todo		
+Python/getargs.c	174	184	PyArg_VaParse	PyArg_VaParse(PyObject *args, const char *format, va_list va)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	187	197	_PyArg_VaParse_SizeT	_PyArg_VaParse_SizeT(PyObject *args, const char *format, va_list va)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	203	209	cleanup_ptr	cleanup_ptr(PyObject *self, void *ptr)	todo	getargs-cleanup	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	212	219	cleanup_buffer	cleanup_buffer(PyObject *self, void *ptr)	todo	getargs-cleanup	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	222	233	addcleanup	addcleanup(void *ptr, freelist_t *freelist, destr_t destructor)	todo	getargs-cleanup	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	236	252	cleanreturn	cleanreturn(int retval, freelist_t *freelist)	todo	getargs-cleanup	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	256	410	vgetargs1_impl	vgetargs1_impl(PyObject *compat_args, PyObject *const *stack, Py_ssize_t nargs, const char *format, va_list *p_va, int flags)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	413	436	vgetargs1	vgetargs1(PyObject *args, const char *format, va_list *p_va, int flags)	todo	getargs-format	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	440	479	seterror	seterror(Py_ssize_t iarg, const char *msg, int *levels, const char *fname, const char *message)	todo	getargs-message	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	501	626	converttuple	converttuple(PyObject *arg, const char **p_format, va_list *p_va, int flags, int *levels, char *msgbuf, size_t bufsize, freelist_t *freelist)	todo	getargs-tuple	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	632	654	convertitem	convertitem(PyObject *arg, const char **p_format, va_list *p_va, int flags, int *levels, char *msgbuf, size_t bufsize, freelist_t *freelist)	todo	getargs-tuple	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	663	670	_PyArg_BadArgument	_PyArg_BadArgument(const char *fname, const char *displayname, const char *expected, PyObject *arg)	todo	getargs-message	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	673	687	converterr	converterr(const char *expected, PyObject *arg, char *msgbuf, size_t bufsize)	todo	getargs-message	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	690	698	convertcharerr	convertcharerr(const char *expected, const char *what, Py_ssize_t size, char *msgbuf, size_t bufsize)	todo	getargs-message	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	712	1381	convertsimple	convertsimple(PyObject *arg, const char **p_format, va_list *p_va, int flags, char *msgbuf, size_t bufsize, freelist_t *freelist)	todo	getargs-unit	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	1384	1403	convertbuffer	convertbuffer(PyObject *arg, const void **p, const char **errmsg)	todo	getargs-unit	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	1406	1415	getbuffer	getbuffer(PyObject *arg, Py_buffer *view, const char **errmsg)	todo	getargs-unit	awaiting re-review: modelled from the 3.15.2 body
 Python/getargs.c	1422	1443	PyArg_ParseTupleAndKeywords	PyArg_ParseTupleAndKeywords(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, ...)	todo		
 Python/getargs.c	1446	1468	_PyArg_ParseTupleAndKeywords_SizeT	_PyArg_ParseTupleAndKeywords_SizeT(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, ...)	todo		
 Python/getargs.c	1472	1494	PyArg_VaParseTupleAndKeywords	PyArg_VaParseTupleAndKeywords(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, va_list va)	todo		
@@ -32,7 +32,7 @@ Python/getargs.c	1536	1546	_PyArg_ParseTupleAndKeywordsFast_SizeT	_PyArg_ParseTu
 Python/getargs.c	1549	1559	_PyArg_ParseStackAndKeywords	_PyArg_ParseStackAndKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, struct _PyArg_Parser *parser, ...)	todo		
 Python/getargs.c	1562	1572	_PyArg_ParseStackAndKeywords_SizeT	_PyArg_ParseStackAndKeywords_SizeT(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, struct _PyArg_Parser *parser, ...)	todo		
 Python/getargs.c	1576	1636	error_unexpected_keyword_arg	error_unexpected_keyword_arg(PyObject *kwargs, PyObject *kwnames, PyObject *kwtuple, const char *fname)	todo		
-Python/getargs.c	1639	1651	PyArg_ValidateKeywordArguments	PyArg_ValidateKeywordArguments(PyObject *kwargs)	todo		
+Python/getargs.c	1639	1651	PyArg_ValidateKeywordArguments	PyArg_ValidateKeywordArguments(PyObject *kwargs)	todo	getargs-empty	awaiting re-review: modelled from the 3.15.2 body
 Python/getargs.c	1657	1668	find_keyword_str	find_keyword_str(PyObject *kwnames, PyObject *const *kwstack, const char *key)	todo		changed-in-3.15: new function
 Python/getargs.c	1673	2012	vgetargskeywords_impl	vgetargskeywords_impl(PyObject *const *args, Py_ssize_t nargs, PyObject *kwargs, PyObject *kwnames, const char *format, const char * const *kwlist, va_list *p_va, int flags)	todo		changed-in-3.15: new function
 Python/getargs.c	2015	2023	vgetargskeywords	vgetargskeywords(PyObject *argstuple, PyObject *kwargs, const char *format, const char * const *kwlist, va_list *p_va, int flags)	todo		changed-in-3.15:
@@ -47,11 +47,11 @@ Python/getargs.c	2280	2492	vgetargskeywordsfast_impl	vgetargskeywordsfast_impl(P
 Python/getargs.c	2495	2513	vgetargskeywordsfast	vgetargskeywordsfast(PyObject *args, PyObject *keywords, struct _PyArg_Parser *parser, va_list *p_va, int flags)	todo		
 Python/getargs.c	2519	2695	_PyArg_UnpackKeywords	_PyArg_UnpackKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwargs, PyObject *kwnames, struct _PyArg_Parser *parser, int minpos, int maxpos, int minkw, int varpos, PyObject **buf)	todo		
 Python/getargs.c	2698	2830	skipitem	skipitem(const char **p_format, va_list *p_va, int flags)	todo		
-Python/getargs.c	2836	2877	_PyArg_CheckPositional	_PyArg_CheckPositional(const char *name, Py_ssize_t nargs, Py_ssize_t min, Py_ssize_t max)	todo		
-Python/getargs.c	2880	2895	unpack_stack	unpack_stack(PyObject *const *args, Py_ssize_t nargs, const char *name, Py_ssize_t min, Py_ssize_t max, va_list vargs)	todo		
-Python/getargs.c	2898	2917	PyArg_UnpackTuple	PyArg_UnpackTuple(PyObject *args, const char *name, Py_ssize_t min, Py_ssize_t max, ...)	todo		
-Python/getargs.c	2920	2930	_PyArg_UnpackStack	_PyArg_UnpackStack(PyObject *const *args, Py_ssize_t nargs, const char *name, Py_ssize_t min, Py_ssize_t max, ...)	todo		
-Python/getargs.c	2943	2959	_PyArg_NoKeywords	_PyArg_NoKeywords(const char *funcname, PyObject *kwargs)	todo		
-Python/getargs.c	2962	2976	_PyArg_NoPositional	_PyArg_NoPositional(const char *funcname, PyObject *args)	todo		
-Python/getargs.c	2979	2993	_PyArg_NoKwnames	_PyArg_NoKwnames(const char *funcname, PyObject *kwnames)	todo		
+Python/getargs.c	2836	2877	_PyArg_CheckPositional	_PyArg_CheckPositional(const char *name, Py_ssize_t nargs, Py_ssize_t min, Py_ssize_t max)	todo	getargs-count	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	2880	2895	unpack_stack	unpack_stack(PyObject *const *args, Py_ssize_t nargs, const char *name, Py_ssize_t min, Py_ssize_t max, va_list vargs)	todo	getargs-count	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	2898	2917	PyArg_UnpackTuple	PyArg_UnpackTuple(PyObject *args, const char *name, Py_ssize_t min, Py_ssize_t max, ...)	todo	getargs-count	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	2920	2930	_PyArg_UnpackStack	_PyArg_UnpackStack(PyObject *const *args, Py_ssize_t nargs, const char *name, Py_ssize_t min, Py_ssize_t max, ...)	todo	getargs-count	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	2943	2959	_PyArg_NoKeywords	_PyArg_NoKeywords(const char *funcname, PyObject *kwargs)	todo	getargs-empty	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	2962	2976	_PyArg_NoPositional	_PyArg_NoPositional(const char *funcname, PyObject *args)	todo	getargs-empty	awaiting re-review: modelled from the 3.15.2 body
+Python/getargs.c	2979	2993	_PyArg_NoKwnames	_PyArg_NoKwnames(const char *funcname, PyObject *kwnames)	todo	getargs-empty	awaiting re-review: modelled from the 3.15.2 body
 Python/getargs.c	2996	3006	_PyArg_Fini	_PyArg_Fini(void)	todo		
