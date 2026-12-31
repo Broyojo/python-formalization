@@ -73,30 +73,30 @@ Lib/asyncio/base_events.py	858	873	BaseEventLoop._check_thread	_check_thread(sel
 Lib/asyncio/base_events.py	875	887	BaseEventLoop.call_soon_threadsafe	call_soon_threadsafe(self, callback, *args, context=None)	todo	aiobe-calls	awaiting re-review: new model of 2026-12-30
 Lib/asyncio/base_events.py	889	903	BaseEventLoop.run_in_executor	run_in_executor(self, executor, func, *args)	todo	aiobe-executor	awaiting re-review: new model of 2026-12-30
 Lib/asyncio/base_events.py	905	908	BaseEventLoop.set_default_executor	set_default_executor(self, executor)	todo	aiobe-executor	awaiting re-review: new model of 2026-12-30
-Lib/asyncio/base_events.py	910	932	BaseEventLoop._getaddrinfo_debug	_getaddrinfo_debug(self, host, port, family, type, proto, flags)	todo		
-Lib/asyncio/base_events.py	934	942	BaseEventLoop.getaddrinfo	getaddrinfo(self, host, port, *, family=0, type=0, proto=0, flags=0)	todo		
-Lib/asyncio/base_events.py	944	946	BaseEventLoop.getnameinfo	getnameinfo(self, sockaddr, flags=0)	todo		
-Lib/asyncio/base_events.py	948	961	BaseEventLoop.sock_sendfile	sock_sendfile(self, sock, file, offset=0, count=None, *, fallback=True)	todo		changed-in-3.15:
-Lib/asyncio/base_events.py	963	968	BaseEventLoop._sock_sendfile_native	_sock_sendfile_native(self, sock, file, offset, count)	todo		
+Lib/asyncio/base_events.py	910	932	BaseEventLoop._getaddrinfo_debug	_getaddrinfo_debug(self, host, port, family, type, proto, flags)	todo	aiobe-lookup	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	934	942	BaseEventLoop.getaddrinfo	getaddrinfo(self, host, port, *, family=0, type=0, proto=0, flags=0)	todo	aiobe-lookup	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	944	946	BaseEventLoop.getnameinfo	getnameinfo(self, sockaddr, flags=0)	todo	aiobe-lookup	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	948	961	BaseEventLoop.sock_sendfile	sock_sendfile(self, sock, file, offset=0, count=None, *, fallback=True)	todo	aiobe-sendfile	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	963	968	BaseEventLoop._sock_sendfile_native	_sock_sendfile_native(self, sock, file, offset, count)	todo	aiobe-sendfile	awaiting re-review: new model of 2026-12-31
 Lib/asyncio/base_events.py	970	994	BaseEventLoop._sock_sendfile_fallback	_sock_sendfile_fallback(self, sock, file, offset, count)	todo		
-Lib/asyncio/base_events.py	996	1015	BaseEventLoop._check_sendfile_params	_check_sendfile_params(self, sock, file, offset, count)	todo		
+Lib/asyncio/base_events.py	996	1015	BaseEventLoop._check_sendfile_params	_check_sendfile_params(self, sock, file, offset, count)	todo	aiobe-sendfile	awaiting re-review: new model of 2026-12-31
 Lib/asyncio/base_events.py	1017	1063	BaseEventLoop._connect_sock	_connect_sock(self, exceptions, addr_info, local_addr_infos=None)	todo		
 Lib/asyncio/base_events.py	1065	1213	BaseEventLoop.create_connection	create_connection(self, protocol_factory, host=None, port=None, *, ssl=None, family=0, proto=0, flags=0, sock=None, local_addr=None, server_hostname=None, ssl_handshake_timeout=None, ssl_shutdown_timeout=None, happy_eyeballs_delay=None, interleave=None, all_errors=False)	todo		
-Lib/asyncio/base_events.py	1215	1249	BaseEventLoop._create_connection_transport	_create_connection_transport(self, sock, protocol_factory, ssl, server_hostname, server_side=False, ssl_handshake_timeout=None, ssl_shutdown_timeout=None, context=None)	todo		changed-in-3.15:
-Lib/asyncio/base_events.py	1251	1295	BaseEventLoop.sendfile	sendfile(self, transport, file, offset=0, count=None, *, fallback=True)	todo		changed-in-3.15:
-Lib/asyncio/base_events.py	1297	1299	BaseEventLoop._sendfile_native	_sendfile_native(self, transp, file, offset, count)	todo		
+Lib/asyncio/base_events.py	1215	1249	BaseEventLoop._create_connection_transport	_create_connection_transport(self, sock, protocol_factory, ssl, server_hostname, server_side=False, ssl_handshake_timeout=None, ssl_shutdown_timeout=None, context=None)	todo	aiobe-transports	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	1251	1295	BaseEventLoop.sendfile	sendfile(self, transport, file, offset=0, count=None, *, fallback=True)	todo	aiobe-sendfile	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	1297	1299	BaseEventLoop._sendfile_native	_sendfile_native(self, transp, file, offset, count)	todo	aiobe-sendfile	awaiting re-review: new model of 2026-12-31
 Lib/asyncio/base_events.py	1301	1324	BaseEventLoop._sendfile_fallback	_sendfile_fallback(self, transp, file, offset, count)	todo		
-Lib/asyncio/base_events.py	1326	1384	BaseEventLoop.start_tls	start_tls(self, transport, protocol, sslcontext, *, server_side=False, server_hostname=None, ssl_handshake_timeout=None, ssl_shutdown_timeout=None)	todo		changed-in-3.15:
+Lib/asyncio/base_events.py	1326	1384	BaseEventLoop.start_tls	start_tls(self, transport, protocol, sslcontext, *, server_side=False, server_hostname=None, ssl_handshake_timeout=None, ssl_shutdown_timeout=None)	todo	aiobe-transports	awaiting re-review: new model of 2026-12-31
 Lib/asyncio/base_events.py	1386	1518	BaseEventLoop.create_datagram_endpoint	create_datagram_endpoint(self, protocol_factory, local_addr=None, remote_addr=None, *, family=0, proto=0, flags=0, reuse_port=None, allow_broadcast=None, sock=None)	todo		
-Lib/asyncio/base_events.py	1520	1530	BaseEventLoop._ensure_resolved	_ensure_resolved(self, address, *, family=0, type=socket.SOCK_STREAM, proto=0, flags=0, loop)	todo		
-Lib/asyncio/base_events.py	1532	1538	BaseEventLoop._create_server_getaddrinfo	_create_server_getaddrinfo(self, host, port, family, flags)	todo		
+Lib/asyncio/base_events.py	1520	1530	BaseEventLoop._ensure_resolved	_ensure_resolved(self, address, *, family=0, type=socket.SOCK_STREAM, proto=0, flags=0, loop)	todo	aiobe-lookup	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	1532	1538	BaseEventLoop._create_server_getaddrinfo	_create_server_getaddrinfo(self, host, port, family, flags)	todo	aiobe-lookup	awaiting re-review: new model of 2026-12-31
 Lib/asyncio/base_events.py	1540	1683	BaseEventLoop.create_server	create_server(self, protocol_factory, host=None, port=None, *, family=socket.AF_UNSPEC, flags=socket.AI_PASSIVE, sock=None, backlog=100, ssl=None, reuse_address=None, reuse_port=None, keep_alive=None, ssl_handshake_timeout=None, ssl_shutdown_timeout=None, start_serving=True)	todo		
-Lib/asyncio/base_events.py	1685	1712	BaseEventLoop.connect_accepted_socket	connect_accepted_socket(self, protocol_factory, sock, *, ssl=None, ssl_handshake_timeout=None, ssl_shutdown_timeout=None)	todo		
-Lib/asyncio/base_events.py	1714	1728	BaseEventLoop.connect_read_pipe	connect_read_pipe(self, protocol_factory, pipe)	todo		
-Lib/asyncio/base_events.py	1730	1744	BaseEventLoop.connect_write_pipe	connect_write_pipe(self, protocol_factory, pipe)	todo		
-Lib/asyncio/base_events.py	1746	1757	BaseEventLoop._log_subprocess	_log_subprocess(self, msg, stdin, stdout, stderr)	todo		
-Lib/asyncio/base_events.py	1759	1793	BaseEventLoop.subprocess_shell	subprocess_shell(self, protocol_factory, cmd, *, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=False, shell=True, bufsize=0, encoding=None, errors=None, text=None, **kwargs)	todo		
-Lib/asyncio/base_events.py	1795	1827	BaseEventLoop.subprocess_exec	subprocess_exec(self, protocol_factory, program, *args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=False, shell=False, bufsize=0, encoding=None, errors=None, text=None, **kwargs)	todo		
+Lib/asyncio/base_events.py	1685	1712	BaseEventLoop.connect_accepted_socket	connect_accepted_socket(self, protocol_factory, sock, *, ssl=None, ssl_handshake_timeout=None, ssl_shutdown_timeout=None)	todo	aiobe-transports	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	1714	1728	BaseEventLoop.connect_read_pipe	connect_read_pipe(self, protocol_factory, pipe)	todo	aiobe-transports	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	1730	1744	BaseEventLoop.connect_write_pipe	connect_write_pipe(self, protocol_factory, pipe)	todo	aiobe-transports	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	1746	1757	BaseEventLoop._log_subprocess	_log_subprocess(self, msg, stdin, stdout, stderr)	todo	aiobe-subprocess	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	1759	1793	BaseEventLoop.subprocess_shell	subprocess_shell(self, protocol_factory, cmd, *, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=False, shell=True, bufsize=0, encoding=None, errors=None, text=None, **kwargs)	todo	aiobe-subprocess	awaiting re-review: new model of 2026-12-31
+Lib/asyncio/base_events.py	1795	1827	BaseEventLoop.subprocess_exec	subprocess_exec(self, protocol_factory, program, *args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=False, shell=False, bufsize=0, encoding=None, errors=None, text=None, **kwargs)	todo	aiobe-subprocess	awaiting re-review: new model of 2026-12-31
 Lib/asyncio/base_events.py	1829	1832	BaseEventLoop.get_exception_handler	get_exception_handler(self)	todo	aiobe-errors	awaiting re-review: new model of 2026-12-30
 Lib/asyncio/base_events.py	1834	1849	BaseEventLoop.set_exception_handler	set_exception_handler(self, handler)	todo	aiobe-errors	awaiting re-review: new model of 2026-12-30
 Lib/asyncio/base_events.py	1851	1899	BaseEventLoop.default_exception_handler	default_exception_handler(self, context)	todo	aiobe-errors	awaiting re-review: new model of 2026-12-30
