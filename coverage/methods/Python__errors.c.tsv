@@ -70,16 +70,16 @@ Python/errors.c	1258	1266	PyErr_Format	PyErr_Format(PyObject *exception, const c
 Python/errors.c	1271	1293	_PyErr_FormatNote	_PyErr_FormatNote(const char *format, ...)	todo	errors-state-chain	awaiting re-review: modelled from the 3.15.2 body
 Python/errors.c	1297	1347	PyErr_NewException	PyErr_NewException(const char *name, PyObject *base, PyObject *dict)	todo	errors-make-class	awaiting re-review: modelled from the 3.15.2 body
 Python/errors.c	1352	1381	PyErr_NewExceptionWithDoc	PyErr_NewExceptionWithDoc(const char *name, const char *doc, PyObject *base, PyObject *dict)	todo	errors-make-class	awaiting re-review: modelled from the 3.15.2 body
-Python/errors.c	1409	1417	_PyErr_InitTypes	_PyErr_InitTypes(PyInterpreterState *interp)	todo		
-Python/errors.c	1421	1424	_PyErr_FiniTypes	_PyErr_FiniTypes(PyInterpreterState *interp)	todo		
-Python/errors.c	1428	1459	make_unraisable_hook_args	make_unraisable_hook_args(PyThreadState *tstate, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb, PyObject *err_msg, PyObject *obj)	todo		
-Python/errors.c	1470	1608	write_unraisable_exc_file	write_unraisable_exc_file(PyThreadState *tstate, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb, PyObject *err_msg, PyObject *obj, PyObject *file)	todo		changed-in-3.15:
-Python/errors.c	1612	1630	write_unraisable_exc	write_unraisable_exc(PyThreadState *tstate, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb, PyObject *err_msg, PyObject *obj)	todo		changed-in-3.15:
-Python/errors.c	1634	1656	_PyErr_WriteUnraisableDefaultHook	_PyErr_WriteUnraisableDefaultHook(PyObject *args)	todo		
-Python/errors.c	1672	1779	format_unraisable_v	format_unraisable_v(const char *format, va_list va, PyObject *obj)	todo		changed-in-3.15:
-Python/errors.c	1782	1789	PyErr_FormatUnraisable	PyErr_FormatUnraisable(const char *format, ...)	todo		
-Python/errors.c	1792	1799	format_unraisable	format_unraisable(PyObject *obj, const char *format, ...)	todo		
-Python/errors.c	1802	1805	PyErr_WriteUnraisable	PyErr_WriteUnraisable(PyObject *obj)	todo		
+Python/errors.c	1409	1417	_PyErr_InitTypes	_PyErr_InitTypes(PyInterpreterState *interp)	todo	errors-unraisable-report	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1421	1424	_PyErr_FiniTypes	_PyErr_FiniTypes(PyInterpreterState *interp)	excluded		internal-bootstrap: frees the static type UnraisableHookArgs when the interpreter ends (_PyStructSequence_FiniBuiltin()); no Python code runs behind it
+Python/errors.c	1428	1459	make_unraisable_hook_args	make_unraisable_hook_args(PyThreadState *tstate, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb, PyObject *err_msg, PyObject *obj)	todo	errors-unraisable-report	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1470	1608	write_unraisable_exc_file	write_unraisable_exc_file(PyThreadState *tstate, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb, PyObject *err_msg, PyObject *obj, PyObject *file)	todo	errors-unraisable-default	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1612	1630	write_unraisable_exc	write_unraisable_exc(PyThreadState *tstate, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb, PyObject *err_msg, PyObject *obj)	todo	errors-unraisable-default	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1634	1656	_PyErr_WriteUnraisableDefaultHook	_PyErr_WriteUnraisableDefaultHook(PyObject *args)	todo	errors-unraisable-default	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1672	1779	format_unraisable_v	format_unraisable_v(const char *format, va_list va, PyObject *obj)	todo	errors-unraisable-report	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1782	1789	PyErr_FormatUnraisable	PyErr_FormatUnraisable(const char *format, ...)	todo	errors-unraisable-report	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1792	1799	format_unraisable	format_unraisable(PyObject *obj, const char *format, ...)	todo	errors-unraisable-report	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1802	1805	PyErr_WriteUnraisable	PyErr_WriteUnraisable(PyObject *obj)	todo	errors-unraisable-report	awaiting re-review: modelled from the 3.15.2 body
 Python/errors.c	1809	1812	PyErr_SyntaxLocation	PyErr_SyntaxLocation(const char *filename, int lineno)	todo		
 Python/errors.c	1820	1921	PyErr_SyntaxLocationObjectEx	PyErr_SyntaxLocationObjectEx(PyObject *filename, int lineno, int col_offset, int end_lineno, int end_col_offset)	todo		
 Python/errors.c	1924	1926	PyErr_SyntaxLocationObject	PyErr_SyntaxLocationObject(PyObject *filename, int lineno, int col_offset) {	todo		
