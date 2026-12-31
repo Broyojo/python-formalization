@@ -1,20 +1,20 @@
 file	line	endline	name	signature	status	entry	note
 Python/modsupport.c	15	35	_Py_convert_optional_to_ssize_t	_Py_convert_optional_to_ssize_t(PyObject *obj, void *result)	todo	modsupport-convert	awaiting re-review: claimed on 2026-12-31
 Python/modsupport.c	38	48	_Py_convert_optional_to_non_negative_ssize_t	_Py_convert_optional_to_non_negative_ssize_t(PyObject *obj, void *result)	todo	modsupport-convert	awaiting re-review: claimed on 2026-12-31
-Python/modsupport.c	54	93	countformat	countformat(const char *format, char endchar)	todo		
-Python/modsupport.c	106	122	check_end	check_end(const char **p_format, char endchar)	todo		
-Python/modsupport.c	125	146	do_ignore	do_ignore(const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo		
-Python/modsupport.c	149	192	do_mkdict	do_mkdict(const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo		
-Python/modsupport.c	195	222	do_mklist	do_mklist(const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo		
-Python/modsupport.c	225	254	do_mkstack	do_mkstack(PyObject **stack, const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo		
-Python/modsupport.c	257	283	do_mktuple	do_mktuple(const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo		
-Python/modsupport.c	286	492	do_mkvalue	do_mkvalue(const char **p_format, va_list *p_va)	todo		
-Python/modsupport.c	496	504	Py_BuildValue	Py_BuildValue(const char *format, ...)	todo		
-Python/modsupport.c	507	515	_Py_BuildValue_SizeT	_Py_BuildValue_SizeT(const char *format, ...)	todo		
-Python/modsupport.c	518	521	Py_VaBuildValue	Py_VaBuildValue(const char *format, va_list va)	todo		
-Python/modsupport.c	524	527	_Py_VaBuildValue_SizeT	_Py_VaBuildValue_SizeT(const char *format, va_list va)	todo		
-Python/modsupport.c	530	550	va_build_value	va_build_value(const char *format, va_list va)	todo		
-Python/modsupport.c	553	598	_Py_VaBuildStack	_Py_VaBuildStack(PyObject **small_stack, Py_ssize_t small_stack_len, const char *format, va_list va, Py_ssize_t *p_nargs)	todo		
+Python/modsupport.c	54	93	countformat	countformat(const char *format, char endchar)	todo	buildvalue-format	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	106	122	check_end	check_end(const char **p_format, char endchar)	todo	buildvalue-format	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	125	146	do_ignore	do_ignore(const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo	buildvalue-items	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	149	192	do_mkdict	do_mkdict(const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo	buildvalue-items	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	195	222	do_mklist	do_mklist(const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo	buildvalue-items	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	225	254	do_mkstack	do_mkstack(PyObject **stack, const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo	buildvalue-items	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	257	283	do_mktuple	do_mktuple(const char **p_format, va_list *p_va, char endchar, Py_ssize_t n)	todo	buildvalue-items	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	286	492	do_mkvalue	do_mkvalue(const char **p_format, va_list *p_va)	todo	buildvalue-unit	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	496	504	Py_BuildValue	Py_BuildValue(const char *format, ...)	todo	buildvalue-build	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	507	515	_Py_BuildValue_SizeT	_Py_BuildValue_SizeT(const char *format, ...)	todo	buildvalue-build	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	518	521	Py_VaBuildValue	Py_VaBuildValue(const char *format, va_list va)	todo	buildvalue-build	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	524	527	_Py_VaBuildValue_SizeT	_Py_VaBuildValue_SizeT(const char *format, va_list va)	todo	buildvalue-build	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	530	550	va_build_value	va_build_value(const char *format, va_list va)	todo	buildvalue-build	awaiting re-review: claimed on 2026-12-31
+Python/modsupport.c	553	598	_Py_VaBuildStack	_Py_VaBuildStack(PyObject **small_stack, Py_ssize_t small_stack_len, const char *format, va_list va, Py_ssize_t *p_nargs)	todo	buildvalue-build	awaiting re-review: claimed on 2026-12-31
 Python/modsupport.c	602	627	PyModule_AddObjectRef	PyModule_AddObjectRef(PyObject *mod, const char *name, PyObject *value)	todo	modsupport-add	awaiting re-review: claimed on 2026-12-31
 Python/modsupport.c	630	635	PyModule_Add	PyModule_Add(PyObject *mod, const char *name, PyObject *value)	todo	modsupport-add	awaiting re-review: claimed on 2026-12-31
 Python/modsupport.c	638	645	PyModule_AddObject	PyModule_AddObject(PyObject *mod, const char *name, PyObject *value)	todo	modsupport-add	awaiting re-review: claimed on 2026-12-31
