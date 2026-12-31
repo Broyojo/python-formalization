@@ -112,6 +112,7 @@ def attr (x : V) (name : String) : M (Option V) := match x with
     | "__parameters__" | "__args__" => thn (new (mkTup [.tvt n])) fun t => ret (some t)
     | "__typing_is_unpacked_typevartuple__" => ret (some (.b true))
     | "__typing_unpacked_tuple_args__" => ret (some .none)
+    | "__qualname__" => ret (some (.str "Unpack")) | "__module__" => ret (some (.str "typing"))
     | "__origin__" => ret (some (.ty "Unpack"))
     | _ => ret Option.none
   | .a _ => fun s =>
