@@ -1,50 +1,50 @@
 file	line	endline	name	signature	status	entry	note
-Python/errors.c	25	30	_PyErr_SetRaisedException	_PyErr_SetRaisedException(PyThreadState *tstate, PyObject *exc)	todo		
-Python/errors.c	33	56	_PyErr_CreateException	_PyErr_CreateException(PyObject *exception_type, PyObject *value)	todo		
-Python/errors.c	59	99	_PyErr_Restore	_PyErr_Restore(PyThreadState *tstate, PyObject *type, PyObject *value, PyObject *traceback)	todo		
-Python/errors.c	102	106	PyErr_Restore	PyErr_Restore(PyObject *type, PyObject *value, PyObject *traceback)	todo		
-Python/errors.c	109	113	PyErr_SetRaisedException	PyErr_SetRaisedException(PyObject *exc)	todo		
-Python/errors.c	116	127	_PyErr_GetTopmostException	_PyErr_GetTopmostException(PyThreadState *tstate)	todo		
-Python/errors.c	130	149	get_normalization_failure_note	get_normalization_failure_note(PyThreadState *tstate, PyObject *exception, PyObject *value)	todo		
-Python/errors.c	152	241	_PyErr_SetObject	_PyErr_SetObject(PyThreadState *tstate, PyObject *exception, PyObject *value)	todo		
-Python/errors.c	244	248	PyErr_SetObject	PyErr_SetObject(PyObject *exception, PyObject *value)	todo		
-Python/errors.c	258	275	_PyErr_SetKeyError	_PyErr_SetKeyError(PyObject *arg)	todo		
-Python/errors.c	278	281	_PyErr_SetNone	_PyErr_SetNone(PyThreadState *tstate, PyObject *exception)	todo		
-Python/errors.c	285	289	PyErr_SetNone	PyErr_SetNone(PyObject *exception)	todo		
-Python/errors.c	293	301	_PyErr_SetString	_PyErr_SetString(PyThreadState *tstate, PyObject *exception, const char *string)	todo		
-Python/errors.c	304	308	PyErr_SetString	PyErr_SetString(PyObject *exception, const char *string)	todo		
-Python/errors.c	311	318	_PyErr_SetLocaleString	_PyErr_SetLocaleString(PyObject *exception, const char *string)	todo		
-Python/errors.c	321	328	PyErr_Occurred	PyErr_Occurred(void)	todo		
-Python/errors.c	332	370	PyErr_GivenExceptionMatches	PyErr_GivenExceptionMatches(PyObject *err, PyObject *exc)	todo		changed-in-3.15:
-Python/errors.c	374	377	_PyErr_ExceptionMatches	_PyErr_ExceptionMatches(PyThreadState *tstate, PyObject *exc)	todo		
-Python/errors.c	381	385	PyErr_ExceptionMatches	PyErr_ExceptionMatches(PyObject *exc)	todo		
-Python/errors.c	399	498	_PyErr_NormalizeException	_PyErr_NormalizeException(PyThreadState *tstate, PyObject **exc, PyObject **val, PyObject **tb)	todo		
-Python/errors.c	502	506	PyErr_NormalizeException	PyErr_NormalizeException(PyObject **exc, PyObject **val, PyObject **tb)	todo		
-Python/errors.c	510	514	_PyErr_GetRaisedException	_PyErr_GetRaisedException(PyThreadState *tstate) {	todo		
-Python/errors.c	517	521	PyErr_GetRaisedException	PyErr_GetRaisedException(void)	todo		
-Python/errors.c	524	537	_PyErr_Fetch	_PyErr_Fetch(PyThreadState *tstate, PyObject **p_type, PyObject **p_value, PyObject **p_traceback)	todo		
-Python/errors.c	541	545	PyErr_Fetch	PyErr_Fetch(PyObject **p_type, PyObject **p_value, PyObject **p_traceback)	todo		
-Python/errors.c	549	552	_PyErr_Clear	_PyErr_Clear(PyThreadState *tstate)	todo		
-Python/errors.c	556	560	PyErr_Clear	PyErr_Clear(void)	todo		
-Python/errors.c	563	574	get_exc_type	get_exc_type(PyObject *exc_value) /* returns a strong ref */	todo		
-Python/errors.c	577	587	get_exc_traceback	get_exc_traceback(PyObject *exc_value) /* returns a strong ref */	todo		
-Python/errors.c	590	598	_PyErr_GetExcInfo	_PyErr_GetExcInfo(PyThreadState *tstate, PyObject **p_type, PyObject **p_value, PyObject **p_traceback)	todo		
-Python/errors.c	601	609	_PyErr_GetHandledException	_PyErr_GetHandledException(PyThreadState *tstate)	todo		
-Python/errors.c	612	616	PyErr_GetHandledException	PyErr_GetHandledException(void)	todo		
-Python/errors.c	619	622	_PyErr_SetHandledException	_PyErr_SetHandledException(PyThreadState *tstate, PyObject *exc)	todo		
-Python/errors.c	625	629	PyErr_SetHandledException	PyErr_SetHandledException(PyObject *exc)	todo		
-Python/errors.c	632	636	PyErr_GetExcInfo	PyErr_GetExcInfo(PyObject **p_type, PyObject **p_value, PyObject **p_traceback)	todo		
-Python/errors.c	639	646	PyErr_SetExcInfo	PyErr_SetExcInfo(PyObject *type, PyObject *value, PyObject *traceback)	todo		
-Python/errors.c	650	671	_PyErr_StackItemToExcInfoTuple	_PyErr_StackItemToExcInfoTuple(_PyErr_StackItem *err_info)	todo		
-Python/errors.c	680	709	_PyErr_ChainExceptions	_PyErr_ChainExceptions(PyObject *typ, PyObject *val, PyObject *tb)	todo		
-Python/errors.c	717	730	_PyErr_ChainExceptions1Tstate	_PyErr_ChainExceptions1Tstate(PyThreadState *tstate, PyObject *exc)	todo		
-Python/errors.c	733	737	_PyErr_ChainExceptions1	_PyErr_ChainExceptions1(PyObject *exc)	todo		
-Python/errors.c	746	761	_PyErr_ChainStackItem	_PyErr_ChainStackItem(void)	todo		
-Python/errors.c	764	777	_PyErr_FormatVFromCause	_PyErr_FormatVFromCause(PyThreadState *tstate, PyObject *exception, const char *format, va_list vargs)	todo		
-Python/errors.c	780	788	_PyErr_FormatFromCauseTstate	_PyErr_FormatFromCauseTstate(PyThreadState *tstate, PyObject *exception, const char *format, ...)	todo		
-Python/errors.c	791	799	_PyErr_FormatFromCause	_PyErr_FormatFromCause(PyObject *exception, const char *format, ...)	todo		
-Python/errors.c	804	810	PyErr_BadArgument	PyErr_BadArgument(void)	todo		
-Python/errors.c	813	817	PyErr_NoMemory	PyErr_NoMemory(void)	todo		
+Python/errors.c	25	30	_PyErr_SetRaisedException	_PyErr_SetRaisedException(PyThreadState *tstate, PyObject *exc)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	33	56	_PyErr_CreateException	_PyErr_CreateException(PyObject *exception_type, PyObject *value)	todo	errors-state-set-object	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	59	99	_PyErr_Restore	_PyErr_Restore(PyThreadState *tstate, PyObject *type, PyObject *value, PyObject *traceback)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	102	106	PyErr_Restore	PyErr_Restore(PyObject *type, PyObject *value, PyObject *traceback)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	109	113	PyErr_SetRaisedException	PyErr_SetRaisedException(PyObject *exc)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	116	127	_PyErr_GetTopmostException	_PyErr_GetTopmostException(PyThreadState *tstate)	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	130	149	get_normalization_failure_note	get_normalization_failure_note(PyThreadState *tstate, PyObject *exception, PyObject *value)	todo	errors-state-set-object	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	152	241	_PyErr_SetObject	_PyErr_SetObject(PyThreadState *tstate, PyObject *exception, PyObject *value)	todo	errors-state-set-object	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	244	248	PyErr_SetObject	PyErr_SetObject(PyObject *exception, PyObject *value)	todo	errors-state-set-object	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	258	275	_PyErr_SetKeyError	_PyErr_SetKeyError(PyObject *arg)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	278	281	_PyErr_SetNone	_PyErr_SetNone(PyThreadState *tstate, PyObject *exception)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	285	289	PyErr_SetNone	PyErr_SetNone(PyObject *exception)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	293	301	_PyErr_SetString	_PyErr_SetString(PyThreadState *tstate, PyObject *exception, const char *string)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	304	308	PyErr_SetString	PyErr_SetString(PyObject *exception, const char *string)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	311	318	_PyErr_SetLocaleString	_PyErr_SetLocaleString(PyObject *exception, const char *string)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	321	328	PyErr_Occurred	PyErr_Occurred(void)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	332	370	PyErr_GivenExceptionMatches	PyErr_GivenExceptionMatches(PyObject *err, PyObject *exc)	todo	errors-state-matches	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	374	377	_PyErr_ExceptionMatches	_PyErr_ExceptionMatches(PyThreadState *tstate, PyObject *exc)	todo	errors-state-matches	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	381	385	PyErr_ExceptionMatches	PyErr_ExceptionMatches(PyObject *exc)	todo	errors-state-matches	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	399	498	_PyErr_NormalizeException	_PyErr_NormalizeException(PyThreadState *tstate, PyObject **exc, PyObject **val, PyObject **tb)	todo	errors-state-normalize	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	502	506	PyErr_NormalizeException	PyErr_NormalizeException(PyObject **exc, PyObject **val, PyObject **tb)	todo	errors-state-normalize	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	510	514	_PyErr_GetRaisedException	_PyErr_GetRaisedException(PyThreadState *tstate) {	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	517	521	PyErr_GetRaisedException	PyErr_GetRaisedException(void)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	524	537	_PyErr_Fetch	_PyErr_Fetch(PyThreadState *tstate, PyObject **p_type, PyObject **p_value, PyObject **p_traceback)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	541	545	PyErr_Fetch	PyErr_Fetch(PyObject **p_type, PyObject **p_value, PyObject **p_traceback)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	549	552	_PyErr_Clear	_PyErr_Clear(PyThreadState *tstate)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	556	560	PyErr_Clear	PyErr_Clear(void)	todo	errors-state-fetch-restore	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	563	574	get_exc_type	get_exc_type(PyObject *exc_value) /* returns a strong ref */	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	577	587	get_exc_traceback	get_exc_traceback(PyObject *exc_value) /* returns a strong ref */	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	590	598	_PyErr_GetExcInfo	_PyErr_GetExcInfo(PyThreadState *tstate, PyObject **p_type, PyObject **p_value, PyObject **p_traceback)	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	601	609	_PyErr_GetHandledException	_PyErr_GetHandledException(PyThreadState *tstate)	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	612	616	PyErr_GetHandledException	PyErr_GetHandledException(void)	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	619	622	_PyErr_SetHandledException	_PyErr_SetHandledException(PyThreadState *tstate, PyObject *exc)	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	625	629	PyErr_SetHandledException	PyErr_SetHandledException(PyObject *exc)	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	632	636	PyErr_GetExcInfo	PyErr_GetExcInfo(PyObject **p_type, PyObject **p_value, PyObject **p_traceback)	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	639	646	PyErr_SetExcInfo	PyErr_SetExcInfo(PyObject *type, PyObject *value, PyObject *traceback)	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	650	671	_PyErr_StackItemToExcInfoTuple	_PyErr_StackItemToExcInfoTuple(_PyErr_StackItem *err_info)	todo	errors-state-handled	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	680	709	_PyErr_ChainExceptions	_PyErr_ChainExceptions(PyObject *typ, PyObject *val, PyObject *tb)	todo	errors-state-chain	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	717	730	_PyErr_ChainExceptions1Tstate	_PyErr_ChainExceptions1Tstate(PyThreadState *tstate, PyObject *exc)	todo	errors-state-chain	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	733	737	_PyErr_ChainExceptions1	_PyErr_ChainExceptions1(PyObject *exc)	todo	errors-state-chain	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	746	761	_PyErr_ChainStackItem	_PyErr_ChainStackItem(void)	todo	errors-state-chain	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	764	777	_PyErr_FormatVFromCause	_PyErr_FormatVFromCause(PyThreadState *tstate, PyObject *exception, const char *format, va_list vargs)	todo	errors-state-chain	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	780	788	_PyErr_FormatFromCauseTstate	_PyErr_FormatFromCauseTstate(PyThreadState *tstate, PyObject *exception, const char *format, ...)	todo	errors-state-chain	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	791	799	_PyErr_FormatFromCause	_PyErr_FormatFromCause(PyObject *exception, const char *format, ...)	todo	errors-state-chain	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	804	810	PyErr_BadArgument	PyErr_BadArgument(void)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	813	817	PyErr_NoMemory	PyErr_NoMemory(void)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
 Python/errors.c	820	823	PyErr_SetFromErrnoWithFilenameObject	PyErr_SetFromErrnoWithFilenameObject(PyObject *exc, PyObject *filenameObject)	todo		
 Python/errors.c	826	921	PyErr_SetFromErrnoWithFilenameObjects	PyErr_SetFromErrnoWithFilenameObjects(PyObject *exc, PyObject *filenameObject, PyObject *filenameObject2)	todo		changed-in-3.15:
 Python/errors.c	924	938	PyErr_SetFromErrnoWithFilename	PyErr_SetFromErrnoWithFilename(PyObject *exc, const char *filename)	todo		
@@ -61,13 +61,13 @@ Python/errors.c	1154	1158	PyErr_SetImportErrorSubclass	PyErr_SetImportErrorSubcl
 Python/errors.c	1161	1164	_PyErr_SetImportErrorWithNameFrom	_PyErr_SetImportErrorWithNameFrom(PyObject *msg, PyObject *name, PyObject *path, PyObject* from_name)	todo		
 Python/errors.c	1167	1170	PyErr_SetImportError	PyErr_SetImportError(PyObject *msg, PyObject *name, PyObject *path)	todo		
 Python/errors.c	1173	1193	_PyErr_SetModuleNotFoundError	_PyErr_SetModuleNotFoundError(PyObject *name)	todo		
-Python/errors.c	1196	1202	_PyErr_BadInternalCall	_PyErr_BadInternalCall(const char *filename, int lineno)	todo		
-Python/errors.c	1208	1214	PyErr_BadInternalCall	PyErr_BadInternalCall(void)	todo		
-Python/errors.c	1219	1234	_PyErr_FormatV	_PyErr_FormatV(PyThreadState *tstate, PyObject *exception, const char *format, va_list vargs)	todo		
-Python/errors.c	1238	1242	PyErr_FormatV	PyErr_FormatV(PyObject *exception, const char *format, va_list vargs)	todo		
-Python/errors.c	1246	1254	_PyErr_Format	_PyErr_Format(PyThreadState *tstate, PyObject *exception, const char *format, ...)	todo		
-Python/errors.c	1258	1266	PyErr_Format	PyErr_Format(PyObject *exception, const char *format, ...)	todo		
-Python/errors.c	1271	1293	_PyErr_FormatNote	_PyErr_FormatNote(const char *format, ...)	todo		
+Python/errors.c	1196	1202	_PyErr_BadInternalCall	_PyErr_BadInternalCall(const char *filename, int lineno)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1208	1214	PyErr_BadInternalCall	PyErr_BadInternalCall(void)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1219	1234	_PyErr_FormatV	_PyErr_FormatV(PyThreadState *tstate, PyObject *exception, const char *format, va_list vargs)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1238	1242	PyErr_FormatV	PyErr_FormatV(PyObject *exception, const char *format, va_list vargs)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1246	1254	_PyErr_Format	_PyErr_Format(PyThreadState *tstate, PyObject *exception, const char *format, ...)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1258	1266	PyErr_Format	PyErr_Format(PyObject *exception, const char *format, ...)	todo	errors-state-set	awaiting re-review: modelled from the 3.15.2 body
+Python/errors.c	1271	1293	_PyErr_FormatNote	_PyErr_FormatNote(const char *format, ...)	todo	errors-state-chain	awaiting re-review: modelled from the 3.15.2 body
 Python/errors.c	1297	1347	PyErr_NewException	PyErr_NewException(const char *name, PyObject *base, PyObject *dict)	todo		
 Python/errors.c	1352	1381	PyErr_NewExceptionWithDoc	PyErr_NewExceptionWithDoc(const char *name, const char *doc, PyObject *base, PyObject *dict)	todo		
 Python/errors.c	1409	1417	_PyErr_InitTypes	_PyErr_InitTypes(PyInterpreterState *interp)	todo		
