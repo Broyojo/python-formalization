@@ -12,16 +12,16 @@ Python/traceback.c	261	267	tb_clear	tb_clear(PyObject *op)	excluded		no-behaviou
 Python/traceback.c	312	318	_PyTraceBack_FromFrame	_PyTraceBack_FromFrame(PyObject *tb_next, PyFrameObject *frame)	todo	traceback-object-new	awaiting re-review: modelled from the 3.15.2 body
 Python/traceback.c	322	337	PyTraceBack_Here	PyTraceBack_Here(PyFrameObject *frame)	todo	traceback-object-here	awaiting re-review: modelled from the 3.15.2 body
 Python/traceback.c	340	374	_PyTraceback_Add	void _PyTraceback_Add(const char *funcname, const char *filename, int lineno)	todo	traceback-object-here	awaiting re-review: modelled from the 3.15.2 body
-Python/traceback.c	377	464	_Py_FindSourceFile	_Py_FindSourceFile(PyObject *filename, char* namebuf, size_t namelen, PyObject *io)	todo		changed-in-3.15:
-Python/traceback.c	469	483	_Py_WriteIndent	_Py_WriteIndent(int indent, PyObject *f)	todo		
-Python/traceback.c	486	634	display_source_line	display_source_line(PyObject *f, PyObject *filename, int lineno, int indent, int *truncation, PyObject **line)	todo		
-Python/traceback.c	637	641	_Py_DisplaySourceLine	_Py_DisplaySourceLine(PyObject *f, PyObject *filename, int lineno, int indent, int *truncation, PyObject **line)	todo		
-Python/traceback.c	648	656	ignore_source_errors	ignore_source_errors(void) {	todo		
-Python/traceback.c	659	691	tb_displayline	tb_displayline(PyTracebackObject* tb, PyObject *f, PyObject *filename, int lineno, PyFrameObject *frame, PyObject *name)	todo		
-Python/traceback.c	696	710	tb_print_line_repeated	tb_print_line_repeated(PyObject *f, long cnt)	todo		
-Python/traceback.c	713	773	tb_printinternal	tb_printinternal(PyTracebackObject *tb, PyObject *f, long limit)	todo		
-Python/traceback.c	778	815	_PyTraceBack_Print	_PyTraceBack_Print(PyObject *v, const char *header, PyObject *f)	todo		changed-in-3.15:
-Python/traceback.c	818	822	PyTraceBack_Print	PyTraceBack_Print(PyObject *v, PyObject *f)	todo		
+Python/traceback.c	377	464	_Py_FindSourceFile	_Py_FindSourceFile(PyObject *filename, char* namebuf, size_t namelen, PyObject *io)	todo	traceback-print-find-file	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	469	483	_Py_WriteIndent	_Py_WriteIndent(int indent, PyObject *f)	todo	traceback-print-source-line	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	486	634	display_source_line	display_source_line(PyObject *f, PyObject *filename, int lineno, int indent, int *truncation, PyObject **line)	todo	traceback-print-source-line	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	637	641	_Py_DisplaySourceLine	_Py_DisplaySourceLine(PyObject *f, PyObject *filename, int lineno, int indent, int *truncation, PyObject **line)	todo	traceback-print-source-line	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	648	656	ignore_source_errors	ignore_source_errors(void) {	todo	traceback-print-entry	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	659	691	tb_displayline	tb_displayline(PyTracebackObject* tb, PyObject *f, PyObject *filename, int lineno, PyFrameObject *frame, PyObject *name)	todo	traceback-print-entry	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	696	710	tb_print_line_repeated	tb_print_line_repeated(PyObject *f, long cnt)	todo	traceback-print-entry	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	713	773	tb_printinternal	tb_printinternal(PyTracebackObject *tb, PyObject *f, long limit)	todo	traceback-print	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	778	815	_PyTraceBack_Print	_PyTraceBack_Print(PyObject *v, const char *header, PyObject *f)	todo	traceback-print	awaiting re-review: modelled from the 3.15.2 body
+Python/traceback.c	818	822	PyTraceBack_Print	PyTraceBack_Print(PyObject *v, PyObject *f)	todo	traceback-print	awaiting re-review: modelled from the 3.15.2 body
 Python/traceback.c	830	849	_Py_DumpDecimal	_Py_DumpDecimal(int fd, size_t value)	todo		
 Python/traceback.c	854	882	dump_hexadecimal	dump_hexadecimal(int fd, uintptr_t value, Py_ssize_t width, int strip_zeros)	todo		
 Python/traceback.c	885	888	_Py_DumpHexadecimal	_Py_DumpHexadecimal(int fd, uintptr_t value, Py_ssize_t width)	todo		
