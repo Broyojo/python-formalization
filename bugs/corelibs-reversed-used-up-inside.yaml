@@ -1,0 +1,72 @@
+id: corelibs-reversed-used-up-inside
+title: "A reversed iterator that is used up from inside __getitem__ raises SystemError afterwards"
+priority: P4
+kind: internal-error
+status: new
+module: corelibs
+files: [Objects/enumobject.c]
+functions: ["reversed_next", "reversed_len", "reversed_reduce", "reversed_setstate"]
+summary: |
+  reversed_next() reads the index, calls __getitem__() of the sequence, and then writes index - 1. When __getitem__()
+  itself takes the rest of the same iterator, that one ends: the sequence is dropped and the index is -1. The outer
+  call then writes the old index - 1, so the iterator has a place but no sequence. next(), __length_hint__(),
+  __reduce__() and __setstate__() are SystemError from then on (next() once; it is used up behind that).
+likelihood: |
+  Very low. It takes a __getitem__() that uses the very iterator that asks it.
+maybe_intended: |
+  No. A SystemError is an internal error; the program is odd, and nothing worse than the exception happens.
+reproducer: |
+  class A:
+      busy = False
+      def __len__(self):
+          return 3
+      def __getitem__(self, i):
+          if not A.busy:
+              A.busy = True
+              list(it)
+          return i
+  it = reversed(A())
+  next(it)
+  n = 0
+  for f in (it.__length_hint__, it.__reduce__, it.__next__):
+      try:
+          print(f())
+      except SystemError as e:
+          print(e)
+          n += 1
+      except StopIteration:
+          print('StopIteration')
+  if n == 3:
+      print('REPRODUCED corelibs-reversed-used-up-inside')
+expected: |
+  0, (reversed, ((),)) and StopIteration: list(it) took all that was left.
+observed: |
+  null argument to internal routine
+  NULL object passed to Py_BuildValue
+  null argument to internal routine
+  python3 3.15.2, main (3.16.0a2+dev, build of October 2026) and python3.14 3.14.4, twice each: REPRODUCED.
+promised_by: |
+  Doc/builtins/stdtypes.rst:960-961, iterator.__next__(): "Once an iterator's __next__() method raises StopIteration, it must
+  continue to do so on subsequent calls."
+cause: |
+  Objects/enumobject.c:449-454: the index of before the call is written behind the call, without a look at ro->seq.
+possible_fix: |
+  Behind PySequence_GetItem(), write index - 1 only when ro->seq is still there.
+duplicates:
+  issues: []
+  near: |
+    gh-101765 and its GH-101769 are the same kind of mistake in iter() of a sequence (Objects/iterobject.c); reversed is not named there.
+  queries:
+    - "gh search issues --include-prs reversed SystemError null argument"
+    - "gh search issues --include-prs reversed iterator reentrant"
+    - "gh search issues --include-prs reversed_next: gh-154709 is about dict"
+    - "gh search issues --include-prs reversed length_hint SystemError"
+    - "gh search issues --include-prs null argument to internal routine iterator"
+    - "gh search issues --include-prs reversed iterator exhausted getitem: gh-156311, GH-101769"
+    - "gh search issues --include-prs NULL object passed to Py_BuildValue reduce iterator: gh-101765"
+    - "gh search issues --include-prs reversed crash getitem"
+  main: |
+    reversed_next() of main, read on 2026-12-31: the same.
+lean:
+  property: PyLean.CoreLibs.Sml.StaysUsedUp
+  theorem: PyLean.CoreLibs.Sml.staysUsedUp_refuted
