@@ -1,0 +1,35 @@
+import PyLean.Registry
+import PyLean.CoreLibs.Ckc.Wrong
+
+/-! Keys of constants, comparison, hash and repr of code objects (Objects/codeobject.c, CPython 3.15.2): the registry entries. -/
+
+namespace PyLean.CoreLibs.Ckc
+open PyLean.Registry
+
+/-- The laws, of the functions as they are written -/
+def Holding : Prop := Law fns
+theorem holding : Holding := law
+
+def src : String := "Objects/codeobject.c"
+def limits : String := " Frame of the entries codekey-*: PyObject_RichCompareBool(), PyObject_Hash() and PyFrozenSet_New() are outside; each may raise and may change the state, and the laws say on what they are called, in which order, and that nothing is called after an exception. PyObject_RichCompareBool() takes an object as equal to itself without a call. A hash of -1 is outside, PyObject_Hash() gives it only with an exception. A code object is given by the fields that are read; its code units are what _Py_GetBaseCodeUnit() gives, the instruction before it was specialized or instrumented, and the number of cache entries of an opcode is what _PyOpcode_Caches says. Outside: no memory for a new tuple, slice or int, and constants nested so deeply that the C stack does not suffice."
+def test : String := " Difftest: difftest/corelibs_ckc.py makes two code objects with code.replace(), the second mostly like the first or with one change (a constant that is easily taken for the other one, cache entries, or another field), and compares the six comparisons, a comparison with itself and with an int, both hashes, both keys of co_consts (through corelibs_ckc_shim.c) and repr(), also without a str as co_filename. The constants are None, Ellipsis, ints, strs, code objects, bools, bytes, floats and complex numbers with zeros of both signs, two NaNs, tuples, frozensets and slices of these, lists, a dict and objects of subclasses of tuple and float; some names are of a subclass of str whose __eq__ and __hash__ log the call and answer or raise. co_consts itself is always an exact tuple there, and PyFrozenSet_New() does not raise."
+def det : String := " The laws leave one answer (Ckc/Proofs.lean, theorems NAME_det), and by them wrong functions are refuted in a small world (Ckc/Wrong.lean, theorems NAME_wrong1 and so on): "
+
+def entries : List Entry := [
+  { id := "codekey-constant", pyFile := src, pyFns := ["_PyCode_ConstantKey"]
+    statement := "_PyCode_ConstantKey(op) is op itself for None, Ellipsis, an exact int, an exact str and a code object. Else it is a new tuple whose second item is op: (type(op), op) for a bool, an exact bytes, an exact float and an exact complex, but for the float -0.0 (type(op), op, None), and for a complex number (type(op), op, True) when both parts are -0.0, (type(op), op, False) when only the imaginary one is, and (type(op), op, None) when only the real one is; (keys, op) for an exact tuple, with the tuple of the keys of its items; (set, op) for an exact frozenset, with what PyFrozenSet_New() makes of the tuple of the keys of its items in the order of its table; (slice(a, b, c), op) for a slice, with the keys of start, stop and step; and (id(op), op) for every other object, also one of a subclass. The first exception of PyFrozenSet_New(), at any depth, ends it. No method of a constant is called by the function itself." ++ limits
+    source := "Objects/codeobject.c:2933-3094", status := .proven, prop := ``Holding, thm := some ``holding
+    notes := "Ckc/Laws.lean (KeyLaw: one equation for each kind of constant). So 1, True and 1.0 have three keys that are not equal, and so have 0.0 and -0.0, and the four complex zeros." ++ det ++ "constantKey 10 (-0.0 as 0.0, a mark for each zero, a bool as an int, the parts swapped, one mark for both, a tuple itself or not looked into, the exception lost, no step, another object by itself)." ++ test },
+  { id := "codekey-compare", pyFile := src, pyFns := ["code_richcompare"]
+    statement := "code_richcompare(a, b, op) is NotImplemented, without a look at the fields, unless op is == or != and both are code objects. Then these are compared in this order, up to the first difference or exception: co_name, co_argcount, co_posonlyargcount, co_kwonlyargcount, co_flags, co_firstlineno, the number of code units, the opcode and argument of each instruction without its cache entries, the keys of co_consts (codekey-constant, first of a, then of b), co_names, co_localsplusnames, co_linetable, co_exceptiontable. An exception comes out; else == is True when all are equal and False at a difference, and != is the opposite." ++ limits
+    source := "Objects/codeobject.c:2500-2588", status := .proven, prop := ``Holding, thm := some ``holding
+    notes := "Ckc/Laws.lean (tests, all). Not compared are co_filename, co_qualname, co_stacksize and the kinds of the variables: they are no part of the model because the body does not read them." ++ det ++ "richcompare 10 (<= as ==, != as ==, False for another type, the first line, the flags, the exception table or the kinds of constants left out, cache entries compared, an exception as a difference, the name last)." ++ test },
+  { id := "codekey-hash", pyFile := src, pyFns := ["code_hash"]
+    statement := "code_hash(co) asks for the hashes of co_name, co_consts, co_names, co_localsplusnames, co_linetable and co_exceptiontable in this order; the first exception ends it. Else it starts with 20221211 and takes in, one after another, these six hashes, co_argcount, co_posonlyargcount, co_kwonlyargcount, co_flags, co_firstlineno, the number of code units, and the opcode and then the argument of each instruction without its cache entries: xor with the number as 64 bits, times 1000003, modulo 2 ** 64. The answer is the last number as a signed one of 64 bits, and -2 for -1." ++ limits
+    source := "Objects/codeobject.c:2590-2629", status := .proven, prop := ``Holding, thm := some ``holding
+    notes := "Ckc/Laws.lean (mix, mixed, asHash). It is for a Py_hash_t of 64 bits. co_consts is hashed itself, not its key." ++ det ++ "hash 7 (the first line, the arguments or the names left out, cache entries taken in, an exception lost or not the end, another number)." ++ test ++ " That the answer is -2 for -1 is read in the source, no such code object is known here." },
+  { id := "codekey-repr", pyFile := src, pyFns := ["code_repr"]
+    statement := "code_repr(co) is the text '<code object NAME at ADDRESS, file \"FILENAME\", line N>' with the characters of co_name and co_filename as they are, without escapes, and the address of co as %p gives it; N is co_firstlineno, and -1 when that is 0. When co_filename is NULL or no str, 'file ???' stands there without quotes." ++ limits
+    source := "Objects/codeobject.c:2480-2499", status := .proven, prop := ``Holding, thm := some ``holding
+    notes := "Ckc/Laws.lean (repr). The clinic converters of code() and code.replace() admit only a str as co_filename; the other case is reached through the shim, with NULL and with None." ++ det ++ "repr 4 (line 0 stays, -1 for each negative line, an empty name for no file, the name in quotes)." ++ test }]
+end PyLean.CoreLibs.Ckc

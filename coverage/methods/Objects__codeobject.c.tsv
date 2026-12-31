@@ -79,9 +79,9 @@ Objects/codeobject.c	2288	2371	code_new_impl	code_new_impl(PyTypeObject *type, i
 Objects/codeobject.c	2374	2395	free_monitoring_data	free_monitoring_data(_PyCoMonitoringData *data)	todo		
 Objects/codeobject.c	2398	2469	code_dealloc	code_dealloc(PyObject *self)	todo		
 Objects/codeobject.c	2473	2478	code_traverse	code_traverse(PyObject *self, visitproc visit, void *arg)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:2471-2479), not compiled in the build with the GIL
-Objects/codeobject.c	2482	2499	code_repr	code_repr(PyObject *self)	todo		
-Objects/codeobject.c	2502	2588	code_richcompare	code_richcompare(PyObject *self, PyObject *other, int op)	todo		changed-in-3.15:
-Objects/codeobject.c	2591	2629	code_hash	code_hash(PyObject *self)	todo		
+Objects/codeobject.c	2482	2499	code_repr	code_repr(PyObject *self)	todo	codekey-repr	awaiting re-review: CoreLibs/Ckc
+Objects/codeobject.c	2502	2588	code_richcompare	code_richcompare(PyObject *self, PyObject *other, int op)	todo	codekey-compare	awaiting re-review: CoreLibs/Ckc
+Objects/codeobject.c	2591	2629	code_hash	code_hash(PyObject *self)	todo	codekey-hash	awaiting re-review: CoreLibs/Ckc
 Objects/codeobject.c	2654	2658	code_getvarnames	code_getvarnames(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2661	2665	code_getcellvars	code_getcellvars(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2668	2672	code_getfreevars	code_getfreevars(PyObject *self, void *closure)	todo		
@@ -92,7 +92,7 @@ Objects/codeobject.c	2714	2718	code_linesiterator	code_linesiterator(PyObject *s
 Objects/codeobject.c	2721	2725	code_branchesiterator	code_branchesiterator(PyObject *self, PyObject *Py_UNUSED(args))	todo	loctable-iterators	awaiting re-review: a law of its own for each table; the body as it is written
 Objects/codeobject.c	2756	2840	code_replace_impl	code_replace_impl(PyCodeObject *self, int co_argcount, int co_posonlyargcount, int co_kwonlyargcount, int co_nlocals, int co_stacksize, int co_flags, int co_firstlineno, PyObject *co_code, PyObject *co_consts, PyObject *co_names, PyObject *co_varnames, PyObject *co_freevars, PyObject *co_cellvars, PyObject *co_filename, PyObject *co_name, PyObject *co_qualname, PyObject *co_linetable, PyObject *co_exceptiontable) /*[clinic end generated code: output=e75c48a15def18b9 input=e944fdac8b456114]*/	todo		
 Objects/codeobject.c	2854	2862	code__varname_from_oparg_impl	code__varname_from_oparg_impl(PyCodeObject *self, int oparg) /*[clinic end generated code: output=1fd1130413184206 input=6ba7d6df0d566463]*/	todo		
-Objects/codeobject.c	2934	3094	_PyCode_ConstantKey	_PyCode_ConstantKey(PyObject *op)	todo		changed-in-3.15:
+Objects/codeobject.c	2934	3094	_PyCode_ConstantKey	_PyCode_ConstantKey(PyObject *op)	todo	codekey-constant	awaiting re-review: CoreLibs/Ckc
 Objects/codeobject.c	3098	3127	intern_one_constant	intern_one_constant(PyObject *op)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3130	3194	compare_constants	compare_constants(const void *key1, const void *key2)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3197	3221	hash_const	hash_const(const void *key)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
