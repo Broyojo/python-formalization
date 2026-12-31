@@ -11,7 +11,7 @@ Lib/multiprocessing/reduction.py	191	DupFd	FAITHFUL	yes	yes	yes	Popen object, HA
 Lib/multiprocessing/reduction.py	206	_reduce_method	FAITHFUL	yes	yes	yes	Second read of __self__ and both shapes match.
 Lib/multiprocessing/reduction.py	212	_C.f	FAITHFUL	yes	yes	yes	None without a look at self; constant body.
 Lib/multiprocessing/reduction.py	217	_reduce_method_descriptor	FAITHFUL	yes	yes	yes	getattr with __objclass__ and __name__ in order.
-Lib/multiprocessing/reduction.py	223	_reduce_partial	HOLLOW	yes	no	yes	For functools.partial(f) CPython gives a new {}; the law gives an unmarked V.dict .nil, which utFrame reads as shared or there before, so a function with one shared {} passes.
+Lib/multiprocessing/reduction.py	223	_reduce_partial	FAITHFUL	yes	yes	yes	Reads in order, truth of keywords, the same object when true and else a dict made in this call; one shared {} is refuted.
 Lib/multiprocessing/reduction.py	225	_rebuild_partial	FAITHFUL	yes	yes	yes	functools.partial with star arguments and their TypeErrors; another mapping is a named limit.
 Lib/multiprocessing/reduction.py	242	_reduce_socket	FAITHFUL	yes	yes	yes	DupFd of fileno, then family, type and proto in order.
 Lib/multiprocessing/reduction.py	245	_rebuild_socket	FAITHFUL	yes	yes	yes	detach, then socket.socket with fileno as keyword.

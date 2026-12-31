@@ -1,0 +1,26 @@
+file	line	name	verdict	mirror	property	settled	reason
+Objects/moduleobject.c	147	module_init_dict	FAITHFUL	yes	yes	yes	The five stores in order, None for a missing doc, and md_name only for an exact str are fixed with each failure.
+Objects/moduleobject.c	247	PyModule_NewObject	FAITHFUL	yes	yes	yes	A new object of the module type whose own dictionary goes through the five stores; a failure comes out.
+Objects/moduleobject.c	263	PyModule_New	FAITHFUL	yes	yes	yes	The bytes are decoded first, then as PyModule_NewObject().
+Objects/moduleobject.c	816	PyModule_SetDocString	FAITHFUL	yes	yes	yes	Decoding, then PyObject_SetAttr() of __doc__ on the object, with both failures.
+Objects/moduleobject.c	830	PyModule_GetDict	FAITHFUL	yes	yes	yes	The very dictionary, or the SystemError for no module.
+Objects/moduleobject.c	876	PyModule_GetNameObject	FAITHFUL	yes	yes	yes	TypeError for no module, nameless for a missing or non-str name, else the very object, and an error of the lookup comes out.
+Objects/moduleobject.c	905	PyModule_GetName	FAITHFUL	yes	yes	yes	The name object by its law and then its UTF-8 text.
+Objects/moduleobject.c	917	_PyModule_GetFilenameObject	FAITHFUL	yes	yes	yes	TypeError for no module, None for a missing or non-str file, else the object.
+Objects/moduleobject.c	951	PyModule_GetFilenameObject	FAITHFUL	yes	yes	yes	The None of the inner function becomes the SystemError, its exceptions pass.
+Objects/moduleobject.c	965	PyModule_GetFilename	FAITHFUL	yes	yes	yes	The file object by its law and then its UTF-8 text.
+Objects/moduleobject.c	1133	module___init___impl	FAITHFUL	yes	yes	yes	The five stores go into the dictionary that the module has, with None for a doc left out.
+Objects/moduleobject.c	1168	module_repr	FAITHFUL	yes	yes	yes	One call of the repr function of importlib with the module.
+Objects/moduleobject.c	1178	_PyModuleSpec_IsInitializing	FAITHFUL	yes	yes	yes	No spec and no attribute are no, else its truth, with both failures.
+Objects/moduleobject.c	1196	_PyModuleSpec_IsUninitializedSubmodule	FAITHFUL	yes	yes	yes	No spec and no attribute are no, else containment of the name, with both failures.
+Objects/moduleobject.c	1212	_PyModuleSpec_GetFileOrigin	FAITHFUL	yes	yes	yes	has_location, its truth, origin and the str check in order, with each failure.
+Objects/moduleobject.c	1243	_PyModule_IsPossiblyShadowing	FAITHFUL	yes	yes	yes	safe_path before the null check, the directory rule with __init__.py, and sys.path[0] or the working directory are fixed on the actual text.
+Objects/moduleobject.c	1317	module_get_resolved_dict_item	FAITHFUL	yes	yes	yes	Missing, plain, resolving and reified entry are fixed, with name and dict passed on.
+Objects/moduleobject.c	1334	_Py_module_getattro_impl	FAITHFUL	yes	yes	yes	Lookup, lazy submodule, recheck with the descriptor rule, reification, __getattr__, all seven texts and suppress are fixed in order; the texts confirmed on 3.15.2.
+Objects/moduleobject.c	1524	_Py_module_getattro	FAITHFUL	yes	yes	yes	The law of the full lookup with suppress 0.
+Objects/moduleobject.c	1572	module_dir	FAITHFUL	yes	yes	yes	Exact module or __dict__ of a subclass, dict check, resolved __dir__ whose answer is given as it is, else the keys.
+Objects/moduleobject.c	1611	module_load_dict	FAITHFUL	yes	yes	yes	The attribute __dict__ with its exception and the dict check.
+Objects/moduleobject.c	1626	module_get_annotate	FAITHFUL	yes	yes	yes	The entry, or None stored and given.
+Objects/moduleobject.c	1647	module_set_annotate	FAITHFUL	yes	yes	yes	Deletion refused first, then dictionary, check, store, and __annotations__ removed unless None.
+Objects/moduleobject.c	1681	module_get_annotations	FAITHFUL	yes	yes	yes	Entry, else the flag of the spec of md_dict asked first, __annotate__(1) with the dict check or a new dict, and the store unless initializing.
+Objects/moduleobject.c	1753	module_set_annotations	FAITHFUL	yes	yes	yes	Store or removal with the AttributeError, then __annotate__ removed only behind a success.

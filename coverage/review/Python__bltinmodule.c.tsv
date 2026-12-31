@@ -1,2 +1,65 @@
 file	line	name	verdict	mirror	property	settled	reason
 Python/bltinmodule.c	282	builtin___import___impl	FAITHFUL	yes	yes	yes	builtinImport mirrors the clinic int converter (OverflowError outside C int) and the call into PyImport_ImportModuleLevelObject; the proven except-tail twin theorem and the valid-args refutation (bug importsys-level-c-int-overflow) cover it.
+Python/bltinmodule.c	386	builtin_all	FAITHFUL	yes	yes	yes	Exact two-way law of the loop (NULL, StopIteration, other exceptions, raising truth, short circuit) plus a closed form; texts and results agree with 3.15.2.
+Python/bltinmodule.c	435	builtin_any	FAITHFUL	yes	yes	yes	Same loop with the other stop truth, answer is the bool object and not the item, all failure paths are in the law.
+Python/bltinmodule.c	569	filter_new	FAITHFUL	yes	yes	yes	Keyword refusal with the tp_init exception, count text, then iter(x), in the order of the C body, for all argument lists.
+Python/bltinmodule.c	601	filter_vectorcall	FAITHFUL	yes	yes	yes	Same law as filter_new for the type filter itself; order of names, count and iter() is that of the body.
+Python/bltinmodule.c	652	filter_next	FAITHFUL	yes	yes	yes	None and bool take the truth of the item, else the truth of func(item); the item comes out and each exception passes unchanged.
+Python/bltinmodule.c	688	filter_reduce	FAITHFUL	yes	yes	yes	Fields in the right order in a new inner tuple; easy body, fixed for all objects.
+Python/bltinmodule.c	1450	map_new	FAITHFUL	yes	yes	yes	Keywords before the count, exact texts, iter() from the left, strict and func kept.
+Python/bltinmodule.c	1507	map_vectorcall	FAITHFUL	yes	yes	yes	Names go to map_new, without names the same law with strict False.
+Python/bltinmodule.c	1571	map_next	FAITHFUL	yes	yes	yes	One item each from the left, exact strict texts for shorter and longer with singular and plural, exceptions other than StopIteration pass, call with all items.
+Python/bltinmodule.c	1662	map_reduce	FAITHFUL	yes	yes	yes	New tuple of func and all iterators, True only for a strict object, loop mirrored.
+Python/bltinmodule.c	1685	map_setstate	FAITHFUL	yes	yes	yes	Truth asked once, exception leaves the object unchanged, answer None, strict set both ways.
+Python/bltinmodule.c	1761	builtin_next	FAITHFUL	yes	yes	yes	Count, slot check with cut name, NULL without exception, StopIteration with and without default, other exceptions, all pinned.
+Python/bltinmodule.c	1898	builtin_iter	FAITHFUL	yes	yes	yes	One and two arguments, callable check without a call, order of callable and sentinel, count texts.
+Python/bltinmodule.c	1936	builtin_aiter	FAITHFUL	yes	yes	yes	The body is one call of PyObject_GetAIter, whose argument, answer and exception are in the law.
+Python/bltinmodule.c	1958	builtin_anext_impl	FAITHFUL	yes	yes	yes	Slot check with cut name, the awaitable itself without a default, a new anext_awaitable of both with one.
+Python/bltinmodule.c	2046	min_max	FAITHFUL	yes	yes	yes	Order of checks, names, key None, default, left operand and operator of each comparison, its truth, ties and empty are in the law, with a closed form for a weak order.
+Python/bltinmodule.c	2165	builtin_min	FAITHFUL	yes	yes	yes	The call with Py_LT is fixed by name and operator in the law.
+Python/bltinmodule.c	2182	builtin_max	FAITHFUL	yes	yes	yes	The call with Py_GT is fixed by name and operator in the law.
+Python/bltinmodule.c	2745	builtin_sorted	FAITHFUL	yes	yes	yes	Count refused first, list made, names passed on to sort unchanged, that list is the answer.
+Python/bltinmodule.c	2832	cs_from_double	FAITHFUL	yes	yes	yes	hi is x and lo is 0.0, for all x; easy body.
+Python/bltinmodule.c	2838	cs_add	FAITHFUL	yes	yes	yes	hi is the rounded sum and lo gets the exact rounding error for finite operands, the overflow case is told, and the rest is a written limit without visible effect.
+Python/bltinmodule.c	2851	cs_to_double	FAITHFUL	yes	yes	yes	Correction added exactly when it is finite and not zero, for all pairs.
+Python/bltinmodule.c	2878	builtin_sum_impl	FAITHFUL	yes	yes	yes	The four loops are mirrored and proven equal to one machine that fixes each fall back, conversion, overflow, operand order and refusal text; the live probes agree with it.
+Python/bltinmodule.c	3181	zip_new	FAITHFUL	yes	yes	yes	Keywords, iter() from the left, then a new tuple of Nones of the right size, no argument allowed.
+Python/bltinmodule.c	3267	zip_next	FAITHFUL	yes	yes	yes	Reuse only when nobody else has the tuple, items stored at once, strict checks and texts exact, and a theorem that no tuple held elsewhere changes.
+Python/bltinmodule.c	3358	zip_reduce	FAITHFUL	yes	yes	yes	The own tuple of iterators, True only for a strict object.
+Python/bltinmodule.c	3369	zip_setstate	FAITHFUL	yes	yes	yes	Truth asked once, exception leaves the object unchanged, answer None, strict set both ways.
+Python/bltinmodule.c	29	update_bases	FAITHFUL	yes	yes	yes	basesLoop mirrors the walk, the lookup, the call with the whole tuple, the tuple check and the lazy new list; the law fixes order, identity of the unreplaced tuple and one new tuple otherwise.
+Python/bltinmodule.c	102	builtin___build_class__	FAITHFUL	yes	yes	yes	Checks, metaclass choice, __prepare__, body, __orig_bases__, metaclass call and the three __classcell__ outcomes are fixed in the order of the C code, with keywords passed on and all texts; confirmed on 3.15.2.
+Python/bltinmodule.c	307	builtin___lazy_import___impl	FAITHFUL	yes	yes	yes	Defaults, dict check, builtins lookup, module dictionary and the seven arguments of the import are fixed; an explicit None for globals is a TypeError on 3.15.2 as the law says.
+Python/bltinmodule.c	368	builtin_abs	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	487	builtin_ascii	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	507	builtin_bin	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	527	builtin_callable	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	534	builtin_breakpoint	FAITHFUL	yes	yes	yes	Hook, audit with the hook, then the call with the same positional and keyword arguments; each failure comes out.
+Python/bltinmodule.c	773	builtin_format_impl	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	790	builtin_chr	FAITHFUL	yes	yes	yes	Overflow flag, clamp to a C int and PyUnicode_FromOrdinal() are mirrored, and the law gives the code point or the ValueError for every int.
+Python/bltinmodule.c	844	builtin_compile_impl	FAITHFUL	yes	yes	yes	Order of the checks, flag mask, inherited flags, version, the four modes, both syntax tree paths and the source path are fixed, with a value for every argument left out.
+Python/bltinmodule.c	982	builtin_dir	FAITHFUL	yes	yes	yes	NULL or the one argument goes to PyObject_Dir(); more arguments are the counted TypeError.
+Python/bltinmodule.c	1016	builtin_divmod_impl	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	1041	builtin_eval_impl	FAITHFUL	yes	yes	yes	Scope, checks and both texts, builtins, audit before the free variable check, source reading, only blanks and tabs stripped, and inherited flags are fixed in order.
+Python/bltinmodule.c	1167	builtin_exec_impl	FAITHFUL	yes	yes	yes	Scope before the checks, both texts, every closure error, audit behind the closure check, source reading and the answer None are fixed.
+Python/bltinmodule.c	1315	builtin_getattr	FAITHFUL	yes	yes	yes	Two arguments ask PyObject_GetAttr(), three the optional lookup with the default only for a missing attribute; wrong counts have their text.
+Python/bltinmodule.c	1356	builtin_globals_impl	FAITHFUL	yes	yes	yes	Frame, __main__ and None branches are fixed, with the exception of the middle one.
+Python/bltinmodule.c	1390	builtin_hasattr_impl	FAITHFUL	yes	yes	yes	The optional lookup alone decides True or False, another exception comes out; tied to getattr() by the twin law.
+Python/bltinmodule.c	1424	builtin_id_impl	FAITHFUL	yes	yes	yes	The int of the address goes to the audit event first and is the answer.
+Python/bltinmodule.c	1816	builtin_setattr_impl	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	1839	builtin_delattr_impl	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	1864	builtin_hash	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	1889	builtin_hex	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	1998	builtin_len	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	2024	builtin_locals_impl	FAITHFUL	yes	yes	yes	Frame locals, else globals of __main__, else None, with the exceptions.
+Python/bltinmodule.c	2210	builtin_oct	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	2233	builtin_ord	FAITHFUL	yes	yes	yes	The three character kinds with their length, the code point or byte, and both texts with the cut at 200 bytes are fixed.
+Python/bltinmodule.c	2291	builtin_pow_impl	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	2316	builtin_print_impl	FAITHFUL	yes	yes	yes	stdout None and missing, both type checks before any write, separators, end, flush and the first failure are fixed, and PrintText gives the text written.
+Python/bltinmodule.c	2420	builtin_input_impl	FAITHFUL	yes	yes	yes	Lost streams, audits, swallowed flushes, terminal test, codecs with the way back, null byte, end of file, interrupt and stripping are fixed in the order of the C code.
+Python/bltinmodule.c	2674	builtin_repr	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	2695	builtin_round_impl	FAITHFUL	yes	yes	yes	None and an absent ndigits both call __round__ without argument, another one with it, and a missing method gives the text cut at 100 bytes.
+Python/bltinmodule.c	2778	builtin_vars	FAITHFUL	yes	yes	yes	Absent argument, frame, __main__ and the fall back to the locals, and __dict__ or its TypeError are fixed.
+Python/bltinmodule.c	3130	builtin_isinstance_impl	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	3158	builtin_issubclass_impl	FAITHFUL	yes	yes	yes	One call of the C function with these arguments in this order; its exception comes out and the answer is as the source gives it.
+Python/bltinmodule.c	3522	_PyBuiltin_Init	FAITHFUL	yes	yes	yes	All 34 names with their C objects in order, __debug__ from the optimization level, and the stop at the first exception are fixed.
