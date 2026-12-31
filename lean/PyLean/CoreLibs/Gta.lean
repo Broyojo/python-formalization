@@ -41,6 +41,6 @@ def entries : List Entry := [
   { id := "getargs-type-name-cut", pyFile := "Python/getargs.c", pyFns := ["converterr", "seterror", "convertsimple"]
     statement := "An argument of a wrong type for the unit 's' is a TypeError, whatever the name of its class is. False: for a class whose name is 49 times 'a' and then 'é', converterr() cuts the UTF-8 of the name at 50 bytes, within the last character, and PyErr_SetString() in seterror() sets a UnicodeDecodeError about this text instead. time.strftime() shows it with the unit 'U'." ++ frame
     source := "Python/getargs.c:438-479, 672-687", status := .refuted, prop := ``TypeNameTold, thm := some ``typeNameTold_refuted
-    notes := "bugs/getargs-type-name-cut.yaml. Gta/Wrong.lean (named, TypeNameTold), in the world of the difftest." ++ test }]
+    bug := some "getargs-type-name-cut", notes := "bugs/getargs-type-name-cut.yaml. Gta/Wrong.lean (named, TypeNameTold), in the world of the difftest." ++ test }]
 
 end PyLean.CoreLibs.Gta
