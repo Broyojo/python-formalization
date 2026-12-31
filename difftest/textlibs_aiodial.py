@@ -186,6 +186,15 @@ FAMILY = Family("AddressFamily", {m.name: m.value for m in socket.AddressFamily}
 T.VALUES[FAMILY] = lambda x: {"o": 4 * 10 ** 6 + x.value}
 address = lambda w: w.rng.choice([("1.2.3.4", 80), ("::1", 80, 0, 0), "é"])
 info = lambda w: (w.rng.choice([FAMILY.AF_INET, FAMILY.AF_INET, FAMILY.AF_INET6]) if w.op in ("adlConnect", "adlKept") and w.rng.random() < .6 else family(w), 1, 6, "", address(w)) if w.rng.random() < .985 else w.rng.choice([(), (1,), None, 5, A.Rows(w, some), A.Rows(w, some), (1, 2, 3, 4, 5, 6), (10 ** 5000, 1, 6, "", "h"), (2, 1, 6, "", 10 ** 5000)])
+row = info
+
+
+def info(w):
+    """An address. A family that is a NaN is a limit of the entry of create_datagram_endpoint(), where it is a key."""
+    r = row(w)
+    return info(w) if w.op == "adlGram" and type(r) is tuple and any(isinstance(x, float) and float.__ne__(x, x) for x in r) else r
+
+
 infos = lambda *n: lambda w: known([info(w) for _ in range(max(1, w.rng.choice(n)) if w.__dict__.get("easy") else w.rng.choice(n))]) if w.rng.random() < (.97 if w.__dict__.get("easy") else .9) else w.rng.choice([A.Rows(w, info), A.Rows(w, info), A.Rows(w, info), None, (), 5])
 sock = lambda w: X(w, {"type": number(*[1] * 15, 2), "setblocking": meth(None, [OSError]), "bind": meth(None, [OSError] * 6 + [TypeError]), "close": meth(None, [OSError, OSError, RuntimeError]), "setsockopt": meth(None, [OSError])}) if w.rng.random() < .985 else w.rng.choice([None, 5])
 file = lambda w: X(w, {**({"seek": meth(some, [OSError])} if w.rng.random() < .8 else {}), "readinto": X}) if w.rng.random() < .98 else None
@@ -340,12 +349,20 @@ def gram_case(w):
 
 
 where = lambda w: (path if w.unix else pair)(w)
+def has_class(b):
+    if isinstance(b, dict):
+        b = [*b, *b.values()]
+    return isinstance(b, (tuple, list)) and any(isinstance(x, type) or has_class(x) for x in b)
+
+
 def shown(w):
-    """A truth that is shown in a message: a tuple with a class in it is none, for the repr() of a class cannot be seen by the test"""
+    """A truth that is shown in a message: a tuple, list or dict with a class in it is none, for the repr() of a class cannot be seen by the test"""
     b = boolish(w)
+    if has_class(b):
+        return shown(w)
     if isinstance(b, (list, dict)):
         return known(list(b) if isinstance(b, list) else dict(b))
-    return shown(w) if type(b) is tuple and any(isinstance(x, type) for x in b) else b
+    return b
 
 
 gram = opt(local_addr=where, remote_addr=where, family=lambda w: 1 if w.unix else r_(0, 0, 2, 10, X, None, 10 ** 5000)(w), proto=r_(0, 0, 17, X), flags=r_(0, 0, 1, X), reuse_port=r_(None, None, True, False, shown), allow_broadcast=r_(None, None, True, False, shown), sock=lambda w: gram_sock(w) if w.rng.random() < .12 else None)
