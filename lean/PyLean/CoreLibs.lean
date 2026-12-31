@@ -66,6 +66,7 @@ import PyLean.CoreLibs.Flp
 import PyLean.CoreLibs.Frm
 import PyLean.CoreLibs.Mdf
 import PyLean.CoreLibs.Gcl
+import PyLean.CoreLibs.Slt
 import PyLean.CoreLibs.SubprocMod
 import PyLean.CoreLibs.PstatsMod
 import PyLean.CoreLibs.ProfMod
@@ -150,6 +151,6 @@ def entries : List Entry :=
   EmailMod.entries ++
   EmailRest.entries ++
   SubprocMod.entries ++ PstatsMod.entries ++ ProfMod.entries ++ TraceMod.entries ++ SymMod.entries ++ LsprofMod.entries ++ SelectMod.entries ++ SockServMod.entries ++ ThreadMod.entries ++ FutMod.entries ++ NetMod.entries ++ ValMod.entries ++
-  Easy.entries ++ Blt.entries ++ Mobj.entries ++ Dsc.entries ++ Fnc.entries ++ Hamt.entries ++ Cvar.entries ++ Wkr.entries ++ Uni.entries ++ Gal.entries ++ Sml.entries ++ Cll.entries ++ Tva.entries ++ Tal.entries ++ Osv.entries ++ Oat.entries ++ Exs.entries ++ Exm.entries ++ Unr.entries ++ Syn.entries ++ Tbo.entries ++ Tbp.entries ++ Tbd.entries ++ Gta.entries ++ Gkw.entries ++ Smb.entries ++ Msp.entries ++ Bvl.entries ++ Flp.entries ++ Frm.entries ++ Mdf.entries ++ Gcl.entries
+  Easy.entries ++ Blt.entries ++ Mobj.entries ++ Dsc.entries ++ Fnc.entries ++ Hamt.entries ++ Cvar.entries ++ Wkr.entries ++ Uni.entries ++ Gal.entries ++ Sml.entries ++ Cll.entries ++ Tva.entries ++ Tal.entries ++ Osv.entries ++ Oat.entries ++ Exs.entries ++ Exm.entries ++ Unr.entries ++ Syn.entries ++ Tbo.entries ++ Tbp.entries ++ Tbd.entries ++ Gta.entries ++ Gkw.entries ++ Smb.entries ++ Msp.entries ++ Bvl.entries ++ Flp.entries ++ Frm.entries ++ Mdf.entries ++ Gcl.entries ++ Slt.entries
 
 end PyLean.CoreLibs
