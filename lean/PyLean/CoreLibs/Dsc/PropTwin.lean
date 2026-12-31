@@ -53,10 +53,10 @@ structure TwinAt {O E S : Type} [DecidableEq O] (F : PrFns) (N : PrEnv O E S) (g
   setMissing : (N.fields p s).fset = none → ∀ y, (MissingAt N p x "setter" s y ↔ Gives (F.set N p x (some a)) s y) ∧ (y = (.error (.new "AttributeError" ""), s) ↔ Gives (pySet N p x a) s y)
   delete : (N.fields p s).fdel ≠ none → ∀ y, Gives (F.set N p x none) s y ↔ Gives (pyDelete N p x) s y
   deleteMissing : (N.fields p s).fdel = none → ∀ y, (MissingAt N p x "deleter" s y ↔ Gives (F.set N p x none) s y) ∧ (y = (.error (.new "AttributeError" ""), s) ↔ Gives (pyDelete N p x) s y)
-  /-- The copies agree but for the name, unless the function is None or the old doc was the one of the getter. -/
-  getter : x ≠ N.none → (N.fields p s).getterDoc = false → ∀ y, Gives (F.getter N p x) s y ↔ Behind (Gives (pyGetter N p x) s) y (Named N p y)
-  setter : x ≠ N.none → (N.fields p s).getterDoc = false → ∀ y, Gives (F.setter N p x) s y ↔ Behind (Gives (pySetter N p x) s) y (Named N p y)
-  deleter : x ≠ N.none → (N.fields p s).getterDoc = false → ∀ y, Gives (F.deleter N p x) s y ↔ Behind (Gives (pyDeleter N p x) s) y (Named N p y)
+  /-- For a property and no subclass the copies agree but for the name, unless the function is None or the note says that the doc is of the getter. Property hands on `__doc__`, C the field, and only without a subclass are they the same. -/
+  getter : N.exact p = true → x ≠ N.none → (N.fields p s).getterDoc = false → ∀ y, Gives (F.getter N p x) s y ↔ Behind (Gives (pyGetter N p x) s) y (Named N p y)
+  setter : N.exact p = true → x ≠ N.none → (N.fields p s).getterDoc = false → ∀ y, Gives (F.setter N p x) s y ↔ Behind (Gives (pySetter N p x) s) y (Named N p y)
+  deleter : N.exact p = true → x ≠ N.none → (N.fields p s).getterDoc = false → ∀ y, Gives (F.deleter N p x) s y ↔ Behind (Gives (pyDeleter N p x) s) y (Named N p y)
   /-- For a property and no subclass the first __init__() leaves the same fields, and the note whether the doc is of the getter; a getter without `__doc__` is an AttributeError of Property only, and any other exception is one of both. -/
   init : N.exact p = true → Fresh (N.fields p s) → ∀ y z, Gives (pyInit N getAttr p a b c d) s y → Gives (F.init N p (some a) (some b) (some c) (some d)) s z →
     (∀ s', y = (.ok (), s') → ∃ t, z = (.ok (), N.put p { N.fields p s' with getterDoc := t } s')) ∧
@@ -148,8 +148,8 @@ theorem twinLaws : TwinLaws := fun O E S _ N getAttr s p x a b c d hs ho hp =>
       show Gives (prSet_ N p x none) s y ↔ Gives (pyDelete N p x) s y
       unfold prSet_ pyDelete; rw [withS_iff, withS_iff, hf', hf, ite_eq_right hn]
     deleteMissing := fun h y => ⟨by show _ ↔ Gives (prSet_ N p x none) s y; unfold prSet_; rw [withS_iff, h]; exact missing_iff, by unfold pyDelete; rw [withS_iff, h, ite_eq_left (by rfl)]; exact gives_fail⟩
-    getter := fun hx h _ => twin_copy (pick_new hx) pick_old pick_old h
-    setter := fun hx h _ => twin_copy pick_old (pick_new hx) pick_old h
-    deleter := fun hx h _ => twin_copy pick_old pick_old (pick_new hx) h
+    getter := fun _ hx h _ => twin_copy (pick_new hx) pick_old pick_old h
+    setter := fun _ hx h _ => twin_copy pick_old (pick_new hx) pick_old h
+    deleter := fun _ hx h _ => twin_copy pick_old pick_old (pick_new hx) h
     init := fun hx hf _ _ hy hz => twin_init hs ho hx hf hy hz }
 end PyLean.CoreLibs.Dsc
