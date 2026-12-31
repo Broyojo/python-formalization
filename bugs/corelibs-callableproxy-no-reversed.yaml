@@ -1,0 +1,71 @@
+id: corelibs-callableproxy-no-reversed
+title: "reversed() and bytes() of a weakref.proxy fail when the object is callable"
+priority: P3
+kind: twin-mismatch
+status: new
+module: corelibs
+files: [Objects/weakrefobject.c]
+functions: ["PyWeakref_NewProxy", "proxy_reversed", "proxy_bytes"]
+summary: |
+  weakref.proxy(o) gives a ProxyType, or a CallableProxyType when o can be called. ProxyType has the methods
+  __reversed__ and __bytes__, which go to the object; CallableProxyType has no methods. So reversed(weakref.proxy(o))
+  works for an object with __reversed__ and stops working when its class gets a __call__, and bytes(weakref.proxy(o))
+  does not call o.__bytes__ then: it is a TypeError, or the bytes of iter(o) when o can be iterated.
+likelihood: |
+  Low. It needs a proxy of an object that is callable and has __reversed__ or __bytes__. bytes() with an object that
+  can be iterated gives a wrong answer without an exception.
+maybe_intended: |
+  Unlikely. The two types are the same but for tp_call, and all other operations of ProxyType are in CallableProxyType.
+  The methods came in one after the other, for ProxyType only.
+reproducer: |
+  import weakref
+  class P:
+      def __reversed__(self):
+          return iter('cba')
+      def __bytes__(self):
+          return b'abc'
+      def __iter__(self):
+          return iter([1, 2])
+  class C(P):
+      def __call__(self):
+          pass
+  def run(f, x):
+      try:
+          return f(x)
+      except TypeError as e:
+          return str(e)
+  p, c = P(), C()
+  plain = [run(lambda x: ''.join(reversed(x)), weakref.proxy(p)), run(bytes, weakref.proxy(p))]
+  call = [run(lambda x: ''.join(reversed(x)), weakref.proxy(c)), run(bytes, weakref.proxy(c))]
+  print(plain, call)
+  if plain == ['cba', b'abc'] and 'not reversible' in call[0] and call[1] == b'\x01\x02':
+      print('REPRODUCED corelibs-callableproxy-no-reversed')
+expected: |
+  ['cba', b'abc'] for both.
+observed: |
+  ['cba', b'abc'] ["'weakref.CallableProxyType' object is not reversible", b'\x01\x02']
+  python3 3.15.2, main (3.16.0a2+dev, build of October 2026) and python3.14 3.14.4, twice each: REPRODUCED.
+promised_by: |
+  Doc/library/weakref.rst, proxy(): "This supports use of the proxy in most contexts instead of requiring the explicit
+  dereferencing used with weak reference objects. The returned object will have a type of either ProxyType or
+  CallableProxyType, depending on whether object is callable." Nothing says that the second one can do less.
+cause: |
+  Objects/weakrefobject.c:816-820 has the table proxy_methods, and _PyWeakref_ProxyType names it as tp_methods; the
+  initializer of _PyWeakref_CallableProxyType (:916-945) ends with tp_iternext, so its tp_methods is NULL.
+possible_fix: |
+  Add proxy_methods as tp_methods of _PyWeakref_CallableProxyType, with a test for a callable object beside
+  test_proxy_reversed and test_proxy_bytes in Lib/test/test_weakref.py.
+duplicates:
+  issues:
+    - "gh-84703 (bpo-40523, closed): asked for reversed() and hash() of proxies. The fix, GH-19946, added __reversed__ to proxy_methods, thus to ProxyType only. The issue, the pull request and its review comments do not name the callable type."
+    - "gh-63558 (bpo-19359, open): reversed() of a proxy of an object with __len__ and __getitem__ but no __reversed__. Another cause, a fallback that is not tried. Its comments, one of which is about bytes(), do not name the callable type."
+  queries:
+    - "gh search issues --include-prs CallableProxyType: 12 results, none about methods"
+    - "gh search issues --include-prs weakref proxy reversed: gh-63558, gh-84703, GH-19946"
+    - "gh search issues --include-prs callable proxy __reversed__: none that fits"
+    - "gh search issues --include-prs weakref proxy __bytes__: gh-63558"
+    - "gh search issues --include-prs _PyWeakref_CallableProxyType tp_methods: none"
+    - "gh search issues --include-prs proxy_methods weakref: none that fits"
+    - "gh search issues --include-prs CallableProxyType object is not reversible: none"
+  main: |
+    Objects/weakrefobject.c of main, read on 2026-12-31: the same, _PyWeakref_CallableProxyType has no tp_methods.
