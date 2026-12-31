@@ -175,7 +175,7 @@ def Closed : T → Nat → Prop
 def Plainly (f : T) : Prop := ∀ c ∈ f.takeWhile (fun c => c ≠ ':' ∧ c ≠ ';'), c.toNat < 128
 def Proper (f : T) : Prop := Closed f 0 ∧ Plainly f
 /-- PyArg_ParseTupleAndKeywords(): args must be a tuple, keywords NULL or a dict, and format and kwlist not NULL. -/
-def Entry [DecidableEq O] (line : String) (args keywords : Option O) (format : Option T) (kwlist : Option (List T)) (va : List (VA O)) (s : St O S) (y : Bool × St O S) : Prop :=
+def CallAt [DecidableEq O] (line : String) (args keywords : Option O) (format : Option T) (kwlist : Option (List T)) (va : List (VA O)) (s : St O S) (y : Bool × St O S) : Prop :=
   let good := (∃ a, args = some a ∧ W.isTuple a s = true) ∧ (∀ d, keywords = some d → W.isDict d s = true) ∧ format ≠ none ∧ kwlist ≠ none
   (¬good → y = (false, s.format "SystemError" (W.file ++ cs line ++ cs ": bad argument to internal function"))) ∧
   ∀ a f l, good → args = some a → format = some f → kwlist = some l → KeywordsAt W (W.items a s) (W.items a s).length keywords none l f va s y
@@ -191,10 +191,10 @@ structure Law (F : Fns) : Prop where
     (∀ d, kwargs = some d → Strange W f kwtuple y (W.keys d s) s) ∧ ∀ n, kwargs = none → kwnames = some n → Strange W f kwtuple y (W.items n s) s
   impl : ∀ {O S : Type} [DecidableEq O] (W : World O S) stack nargs kwargs kwnames format kwlist va s, Proper format → KeywordsAt W stack nargs kwargs kwnames kwlist format va s (F.impl W stack nargs kwargs kwnames format kwlist va s)
   keywords : ∀ {O S : Type} [DecidableEq O] (W : World O S) args kwargs format kwlist va s, Proper format → KeywordsAt W (W.items args s) (W.items args s).length kwargs none kwlist format va s (F.keywords W args kwargs format kwlist va s)
-  parse : ∀ {O S : Type} [DecidableEq O] (W : World O S) args kw format kwlist va s, (∀ f, format = some f → Proper f) → Entry W ":1435" args kw format kwlist va s (F.parse W args kw format kwlist va s)
-  parseSizeT : ∀ {O S : Type} [DecidableEq O] (W : World O S) args kw format kwlist va s, (∀ f, format = some f → Proper f) → Entry W ":1459" args kw format kwlist va s (F.parseSizeT W args kw format kwlist va s)
-  va : ∀ {O S : Type} [DecidableEq O] (W : World O S) args kw format kwlist va s, (∀ f, format = some f → Proper f) → Entry W ":1485" args kw format kwlist va s (F.va W args kw format kwlist va s)
-  vaSizeT : ∀ {O S : Type} [DecidableEq O] (W : World O S) args kw format kwlist va s, (∀ f, format = some f → Proper f) → Entry W ":1510" args kw format kwlist va s (F.vaSizeT W args kw format kwlist va s)
+  parse : ∀ {O S : Type} [DecidableEq O] (W : World O S) args kw format kwlist va s, (∀ f, format = some f → Proper f) → CallAt W ":1435" args kw format kwlist va s (F.parse W args kw format kwlist va s)
+  parseSizeT : ∀ {O S : Type} [DecidableEq O] (W : World O S) args kw format kwlist va s, (∀ f, format = some f → Proper f) → CallAt W ":1459" args kw format kwlist va s (F.parseSizeT W args kw format kwlist va s)
+  va : ∀ {O S : Type} [DecidableEq O] (W : World O S) args kw format kwlist va s, (∀ f, format = some f → Proper f) → CallAt W ":1485" args kw format kwlist va s (F.va W args kw format kwlist va s)
+  vaSizeT : ∀ {O S : Type} [DecidableEq O] (W : World O S) args kw format kwlist va s, (∀ f, format = some f → Proper f) → CallAt W ":1510" args kw format kwlist va s (F.vaSizeT W args kw format kwlist va s)
   /-- args has the values of the keywords in kwnames behind the first nargs. -/
   array : ∀ {O S : Type} [DecidableEq O] (W : World O S) args nargs kwnames format kwlist va s, (∀ f, format = some f → Proper f) →
     let y := F.array W args nargs kwnames format kwlist va s

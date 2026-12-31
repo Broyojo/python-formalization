@@ -606,10 +606,10 @@ theorem keywords_iff (format : T) (va : List (VA O)) (s : St O S) (y : Bool × S
     rw [atMost_eq]; exact Iff.rfl
   cases kwargs <;> cases kwnames <;> exact step _
 theorem checked_iff (n : Nat) (line : String) (hl : ':' :: nat n = cs line) (args kw : Option O) (format : Option T) (l : Option (List T)) (va : List (VA O)) (s : St O S) (y : Bool × St O S) :
-    Entry W line args kw format l va s y ↔ y = checked_ W n args kw format l va s := by
+    CallAt W line args kw format l va s y ↔ y = checked_ W n args kw format l va s := by
   have bad : (false, badCall W.toWorld n s) = (false, s.format "SystemError" (W.file ++ cs line ++ cs ": bad argument to internal function")) := by
     rw [← hl]; simp [badCall]
-  unfold Entry checked_
+  unfold CallAt checked_
   rw [bad]
   rcases args with _ | a
   · simp

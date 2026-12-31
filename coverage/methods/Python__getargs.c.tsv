@@ -5,7 +5,7 @@ Python/getargs.c	103	112	PyArg_ParseTuple	PyArg_ParseTuple(PyObject *args, const
 Python/getargs.c	115	124	_PyArg_ParseTuple_SizeT	_PyArg_ParseTuple_SizeT(PyObject *args, const char *format, ...)	modelled	getargs-format	
 Python/getargs.c	128	137	_PyArg_ParseStack	_PyArg_ParseStack(PyObject *const *args, Py_ssize_t nargs, const char *format, ...)	modelled	getargs-format	
 Python/getargs.c	140	147	PyArg_ParseArray	PyArg_ParseArray(PyObject *const *args, Py_ssize_t nargs, const char *format, ...)	modelled	getargs-format	
-Python/getargs.c	150	170	PyArg_ParseArrayAndKeywords	PyArg_ParseArrayAndKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, const char *format, const char * const *kwlist, ...)	todo		changed-in-3.15: new function
+Python/getargs.c	150	170	PyArg_ParseArrayAndKeywords	PyArg_ParseArrayAndKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, const char *format, const char * const *kwlist, ...)	todo	getargs-kw-format	awaiting re-review: claimed on 2026-12-31
 Python/getargs.c	174	184	PyArg_VaParse	PyArg_VaParse(PyObject *args, const char *format, va_list va)	modelled	getargs-format	
 Python/getargs.c	187	197	_PyArg_VaParse_SizeT	_PyArg_VaParse_SizeT(PyObject *args, const char *format, va_list va)	modelled	getargs-format	
 Python/getargs.c	203	209	cleanup_ptr	cleanup_ptr(PyObject *self, void *ptr)	modelled	getargs-cleanup	
@@ -23,30 +23,30 @@ Python/getargs.c	690	698	convertcharerr	convertcharerr(const char *expected, con
 Python/getargs.c	712	1381	convertsimple	convertsimple(PyObject *arg, const char **p_format, va_list *p_va, int flags, char *msgbuf, size_t bufsize, freelist_t *freelist)	todo	getargs-unit	awaiting re-review: the false sentences named by the review of 2026-12-31 are mended; the law is the same
 Python/getargs.c	1384	1403	convertbuffer	convertbuffer(PyObject *arg, const void **p, const char **errmsg)	modelled	getargs-unit	
 Python/getargs.c	1406	1415	getbuffer	getbuffer(PyObject *arg, Py_buffer *view, const char **errmsg)	modelled	getargs-unit	
-Python/getargs.c	1422	1443	PyArg_ParseTupleAndKeywords	PyArg_ParseTupleAndKeywords(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, ...)	todo		
-Python/getargs.c	1446	1468	_PyArg_ParseTupleAndKeywords_SizeT	_PyArg_ParseTupleAndKeywords_SizeT(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, ...)	todo		
-Python/getargs.c	1472	1494	PyArg_VaParseTupleAndKeywords	PyArg_VaParseTupleAndKeywords(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, va_list va)	todo		
-Python/getargs.c	1497	1520	_PyArg_VaParseTupleAndKeywords_SizeT	_PyArg_VaParseTupleAndKeywords_SizeT(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, va_list va)	todo		
-Python/getargs.c	1522	1533	_PyArg_ParseTupleAndKeywordsFast	PyAPI_FUNC(int) _PyArg_ParseTupleAndKeywordsFast(PyObject *args, PyObject *keywords, struct _PyArg_Parser *parser, ...)	todo		
-Python/getargs.c	1536	1546	_PyArg_ParseTupleAndKeywordsFast_SizeT	_PyArg_ParseTupleAndKeywordsFast_SizeT(PyObject *args, PyObject *keywords, struct _PyArg_Parser *parser, ...)	todo		
-Python/getargs.c	1549	1559	_PyArg_ParseStackAndKeywords	_PyArg_ParseStackAndKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, struct _PyArg_Parser *parser, ...)	todo		
-Python/getargs.c	1562	1572	_PyArg_ParseStackAndKeywords_SizeT	_PyArg_ParseStackAndKeywords_SizeT(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, struct _PyArg_Parser *parser, ...)	todo		
-Python/getargs.c	1576	1636	error_unexpected_keyword_arg	error_unexpected_keyword_arg(PyObject *kwargs, PyObject *kwnames, PyObject *kwtuple, const char *fname)	todo		
+Python/getargs.c	1422	1443	PyArg_ParseTupleAndKeywords	PyArg_ParseTupleAndKeywords(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, ...)	todo	getargs-kw-format	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	1446	1468	_PyArg_ParseTupleAndKeywords_SizeT	_PyArg_ParseTupleAndKeywords_SizeT(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, ...)	todo	getargs-kw-format	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	1472	1494	PyArg_VaParseTupleAndKeywords	PyArg_VaParseTupleAndKeywords(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, va_list va)	todo	getargs-kw-format	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	1497	1520	_PyArg_VaParseTupleAndKeywords_SizeT	_PyArg_VaParseTupleAndKeywords_SizeT(PyObject *args, PyObject *keywords, const char *format, const char * const *kwlist, va_list va)	todo	getargs-kw-format	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	1522	1533	_PyArg_ParseTupleAndKeywordsFast	PyAPI_FUNC(int) _PyArg_ParseTupleAndKeywordsFast(PyObject *args, PyObject *keywords, struct _PyArg_Parser *parser, ...)	todo	getargs-kw-fast	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	1536	1546	_PyArg_ParseTupleAndKeywordsFast_SizeT	_PyArg_ParseTupleAndKeywordsFast_SizeT(PyObject *args, PyObject *keywords, struct _PyArg_Parser *parser, ...)	todo	getargs-kw-fast	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	1549	1559	_PyArg_ParseStackAndKeywords	_PyArg_ParseStackAndKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, struct _PyArg_Parser *parser, ...)	todo	getargs-kw-fast	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	1562	1572	_PyArg_ParseStackAndKeywords_SizeT	_PyArg_ParseStackAndKeywords_SizeT(PyObject *const *args, Py_ssize_t nargs, PyObject *kwnames, struct _PyArg_Parser *parser, ...)	todo	getargs-kw-fast	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	1576	1636	error_unexpected_keyword_arg	error_unexpected_keyword_arg(PyObject *kwargs, PyObject *kwnames, PyObject *kwtuple, const char *fname)	todo	getargs-kw-unexpected	awaiting re-review: claimed on 2026-12-31
 Python/getargs.c	1639	1651	PyArg_ValidateKeywordArguments	PyArg_ValidateKeywordArguments(PyObject *kwargs)	modelled	getargs-empty	
-Python/getargs.c	1657	1668	find_keyword_str	find_keyword_str(PyObject *kwnames, PyObject *const *kwstack, const char *key)	todo		changed-in-3.15: new function
-Python/getargs.c	1673	2012	vgetargskeywords_impl	vgetargskeywords_impl(PyObject *const *args, Py_ssize_t nargs, PyObject *kwargs, PyObject *kwnames, const char *format, const char * const *kwlist, va_list *p_va, int flags)	todo		changed-in-3.15: new function
-Python/getargs.c	2015	2023	vgetargskeywords	vgetargskeywords(PyObject *argstuple, PyObject *kwargs, const char *format, const char * const *kwlist, va_list *p_va, int flags)	todo		changed-in-3.15:
-Python/getargs.c	2026	2044	scan_keywords	scan_keywords(const char * const *keywords, int *ptotal, int *pposonly)	todo		
-Python/getargs.c	2047	2125	parse_format	parse_format(const char *format, int total, int npos, const char **pfname, const char **pcustommsg, int *pmin, int *pmax)	todo		
-Python/getargs.c	2128	2147	new_kwtuple	new_kwtuple(const char * const *keywords, int total, int pos)	todo		
-Python/getargs.c	2150	2224	_parser_init	_parser_init(void *arg)	todo		
-Python/getargs.c	2227	2230	parser_init	parser_init(struct _PyArg_Parser *parser)	todo		
-Python/getargs.c	2233	2251	parser_clear	parser_clear(struct _PyArg_Parser *parser)	todo		
-Python/getargs.c	2254	2277	find_keyword	find_keyword(PyObject *kwnames, PyObject *const *kwstack, PyObject *key)	todo		
-Python/getargs.c	2280	2492	vgetargskeywordsfast_impl	vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs, PyObject *kwargs, PyObject *kwnames, struct _PyArg_Parser *parser, va_list *p_va, int flags)	todo		
-Python/getargs.c	2495	2513	vgetargskeywordsfast	vgetargskeywordsfast(PyObject *args, PyObject *keywords, struct _PyArg_Parser *parser, va_list *p_va, int flags)	todo		
-Python/getargs.c	2519	2695	_PyArg_UnpackKeywords	_PyArg_UnpackKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwargs, PyObject *kwnames, struct _PyArg_Parser *parser, int minpos, int maxpos, int minkw, int varpos, PyObject **buf)	todo		
-Python/getargs.c	2698	2830	skipitem	skipitem(const char **p_format, va_list *p_va, int flags)	todo		
+Python/getargs.c	1657	1668	find_keyword_str	find_keyword_str(PyObject *kwnames, PyObject *const *kwstack, const char *key)	todo	getargs-kw-names	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	1673	2012	vgetargskeywords_impl	vgetargskeywords_impl(PyObject *const *args, Py_ssize_t nargs, PyObject *kwargs, PyObject *kwnames, const char *format, const char * const *kwlist, va_list *p_va, int flags)	todo	getargs-kw-format	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2015	2023	vgetargskeywords	vgetargskeywords(PyObject *argstuple, PyObject *kwargs, const char *format, const char * const *kwlist, va_list *p_va, int flags)	todo	getargs-kw-format	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2026	2044	scan_keywords	scan_keywords(const char * const *keywords, int *ptotal, int *pposonly)	todo	getargs-kw-names	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2047	2125	parse_format	parse_format(const char *format, int total, int npos, const char **pfname, const char **pcustommsg, int *pmin, int *pmax)	todo	getargs-kw-parser	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2128	2147	new_kwtuple	new_kwtuple(const char * const *keywords, int total, int pos)	todo	getargs-kw-names	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2150	2224	_parser_init	_parser_init(void *arg)	todo	getargs-kw-parser	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2227	2230	parser_init	parser_init(struct _PyArg_Parser *parser)	todo	getargs-kw-parser	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2233	2251	parser_clear	parser_clear(struct _PyArg_Parser *parser)	todo	getargs-kw-parser	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2254	2277	find_keyword	find_keyword(PyObject *kwnames, PyObject *const *kwstack, PyObject *key)	todo	getargs-kw-fast	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2280	2492	vgetargskeywordsfast_impl	vgetargskeywordsfast_impl(PyObject *const *args, Py_ssize_t nargs, PyObject *kwargs, PyObject *kwnames, struct _PyArg_Parser *parser, va_list *p_va, int flags)	todo	getargs-kw-fast	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2495	2513	vgetargskeywordsfast	vgetargskeywordsfast(PyObject *args, PyObject *keywords, struct _PyArg_Parser *parser, va_list *p_va, int flags)	todo	getargs-kw-fast	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2519	2695	_PyArg_UnpackKeywords	_PyArg_UnpackKeywords(PyObject *const *args, Py_ssize_t nargs, PyObject *kwargs, PyObject *kwnames, struct _PyArg_Parser *parser, int minpos, int maxpos, int minkw, int varpos, PyObject **buf)	todo	getargs-kw-unpack	awaiting re-review: claimed on 2026-12-31
+Python/getargs.c	2698	2830	skipitem	skipitem(const char **p_format, va_list *p_va, int flags)	todo	getargs-kw-skip	awaiting re-review: claimed on 2026-12-31
 Python/getargs.c	2836	2877	_PyArg_CheckPositional	_PyArg_CheckPositional(const char *name, Py_ssize_t nargs, Py_ssize_t min, Py_ssize_t max)	modelled	getargs-count	
 Python/getargs.c	2880	2895	unpack_stack	unpack_stack(PyObject *const *args, Py_ssize_t nargs, const char *name, Py_ssize_t min, Py_ssize_t max, va_list vargs)	modelled	getargs-count	
 Python/getargs.c	2898	2917	PyArg_UnpackTuple	PyArg_UnpackTuple(PyObject *args, const char *name, Py_ssize_t min, Py_ssize_t max, ...)	modelled	getargs-count	
@@ -54,4 +54,4 @@ Python/getargs.c	2920	2930	_PyArg_UnpackStack	_PyArg_UnpackStack(PyObject *const
 Python/getargs.c	2943	2959	_PyArg_NoKeywords	_PyArg_NoKeywords(const char *funcname, PyObject *kwargs)	modelled	getargs-empty	
 Python/getargs.c	2962	2976	_PyArg_NoPositional	_PyArg_NoPositional(const char *funcname, PyObject *args)	modelled	getargs-empty	
 Python/getargs.c	2979	2993	_PyArg_NoKwnames	_PyArg_NoKwnames(const char *funcname, PyObject *kwnames)	modelled	getargs-empty	
-Python/getargs.c	2996	3006	_PyArg_Fini	_PyArg_Fini(void)	todo		
+Python/getargs.c	2996	3006	_PyArg_Fini	_PyArg_Fini(void)	todo	getargs-kw-parser	awaiting re-review: claimed on 2026-12-31

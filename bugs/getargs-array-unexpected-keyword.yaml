@@ -1,0 +1,62 @@
+id: getargs-array-unexpected-keyword
+title: "PyArg_ParseArrayAndKeywords(): the unexpected keyword is not named when a known one stands before it"
+priority: P4
+kind: wrong-message
+status: new
+module: corelibs
+files: [Python/getargs.c]
+functions: ["vgetargskeywords_impl", "PyArg_ParseArrayAndKeywords"]
+summary: |
+  When keywords are left behind the loop over the parameters, vgetargskeywords_impl() looks for the one that is no parameter.
+  For names in a tuple (PyArg_ParseArrayAndKeywords(), new in 3.15) this loop ends at nkwargs, but nkwargs was lowered by one
+  for each keyword that a parameter took. So as many names at the end of kwnames are not looked at. When the unknown name is one
+  of these, the caller gets "invalid keyword argument for f()" and not "f() got an unexpected keyword argument 'bad'", which
+  PyArg_ParseTupleAndKeywords() says for the same call. The suggestion "Did you mean" is lost too.
+likelihood: |
+  Any extension function that uses the new PyArg_ParseArrayAndKeywords() and is called with a misspelt keyword behind a right one.
+maybe_intended: |
+  No. The comment behind the loop says "Something wrong happened. There are extraneous keyword arguments, but we don't know what."
+reproducer: |
+  from _testcapi import pyarg_parsearrayandkeywords as f
+  def text(**kw):
+      try:
+          f(1, **kw)
+      except TypeError as e:
+          return str(e)
+  first, last = text(bad=3, b=2), text(b=2, bad=3)
+  print(first)
+  print(last)
+  if "'bad'" in first and "'bad'" not in last:
+      print("REPRODUCED getargs-array-unexpected-keyword")
+expected: |
+  this function got an unexpected keyword argument 'bad'
+  this function got an unexpected keyword argument 'bad'
+observed: |
+  this function got an unexpected keyword argument 'bad'
+  invalid keyword argument for this function
+  python3 3.15.2 and main (3.16.0a2+dev), twice each: REPRODUCED. python3.14 3.14.4 has no such function.
+promised_by: |
+  Nothing in the documentation; PyArg_ParseTupleAndKeywords() with the same names and values, and the same function with the
+  keywords in the other order, name the keyword.
+cause: |
+  Python/getargs.c:1839 lowers nkwargs for each keyword that is taken, and :1950 ends the loop over kwnames at nkwargs; :2004-2009
+  sets the text without the name.
+possible_fix: |
+  Keep the number of the keywords in a variable that is not changed (PyTuple_GET_SIZE(kwnames)) and end the loop there.
+duplicates:
+  issues: []
+  related: |
+    gh-144175: the issue that added PyArg_ParseArrayAndKeywords(); it does not name this.
+  queries:
+    - "gh search issues --include-prs PyArg_ParseArrayAndKeywords"
+    - "gh search issues --include-prs ParseArrayAndKeywords unexpected keyword"
+    - "gh search issues --include-prs invalid keyword argument for this function"
+    - "gh search issues --include-prs vgetargskeywords_impl"
+    - "gh search issues --include-prs PyArg_ParseArray keywords error message"
+    - "gh search issues --include-prs invalid keyword argument getargs unexpected"
+    - "bugforge-results/README.md: getargs"
+  main: |
+    Python/getargs.c of main, read on 2026-12-31: the same loop and the same nkwargs.
+lean:
+  property: PyLean.CoreLibs.Gkw.ArrayLikeTuple
+  theorem: PyLean.CoreLibs.Gkw.arrayLikeTuple_refuted

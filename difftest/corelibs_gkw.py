@@ -2,7 +2,7 @@
 
 The objects, the units and the arguments behind a format are those of corelibs_gta.py. A case has a list of names of parameters, of which the first ones can be empty, a format with '|' and '$', a tuple or an
 array of arguments, and keywords in a dict or in a tuple of names with their values behind the arguments. Keywords are left out, given twice, misspelt, made of another object with the same text, of a subclass
-of str whose __str__() does something, or no str. Some formats and lists of names are wrong. A parser is a new one, one with a ready tuple of names, or one that was used before."""
+of str whose __str__() does something, or no str; none has a surrogate in its text. Some formats and lists of names are wrong. A parser is a new one, one with a ready tuple of names, or one that was used before."""
 
 import importlib.util
 import re
@@ -101,6 +101,11 @@ def word(rng):
     return w
 
 
+def lone(v):
+    """A str with a surrogate: the model has no such character in a text."""
+    return v[0] == "str" and any(0xD800 <= c < 0xE000 for c in v[-1])
+
+
 def key(g, rng, t, strs, interned, plain):
     """A str with this text: the shared one, another object, or one of a subclass"""
     c = [ord(x) for x in t]
@@ -118,7 +123,10 @@ def key(g, rng, t, strs, interned, plain):
     g.vals.append(["str", g.name(), c])
     k = len(g.vals) - 1
     if rng.random() < 0.5:
-        strs.append([k, ["exc", rng.randrange(3)] if rng.random() < 0.4 else ["val", g.any() if rng.random() < 0.2 else g.add(["str", None, [104, 105]])]])
+        a = g.any() if rng.random() < 0.2 else None
+        if a is None or lone(g.vals[a]):
+            a = g.add(["str", None, [104, 105]])
+        strs.append([k, ["exc", rng.randrange(3)] if rng.random() < 0.4 else ["val", a]])
     return k
 
 
@@ -251,6 +259,8 @@ def gen_case(rng):
             o["args"] = None if rng.random() < 0.3 else g.any()
         elif w < 0.03 and not array:
             o["kw"] = g.any()
+            if g.vals[o["kw"]][0] == "dict" and any(lone(g.vals[k]) for k, _ in g.vals[o["kw"]][-1]):
+                return None
         elif w < 0.02 and array:
             o["kwnames"] = g.add(["list", []])
         elif w < 0.03 and op == "arraykw":
