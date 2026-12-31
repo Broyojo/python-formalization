@@ -1,0 +1,55 @@
+id: corelibs-frame-clear-unstarted-generator
+title: "gen.gi_frame.clear() of a generator that was not started leaves the arguments in the frame"
+priority: P4
+kind: wrong-result
+status: new
+module: corelibs
+files: [Objects/frameobject.c, Objects/genobject.c, Python/frame.c]
+functions: ["frame_clear_impl"]
+summary: |
+  frame.clear() on the frame of a generator that was not started closes the generator and gives None, but the frame keeps all
+  its variables: f_locals still shows the arguments, and they are referenced as long as the frame is. A second call of clear()
+  takes them away, because the frame then belongs to the frame object.
+likelihood: |
+  Low: such frames are seldom cleared by hand, and mostly the frame is dropped soon after. unittest and traceback.clear_frames()
+  clear the frames of a traceback, which have been started.
+maybe_intended: |
+  Unlikely: the two calls do different things, and the documentation says that the variables are released.
+reproducer: |
+  def g(x):
+      yield x
+  gen = g([1])
+  frame = gen.gi_frame
+  frame.clear()
+  first = dict(frame.f_locals)
+  frame.clear()
+  print(first, dict(frame.f_locals), gen.gi_frame)
+  if first == {'x': [1]} and dict(frame.f_locals) == {}:
+      print('REPRODUCED corelibs-frame-clear-unstarted-generator')
+expected: |
+  {} {} None
+observed: |
+  {'x': [1]} {} None
+promised_by: |
+  Doc/reference/datamodel.rst:1782-1784: "This method clears all references to local variables held by the frame. Also, if the
+  frame belonged to a generator, the generator is finalized."
+cause: |
+  Objects/frameobject.c:2009-2014 only calls _PyGen_ClearFrame(). gen_clear_frame() (Objects/genobject.c:166-175) goes to
+  _PyFrame_ClearExceptCode(), which moves the frame, variables included, into the frame object when that is referenced elsewhere
+  (take_ownership(), Python/frame.c), and returns without clearing it. In a call of clear() it always is referenced.
+possible_fix: |
+  In frame_clear_impl(), call frame_tp_clear() after _PyGen_ClearFrame() too, when the frame belongs to the frame object then.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs frame clear generator locals not cleared: 8 results, none about this (150753 is about the garbage collector)"
+    - "gh search issues --include-prs gi_frame clear created generator f_locals: none"
+    - "gh search issues --include-prs frame.clear unstarted generator: none"
+    - "gh search issues --include-prs _PyFrame_ClearExceptCode take_ownership clear locals: 162593, another defect"
+    - "gh search issues --include-prs frame clear coroutine cr_frame references kept: none"
+    - "gh search issues --include-prs PyGen_ClearFrame: none"
+  main: |
+    Objects/genobject.c and Python/frame.c of main, read on 2026-12-31: the same code path.
+lean:
+  property: PyLean.CoreLibs.Frm.ClearEmpties
+  theorem: PyLean.CoreLibs.Frm.clearEmpties_refuted
