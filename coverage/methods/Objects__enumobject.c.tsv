@@ -8,11 +8,11 @@ Objects/enumobject.c	179	197	increment_longindex_lock_held	increment_longindex_l
 Objects/enumobject.c	200	230	enum_next_long	enum_next_long(enumobject *en, PyObject* next_item)	modelled	bytecode-enum-next-long-any,bytecode-enum-kept-pairs,bytecode-enum-numbers	
 Objects/enumobject.c	233	272	enum_next	enum_next(PyObject *op)	modelled	bytecode-enum-next-any,bytecode-enum-kept-pairs,bytecode-enum-numbers	
 Objects/enumobject.c	275	289	enum_reduce	enum_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	bytecode-enum-reduce-any,bytecode-enum-numbers	
-Objects/enumobject.c	366	407	reversed_new_impl	reversed_new_impl(PyTypeObject *type, PyObject *seq) /*[clinic end generated code: output=f7854cc1df26f570 input=4781869729e3ba50]*/	todo	reversed-object	awaiting re-review: new model, Sml/
-Objects/enumobject.c	410	423	reversed_vectorcall	reversed_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	todo	reversed-object	awaiting re-review: new model, Sml/
+Objects/enumobject.c	366	407	reversed_new_impl	reversed_new_impl(PyTypeObject *type, PyObject *seq) /*[clinic end generated code: output=f7854cc1df26f570 input=4781869729e3ba50]*/	modelled	reversed-object	
+Objects/enumobject.c	410	423	reversed_vectorcall	reversed_vectorcall(PyObject *type, PyObject * const*args, size_t nargsf, PyObject *kwnames)	modelled	reversed-object	
 Objects/enumobject.c	426	432	reversed_dealloc	reversed_dealloc(PyObject *op)	excluded		no-behaviour: drops the reference to the sequence and gives the memory back
 Objects/enumobject.c	435	440	reversed_traverse	reversed_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the sequence
-Objects/enumobject.c	443	464	reversed_next	reversed_next(PyObject *op)	todo	reversed-object,reversed-used-up-inside	awaiting re-review: new model, Sml/
-Objects/enumobject.c	467	481	reversed_len	reversed_len(PyObject *op, PyObject *Py_UNUSED(ignored))	todo	reversed-object	awaiting re-review: new model, Sml/
-Objects/enumobject.c	486	496	reversed_reduce	reversed_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	todo	reversed-object	awaiting re-review: new model, Sml/
-Objects/enumobject.c	499	520	reversed_setstate	reversed_setstate(PyObject *op, PyObject *state)	todo	reversed-object	awaiting re-review: new model, Sml/
+Objects/enumobject.c	443	464	reversed_next	reversed_next(PyObject *op)	modelled	reversed-object,reversed-used-up-inside	
+Objects/enumobject.c	467	481	reversed_len	reversed_len(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	reversed-object	
+Objects/enumobject.c	486	496	reversed_reduce	reversed_reduce(PyObject *op, PyObject *Py_UNUSED(ignored))	modelled	reversed-object	
+Objects/enumobject.c	499	520	reversed_setstate	reversed_setstate(PyObject *op, PyObject *state)	modelled	reversed-object	

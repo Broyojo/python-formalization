@@ -1,3 +1,13 @@
 file	line	name	verdict	mirror	property	settled	reason
 Objects/cellobject.c	11	PyCell_New	FAITHFUL	yes	yes	yes	pyCellNew mirrors :11-22 on a heap with any allocator; PyCellNewAny pins a fresh address, obj (NULL included) stored by identity, the rest of the heap untouched and the MemoryError; one shared cell, NULL lost, the value not kept and no error fail.
 Objects/cellobject.c	37	cell_new	FAITHFUL	yes	yes	yes	cellNew mirrors :37-53 with _PyArg_NoKeywords and PyArg_UnpackTuple; CellNewSpec pins both TypeErrors with texts, keywords before the count, nothing made on a refusal, and PyCell_New of the argument or NULL; the count first, any exception, extra arguments ignored and cell() refused fail.
+Objects/cellobject.c	56	PyCell_Get	FAITHFUL	yes	yes	yes	The same object, NULL for an empty cell and the SystemError with its line for a non-cell are fixed.
+Objects/cellobject.c	66	PyCell_Set	FAITHFUL	yes	yes	yes	The write, also of NULL, and the SystemError without a write for a non-cell are fixed.
+Objects/cellobject.c	77	cell_dealloc	FAITHFUL	-	-	-	A tp_dealloc that only drops references and frees memory, excluded by policy.
+Objects/cellobject.c	86	cell_compare_impl	FAITHFUL	yes	yes	yes	Contents by PyObject_RichCompare() and all six operators for empty cells agree with the source and a run.
+Objects/cellobject.c	97	cell_richcompare	FAITHFUL	yes	yes	yes	NotImplemented for a non-cell and else the comparison of the contents, without a look at identity.
+Objects/cellobject.c	118	cell_repr	FAITHFUL	yes	yes	yes	Both texts, the name cut at 80 bytes and the two addresses are fixed.
+Objects/cellobject.c	131	cell_traverse	FAITHFUL	-	-	-	A tp_traverse that only visits its fields, excluded by policy.
+Objects/cellobject.c	139	cell_clear	FAITHFUL	-	-	-	A tp_clear that only drops a reference, excluded by policy.
+Objects/cellobject.c	147	cell_get_contents	FAITHFUL	yes	yes	yes	The object itself or ValueError 'Cell is empty'.
+Objects/cellobject.c	159	cell_set_contents	FAITHFUL	yes	yes	yes	The write of any object and of NULL for del is fixed.

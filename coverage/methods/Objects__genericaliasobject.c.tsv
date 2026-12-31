@@ -1,38 +1,38 @@
 file	line	endline	name	signature	status	entry	note
-Objects/genericaliasobject.c	33	43	ga_dealloc	ga_dealloc(PyObject *self)	todo	genericalias-object	awaiting re-review: new model, Gal/
+Objects/genericaliasobject.c	33	43	ga_dealloc	ga_dealloc(PyObject *self)	modelled	genericalias-object	
 Objects/genericaliasobject.c	46	53	ga_traverse	ga_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of origin, arguments and parameters
-Objects/genericaliasobject.c	56	88	ga_repr_items_list	ga_repr_items_list(PyUnicodeWriter *writer, PyObject *p)	todo	genericalias-repr	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	91	146	ga_repr	ga_repr(PyObject *self)	todo	genericalias-repr	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	150	158	tuple_index	tuple_index(PyObject *self, Py_ssize_t len, PyObject *item)	todo	genericalias-parameters	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	161	168	tuple_add	tuple_add(PyObject *self, Py_ssize_t len, PyObject *item)	todo	genericalias-parameters	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	171	184	tuple_extend	tuple_extend(PyObject **dst, Py_ssize_t dstindex, PyObject **src, Py_ssize_t count)	todo	genericalias-subscript	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	187	270	_Py_make_parameters	_Py_make_parameters(PyObject *args)	todo	genericalias-parameters	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	278	326	subs_tvars	subs_tvars(PyObject *obj, PyObject *params, PyObject **argitems, Py_ssize_t nargs)	todo	genericalias-subscript	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	329	341	_is_unpacked_typevartuple	_is_unpacked_typevartuple(PyObject *arg)	todo	genericalias-subscript	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	344	365	_unpacked_tuple_args	_unpacked_tuple_args(PyObject *arg)	todo	genericalias-subscript	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	368	407	_unpack_args	_unpack_args(PyObject *item)	todo	genericalias-subscript	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	410	582	_Py_subs_parameters	_Py_subs_parameters(PyObject *self, PyObject *args, PyObject *parameters, PyObject *item)	todo	genericalias-subscript	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	596	623	ga_getitem	ga_getitem(PyObject *self, PyObject *item)	todo	genericalias-subscript	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	630	643	ga_hash	ga_hash(PyObject *self)	todo	genericalias-object,genericalias-hash-minus-one	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	646	660	set_orig_class	set_orig_class(PyObject *obj, PyObject *self)	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	663	668	ga_call	ga_call(PyObject *self, PyObject *args, PyObject *kwds)	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	671	677	ga_vectorcall	ga_vectorcall(PyObject *self, PyObject *const *args, size_t nargsf, PyObject *kwnames)	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	700	728	ga_getattro	ga_getattro(PyObject *self, PyObject *name)	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	731	765	ga_richcompare	ga_richcompare(PyObject *a, PyObject *b, int op)	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	768	772	ga_mro_entries	ga_mro_entries(PyObject *self, PyObject *args)	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	775	780	ga_instancecheck	ga_instancecheck(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	783	788	ga_subclasscheck	ga_subclasscheck(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	791	806	ga_reduce	ga_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	809	844	ga_dir	ga_dir(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	863	874	ga_parameters_lock_held	ga_parameters_lock_held(PyObject *self)	todo	genericalias-parameters	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	877	884	ga_parameters	ga_parameters(PyObject *self, void *unused)	todo	genericalias-parameters	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	887	894	ga_unpacked_tuple_args	ga_unpacked_tuple_args(PyObject *self, void *unused)	todo	genericalias-subscript	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	906	930	setup_ga	setup_ga(gaobject *alias, PyObject *origin, PyObject *args) {	todo	genericalias-make	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	933	952	ga_new	ga_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo	genericalias-make	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	959	979	ga_iternext	ga_iternext(PyObject *op)	todo	genericalias-object	awaiting re-review: new model, Gal/
+Objects/genericaliasobject.c	56	88	ga_repr_items_list	ga_repr_items_list(PyUnicodeWriter *writer, PyObject *p)	modelled	genericalias-repr	
+Objects/genericaliasobject.c	91	146	ga_repr	ga_repr(PyObject *self)	modelled	genericalias-repr	
+Objects/genericaliasobject.c	150	158	tuple_index	tuple_index(PyObject *self, Py_ssize_t len, PyObject *item)	modelled	genericalias-parameters	
+Objects/genericaliasobject.c	161	168	tuple_add	tuple_add(PyObject *self, Py_ssize_t len, PyObject *item)	modelled	genericalias-parameters	
+Objects/genericaliasobject.c	171	184	tuple_extend	tuple_extend(PyObject **dst, Py_ssize_t dstindex, PyObject **src, Py_ssize_t count)	modelled	genericalias-subscript	
+Objects/genericaliasobject.c	187	270	_Py_make_parameters	_Py_make_parameters(PyObject *args)	todo		withdrawn: The English says that the answer is a new tuple, which is false without type variables: list[int].__parameters__ is dict[int, int].__parameters__, the one empty tuple; the Lean law does not claim it (set by the coordinator from the reviewer's note); entries were genericalias-parameters
+Objects/genericaliasobject.c	278	326	subs_tvars	subs_tvars(PyObject *obj, PyObject *params, PyObject **argitems, Py_ssize_t nargs)	modelled	genericalias-subscript	
+Objects/genericaliasobject.c	329	341	_is_unpacked_typevartuple	_is_unpacked_typevartuple(PyObject *arg)	modelled	genericalias-subscript	
+Objects/genericaliasobject.c	344	365	_unpacked_tuple_args	_unpacked_tuple_args(PyObject *arg)	modelled	genericalias-subscript	
+Objects/genericaliasobject.c	368	407	_unpack_args	_unpack_args(PyObject *item)	modelled	genericalias-subscript	
+Objects/genericaliasobject.c	410	582	_Py_subs_parameters	_Py_subs_parameters(PyObject *self, PyObject *args, PyObject *parameters, PyObject *item)	modelled	genericalias-subscript	
+Objects/genericaliasobject.c	596	623	ga_getitem	ga_getitem(PyObject *self, PyObject *item)	modelled	genericalias-subscript	
+Objects/genericaliasobject.c	630	643	ga_hash	ga_hash(PyObject *self)	modelled	genericalias-object,genericalias-hash-minus-one	
+Objects/genericaliasobject.c	646	660	set_orig_class	set_orig_class(PyObject *obj, PyObject *self)	modelled	genericalias-object	
+Objects/genericaliasobject.c	663	668	ga_call	ga_call(PyObject *self, PyObject *args, PyObject *kwds)	modelled	genericalias-object	
+Objects/genericaliasobject.c	671	677	ga_vectorcall	ga_vectorcall(PyObject *self, PyObject *const *args, size_t nargsf, PyObject *kwnames)	modelled	genericalias-object	
+Objects/genericaliasobject.c	700	728	ga_getattro	ga_getattro(PyObject *self, PyObject *name)	modelled	genericalias-object	
+Objects/genericaliasobject.c	731	765	ga_richcompare	ga_richcompare(PyObject *a, PyObject *b, int op)	modelled	genericalias-object	
+Objects/genericaliasobject.c	768	772	ga_mro_entries	ga_mro_entries(PyObject *self, PyObject *args)	modelled	genericalias-object	
+Objects/genericaliasobject.c	775	780	ga_instancecheck	ga_instancecheck(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	genericalias-object	
+Objects/genericaliasobject.c	783	788	ga_subclasscheck	ga_subclasscheck(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	genericalias-object	
+Objects/genericaliasobject.c	791	806	ga_reduce	ga_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	genericalias-object	
+Objects/genericaliasobject.c	809	844	ga_dir	ga_dir(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	genericalias-object	
+Objects/genericaliasobject.c	863	874	ga_parameters_lock_held	ga_parameters_lock_held(PyObject *self)	todo		withdrawn: The English says that the answer is a new tuple, which is false without type variables: list[int].__parameters__ is dict[int, int].__parameters__, the one empty tuple; the Lean law does not claim it (set by the coordinator from the reviewer's note); entries were genericalias-parameters
+Objects/genericaliasobject.c	877	884	ga_parameters	ga_parameters(PyObject *self, void *unused)	todo		withdrawn: The English says that the answer is a new tuple, which is false without type variables: list[int].__parameters__ is dict[int, int].__parameters__, the one empty tuple; the Lean law does not claim it (set by the coordinator from the reviewer's note); entries were genericalias-parameters
+Objects/genericaliasobject.c	887	894	ga_unpacked_tuple_args	ga_unpacked_tuple_args(PyObject *self, void *unused)	modelled	genericalias-subscript	
+Objects/genericaliasobject.c	906	930	setup_ga	setup_ga(gaobject *alias, PyObject *origin, PyObject *args) {	modelled	genericalias-make	
+Objects/genericaliasobject.c	933	952	ga_new	ga_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	genericalias-make	
+Objects/genericaliasobject.c	959	979	ga_iternext	ga_iternext(PyObject *op)	modelled	genericalias-object	
 Objects/genericaliasobject.c	982	988	ga_iter_dealloc	ga_iter_dealloc(PyObject *op)	excluded		no-behaviour: drops the reference to the alias and gives the memory back
 Objects/genericaliasobject.c	991	996	ga_iter_traverse	ga_iter_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal of the one field
 Objects/genericaliasobject.c	999	1004	ga_iter_clear	ga_iter_clear(PyObject *self)	excluded		no-behaviour: tp_clear, drops the reference to the alias
-Objects/genericaliasobject.c	1007	1029	ga_iter_reduce	ga_iter_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	1052	1060	ga_iter	ga_iter(PyObject *self) {	todo	genericalias-object	awaiting re-review: new model, Gal/
-Objects/genericaliasobject.c	1092	1104	Py_GenericAlias	Py_GenericAlias(PyObject *origin, PyObject *args)	todo	genericalias-make	awaiting re-review: new model, Gal/
+Objects/genericaliasobject.c	1007	1029	ga_iter_reduce	ga_iter_reduce(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	genericalias-object	
+Objects/genericaliasobject.c	1052	1060	ga_iter	ga_iter(PyObject *self) {	modelled	genericalias-object	
+Objects/genericaliasobject.c	1092	1104	Py_GenericAlias	Py_GenericAlias(PyObject *origin, PyObject *args)	modelled	genericalias-make	

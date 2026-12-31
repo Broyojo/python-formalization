@@ -1,0 +1,38 @@
+file	line	name	verdict	mirror	property	settled	reason
+Objects/genericaliasobject.c	33	ga_dealloc	FAITHFUL	yes	yes	yes	Weak references first, then origin, arguments and parameters, then the memory, as in the body; a constant-order body that the difftest does not reach.
+Objects/genericaliasobject.c	46	ga_traverse	FAITHFUL	-	-	-	GC traversal of three fields, excluded by the stated policy.
+Objects/genericaliasobject.c	56	ga_repr_items_list	FAITHFUL	yes	yes	yes	The length is read once and each item at its turn, IndexError for a list that got shorter, and each text is that of _Py_typing_type_repr().
+Objects/genericaliasobject.c	91	ga_repr	FAITHFUL	yes	yes	yes	Star, origin, exact lists apart, () for no arguments and the first exception are fixed for all inputs; checked on 3.15.2 for nested lists, None and `...`.
+Objects/genericaliasobject.c	150	tuple_index	FAITHFUL	yes	yes	yes	First place by identity among the first len places, else -1, with NULL places admitted.
+Objects/genericaliasobject.c	161	tuple_add	FAITHFUL	yes	yes	yes	Writes at place len and gives 1 for a new object, else changes nothing and gives 0.
+Objects/genericaliasobject.c	171	tuple_extend	FAITHFUL	yes	yes	yes	The size, the places written and the next index are fixed for every tuple with one free place, which is the shape that both callers have.
+Objects/genericaliasobject.c	187	_Py_make_parameters	HOLLOW	yes	no	yes	The English says that the answer is a new tuple, which is false without type variables: list[int].__parameters__ is dict[int, int].__parameters__, the one empty tuple; the Lean law does not claim it (set by the coordinator from the reviewer's note)
+Objects/genericaliasobject.c	278	subs_tvars	FAITHFUL	yes	yes	yes	The values passed to obj[...] are fixed by a separate specification (picked), TypeVarTuple values spliced and foreign parameters kept; obj[...] itself is outside, and the deep law has no nested alias (note).
+Objects/genericaliasobject.c	329	_is_unpacked_typevartuple	FAITHFUL	yes	yes	yes	Class gives false without a question, a missing attribute false, else the truth, exceptions come out.
+Objects/genericaliasobject.c	344	_unpacked_tuple_args	FAITHFUL	yes	yes	yes	The fast path for a starred tuple alias, the attribute otherwise and None as nothing are all fixed.
+Objects/genericaliasobject.c	368	_unpack_args	FAITHFUL	yes	yes	yes	Splices only a tuple that does not end with `...`, the empty tuple included, and always gives a new tuple of the list.
+Objects/genericaliasobject.c	410	_Py_subs_parameters	FAITHFUL	yes	yes	yes	Preparation, count check with both texts, nested tuples and lists prepared again, stale parameters and unpacked answers follow the body, and the law is a specification on lists and not on places.
+Objects/genericaliasobject.c	596	ga_getitem	FAITHFUL	yes	yes	yes	Parameters made or read, substitution, then a types.GenericAlias with origin and star; the deep law begins with parameters that are made, the step law has the first call too (note).
+Objects/genericaliasobject.c	630	ga_hash	FAITHFUL	yes	yes	yes	Order, exceptions and the 64-bit exclusive or are fixed, and the -1 is on record as a refutation with a reproducer; fixed on main.
+Objects/genericaliasobject.c	646	set_orig_class	FAITHFUL	yes	yes	yes	Exactly AttributeError and TypeError with subclasses are dropped, checked on 3.15.2 also for ValueError, KeyError and RecursionError, and the answer is the same object.
+Objects/genericaliasobject.c	663	ga_call	FAITHFUL	yes	yes	yes	The call of the origin with its arguments and keywords, whose exception comes out before anything is set, then set_orig_class().
+Objects/genericaliasobject.c	671	ga_vectorcall	FAITHFUL	yes	yes	yes	As ga_call with nargsf and kwnames kept.
+Objects/genericaliasobject.c	700	ga_getattro	FAITHFUL	yes	yes	yes	Both lists of names are written out in the law, a name that is no str goes to the generic lookup.
+Objects/genericaliasobject.c	731	ga_richcompare	FAITHFUL	yes	yes	yes	NotImplemented, the star, identity before `==` of the origins and the answer of the comparison of the arguments are fixed, != by comparison with True.
+Objects/genericaliasobject.c	768	ga_mro_entries	FAITHFUL	yes	yes	yes	Constant shape: a new tuple with the origin, whatever the bases are.
+Objects/genericaliasobject.c	775	ga_instancecheck	FAITHFUL	yes	yes	yes	Constant body with exact text, arguments not looked at, state unchanged.
+Objects/genericaliasobject.c	783	ga_subclasscheck	FAITHFUL	yes	yes	yes	Constant body with exact text, arguments not looked at, state unchanged.
+Objects/genericaliasobject.c	791	ga_reduce	FAITHFUL	yes	yes	yes	Both forms with the order alias, iterator, builtin next, and the type of the alias in the plain form.
+Objects/genericaliasobject.c	809	ga_dir	FAITHFUL	yes	yes	yes	The nine names in order, each asked for and appended when missing, exceptions come out.
+Objects/genericaliasobject.c	863	ga_parameters_lock_held	HOLLOW	yes	no	yes	The English says that the answer is a new tuple, which is false without type variables: list[int].__parameters__ is dict[int, int].__parameters__, the one empty tuple; the Lean law does not claim it (set by the coordinator from the reviewer's note)
+Objects/genericaliasobject.c	877	ga_parameters	HOLLOW	yes	no	yes	The English says that the answer is a new tuple, which is false without type variables: list[int].__parameters__ is dict[int, int].__parameters__, the one empty tuple; the Lean law does not claim it (set by the coordinator from the reviewer's note)
+Objects/genericaliasobject.c	887	ga_unpacked_tuple_args	FAITHFUL	yes	yes	yes	The arguments for a starred tuple alias, None for each other one.
+Objects/genericaliasobject.c	906	setup_ga	FAITHFUL	yes	yes	yes	A tuple or an instance of a subclass is taken itself, anything else becomes a tuple of one, and the five fields are fixed.
+Objects/genericaliasobject.c	933	ga_new	FAITHFUL	yes	yes	yes	Keywords before the count, both texts, the class of the call kept.
+Objects/genericaliasobject.c	959	ga_iternext	FAITHFUL	yes	yes	yes	The iterator is emptied first, then a new starred types.GenericAlias, later StopIteration.
+Objects/genericaliasobject.c	982	ga_iter_dealloc	FAITHFUL	-	-	-	Only gives up the one reference and the memory, excluded by the stated policy.
+Objects/genericaliasobject.c	991	ga_iter_traverse	FAITHFUL	-	-	-	GC traversal of one field, excluded by the stated policy.
+Objects/genericaliasobject.c	999	ga_iter_clear	FAITHFUL	-	-	-	tp_clear that only drops a reference, excluded by the stated policy.
+Objects/genericaliasobject.c	1007	ga_iter_reduce	FAITHFUL	yes	yes	yes	The builtin is asked before the field is read, and both forms are fixed, ((),) for an empty one.
+Objects/genericaliasobject.c	1052	ga_iter	FAITHFUL	yes	yes	yes	A new iterator over this very alias.
+Objects/genericaliasobject.c	1092	Py_GenericAlias	FAITHFUL	yes	yes	yes	A new types.GenericAlias with the fields of setup_ga() and no star.

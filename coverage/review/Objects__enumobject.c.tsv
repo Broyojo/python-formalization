@@ -6,3 +6,13 @@ Objects/enumobject.c	200	enum_next_long	FAITHFUL	yes	yes	yes	mirrors :200-230 wi
 Objects/enumobject.c	233	enum_next	FAITHFUL	yes	yes	yes	mirrors :233-272: the item before the index, an exception or the end of the iterator changes no count, the switch to the long mode at PY_SSIZE_T_MAX, the reuse of en_result. Rejected: nextStale, nextCounts, nextOverwrites, nextSwallows, nextWraps.
 Objects/enumobject.c	90	check_keyword	FAITHFUL	yes	yes	yes	mirrors :90-100 with the exact TypeError text of the wrong keyword. Rejected: checkNothing, checkOwnText, checkExpected.
 Objects/enumobject.c	275	enum_reduce	FAITHFUL	yes	yes	yes	mirrors :275-289: (type, (iterator, index)) with en_longindex when it is set, else en_index. Rejected: reduceShort, reduceLast, reduceZero. bytecode-enum-reduce, once open, is now proven with its statement unchanged.
+Objects/enumobject.c	156	enum_dealloc	FAITHFUL	-	-	-	A tp_dealloc that only drops references and frees memory, excluded by policy.
+Objects/enumobject.c	167	enum_traverse	FAITHFUL	-	-	-	A tp_traverse that only visits its fields, excluded by policy.
+Objects/enumobject.c	366	reversed_new_impl	FAITHFUL	yes	yes	yes	__reversed__ called, None or missing, no sequence, exceptions of len() and the new object of the given type at len - 1 are fixed.
+Objects/enumobject.c	410	reversed_vectorcall	FAITHFUL	yes	yes	yes	Keywords first, then the number without the bit, both texts, and the hand-over are fixed.
+Objects/enumobject.c	426	reversed_dealloc	FAITHFUL	-	-	-	A tp_dealloc that only drops references and frees memory, excluded by policy.
+Objects/enumobject.c	435	reversed_traverse	FAITHFUL	-	-	-	A tp_traverse that only visits its fields, excluded by policy.
+Objects/enumobject.c	443	reversed_next	FAITHFUL	yes	yes	yes	The index of before is written behind __getitem__, an exception ends it, and IndexError and StopIteration are swallowed, as in the source.
+Objects/enumobject.c	467	reversed_len	FAITHFUL	yes	yes	yes	0 at index -1 without a question, else index + 1 or 0 for a shorter sequence, and errors of len() are fixed.
+Objects/enumobject.c	486	reversed_reduce	FAITHFUL	yes	yes	yes	Both tuples and the SystemError without a sequence are fixed and agree with a run.
+Objects/enumobject.c	499	reversed_setstate	FAITHFUL	yes	yes	yes	The conversion comes first, a used-up one stays so, and the clamps to -1 and size - 1 are fixed.

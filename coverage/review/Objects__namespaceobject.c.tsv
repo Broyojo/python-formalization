@@ -1,0 +1,11 @@
+file	line	name	verdict	mirror	property	settled	reason
+Objects/namespaceobject.c	28	namespace_new	FAITHFUL	yes	yes	yes	A new object of the given type with a new empty dict.
+Objects/namespaceobject.c	47	namespace_init	FAITHFUL	yes	yes	yes	The number of arguments, exact dict or dict(x), the test of the keys, the order of the updates and the text are fixed.
+Objects/namespaceobject.c	83	namespace_dealloc	FAITHFUL	-	-	-	A tp_dealloc that only drops references and frees memory, excluded by policy.
+Objects/namespaceobject.c	93	namespace_repr	FAITHFUL	yes	yes	yes	Name, recursion mark, order, skipped keys, values read at their turn and the mark given back on both ways out are fixed.
+Objects/namespaceobject.c	178	namespace_traverse	FAITHFUL	-	-	-	A tp_traverse that only visits its fields, excluded by policy.
+Objects/namespaceobject.c	187	namespace_clear	FAITHFUL	-	-	-	A tp_clear that only drops a reference, excluded by policy.
+Objects/namespaceobject.c	196	namespace_richcompare	FAITHFUL	yes	yes	yes	== and != of two namespaces compare the dicts and all else is NotImplemented.
+Objects/namespaceobject.c	213	namespace_reduce	FAITHFUL	yes	yes	yes	The type, an empty tuple and the dict itself.
+Objects/namespaceobject.c	228	namespace_replace	FAITHFUL	yes	yes	yes	The refusal of arguments, type(x)(), the test of its answer with the text, and the two updates in order are fixed.
+Objects/namespaceobject.c	322	_PyNamespace_New	FAITHFUL	yes	yes	yes	A new SimpleNamespace that gets the entries of the keywords, unchecked, or none for NULL.

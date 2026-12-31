@@ -17,12 +17,12 @@ Objects/unionobject.c	342	union_getitem	FAITHFUL	yes	yes	yes	parameters first, t
 Objects/unionobject.c	364	union_parameters	FAITHFUL	yes	yes	yes	made at the first use, the stored object after that
 Objects/unionobject.c	374	union_name	FAITHFUL	yes	yes	yes	constant body: a new str 'Union', object not looked at
 Objects/unionobject.c	380	union_origin	FAITHFUL	yes	yes	yes	constant body: the class, state unchanged
-Objects/unionobject.c	398	union_nb_or	HOLLOW	yes	no	yes	the statement says that a union on the right uses its own |, but int | Union[str, T] runs _Py_union_type_or and asks typing nothing (run on 3.15.2), and no law of Deep is about this function though the statement gives it the meaning of Union[a, b]
+Objects/unionobject.c	398	union_nb_or	FAITHFUL	yes	yes	yes	The step law is exact, Deep.nbOr gives the meaning with typing asked, and the sentences on which operands reach it were confirmed with a spy on typing._type_check.
 Objects/unionobject.c	422	union_getattro	FAITHFUL	yes	yes	yes	__module__ from the class, everything else and names that are no str generic
 Objects/unionobject.c	439	_Py_union_args	FAITHFUL	yes	yes	yes	the stored tuple itself, state unchanged
 Objects/unionobject.c	446	call_typing_func_object	FAITHFUL	yes	yes	yes	import, lookup and call in order, each exception comes out
 Objects/unionobject.c	464	type_check	FAITHFUL	yes	yes	yes	None, the fast path, and the call with the message as given
-Objects/unionobject.c	485	_Py_union_from_tuple	HOLLOW	yes	no	yes	the step law is exact, but build leaves out members that typing checks (Union['A', int], Optional[T], Union[List[int], None]), and the sentence that Union[t] has the arguments of t is false for Union['A', int], which has ForwardRef('A')
-Objects/unionobject.c	507	union_class_getitem	HOLLOW	yes	no	yes	as _Py_union_from_tuple: the meaning of Union['A', int], Optional[T] and Union[List[int], None] is left out of build and the sentence on ordinary arguments is false for a str
+Objects/unionobject.c	485	_Py_union_from_tuple	FAITHFUL	yes	yes	yes	Deep.build and Deep.one now cover str, TypeVar, List[int], Annotated and Literal members, and Union["A", int].__args__ is stated and confirmed.
+Objects/unionobject.c	507	union_class_getitem	FAITHFUL	yes	yes	yes	Passes its argument on; Deep.build and Deep.one speak of it for each class argument.
 Objects/unionobject.c	513	union_mro_entries	FAITHFUL	yes	yes	yes	TypeError with the uncut repr, or the exception of the repr
 Objects/unionobject.c	551	make_union	FAITHFUL	yes	yes	yes	none, one and more members, with and without unhashable ones, parameters NULL

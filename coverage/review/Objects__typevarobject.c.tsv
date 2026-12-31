@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Objects/typevarobject.c	268	_Py_typing_type_repr	FAITHFUL	yes	yes	yes	Each branch in order, __args__ only after __origin__, None or missing names to repr(), builtins without module, and each exception comes out.

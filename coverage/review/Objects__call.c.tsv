@@ -1,2 +1,42 @@
 file	line	name	verdict	mirror	property	settled	reason
 Objects/call.c	1105	PyVectorcall_NARGS	FAITHFUL	yes	yes	yes	n & ~PY_VECTORCALL_ARGUMENTS_OFFSET (abstract.h:32-36), bit 63 of a size_t, is n mod 2^63; VectorcallNargs gives the value for n below 2^63 and for n + 2^63, together every size_t, so the function is determined: returning n, n - 2^63 always, or clearing another bit fail.
+Objects/call.c	14	null_error	HOLLOW	yes	no	yes	The body's only branch is the test for an exception that is set already, and model, law and difftest leave that case out, so a function that always sets the SystemError passes although a C program that hands on NULL from a failed lookup keeps its own exception.
+Objects/call.c	25	_Py_CheckFunctionResult	FAITHFUL	yes	yes	yes	All four kinds of result, both texts, callee or place, a repr() that raises and the SystemError's cause are fixed.
+Objects/call.c	75	_Py_CheckSlotResult	FAITHFUL	yes	yes	yes	Both fatal texts and the answer 1 are fixed for each pair of success and exception; that it is not difftested is named and it cannot be run without ending the process.
+Objects/call.c	102	PyObject_CallNoArgs	FAITHFUL	yes	yes	yes	The call with NULL, 0 and NULL by vectorcall or tp_call, with the check behind it, is fixed.
+Objects/call.c	111	_PyObject_VectorcallDictTstate	FAITHFUL	yes	yes	yes	NULL, an empty and a filled dict, both protocols, the new array with the bit and the check are fixed.
+Objects/call.c	155	PyObject_VectorcallDict	FAITHFUL	yes	yes	yes	A plain hand-over whose law gives the whole outcome of the inner function.
+Objects/call.c	163	object_is_not_callable	FAITHFUL	yes	yes	yes	The plain text cut at 200 bytes, the module hint and the dropped exceptions of name and attribute are fixed.
+Objects/call.c	200	_PyObject_MakeTpCall	FAITHFUL	yes	yes	yes	Refusal, new tuple, dict as it is, names to a dict or NULL, recursion level given back and the check are in the order of the source.
+Objects/call.c	257	PyVectorcall_Function	FAITHFUL	yes	yes	yes	The answer is not NULL exactly when the type has the flag and the object the pointer.
+Objects/call.c	264	_PyVectorcall_Call	FAITHFUL	yes	yes	yes	The items in place, the unchecked result without keywords and the checked one with them are as in the source.
+Objects/call.c	294	PyVectorcall_Call	FAITHFUL	yes	yes	yes	The flag is not looked at, and no offset and a NULL pointer give the TypeError with the cut name.
+Objects/call.c	323	PyObject_Vectorcall	FAITHFUL	yes	yes	yes	Vectorcall with the arguments as they are, or tp_call without the bit, and the check are fixed.
+Objects/call.c	333	_PyObject_Call	FAITHFUL	yes	yes	yes	Both protocols, the refusal, the recursion level and the check are as in the source.
+Objects/call.c	370	PyObject_Call	FAITHFUL	yes	yes	yes	A plain hand-over whose law gives the whole outcome of _PyObject_Call().
+Objects/call.c	378	PyCFunction_Call	FAITHFUL	yes	yes	yes	A plain hand-over whose law gives the whole outcome of PyObject_Call().
+Objects/call.c	386	PyObject_CallOneArg	FAITHFUL	yes	yes	yes	The array with a free place before the argument, the number 1 with the bit and no names are fixed.
+Objects/call.c	402	_PyFunction_Vectorcall	FAITHFUL	yes	yes	yes	Optimized code gets NULL and other code the globals as locals, with the number without the bit and an unchecked result.
+Objects/call.c	425	PyEval_CallObjectWithKeywords	FAITHFUL	yes	yes	yes	Both type tests in order with their texts, NULL for the arguments and the hand-over are fixed.
+Objects/call.c	460	PyObject_CallObject	FAITHFUL	yes	yes	yes	NULL, what is no tuple with its text, and a tuple are fixed.
+Objects/call.c	478	_PyObject_Call_Prepend	FAITHFUL	yes	yes	yes	A new array of the object and the items without the bit, and the call with the dict, are fixed; stack and heap do not differ in what is seen.
+Objects/call.c	517	_PyObject_CallFunctionVa	FAITHFUL	yes	yes	yes	NULL callable, NULL or empty format, a failed build, one tuple that is spread and all other lists are fixed; the exception-already-set limit is that of null_error().
+Objects/call.c	567	PyObject_CallFunction	FAITHFUL	yes	yes	yes	The law gives the whole outcome of the inner function for each callable, format and argument list.
+Objects/call.c	583	PyEval_CallFunction	FAITHFUL	yes	yes	yes	The law gives the whole outcome of the inner function for each callable, format and argument list.
+Objects/call.c	602	_PyObject_CallFunction_SizeT	FAITHFUL	yes	yes	yes	The law gives the whole outcome of the inner function for each callable, format and argument list.
+Objects/call.c	616	callmethod	FAITHFUL	yes	yes	yes	The test of tp_call with its cut text comes before the build of the arguments.
+Objects/call.c	630	PyObject_CallMethod	FAITHFUL	yes	yes	yes	NULL for object or name, a failed lookup by C string, a non-callable attribute and the call are fixed.
+Objects/call.c	655	PyEval_CallMethod	FAITHFUL	yes	yes	yes	NULL for object or name, a failed lookup by C string, a non-callable attribute and the call are fixed.
+Objects/call.c	679	_PyObject_CallMethod	FAITHFUL	yes	yes	yes	The same steps with the lookup by a str object are fixed.
+Objects/call.c	703	_PyObject_CallMethodId	FAITHFUL	yes	yes	yes	The same steps with the lookup by an identifier are fixed.
+Objects/call.c	729	_PyObject_CallMethodFormat	FAITHFUL	yes	yes	yes	It is one call of callmethod() and the law gives that outcome; the missing difftest is named.
+Objects/call.c	744	_PyObject_CallMethod_SizeT	FAITHFUL	yes	yes	yes	NULL for object or name, a failed lookup by C string, a non-callable attribute and the call are fixed.
+Objects/call.c	770	object_vacall	FAITHFUL	yes	yes	yes	NULL callable, an optional first object and the arguments up to NULL in one new array are fixed.
+Objects/call.c	832	_PyObject_VectorcallPrepend	FAITHFUL	yes	yes	yes	With the bit the place in front is written and restored also behind an exception, without it a new array is made, and no arguments at all drop the names.
+Objects/call.c	887	PyObject_VectorcallMethod	FAITHFUL	yes	yes	yes	The three kinds of lookup with their array, number and bit, and a failed lookup are fixed.
+Objects/call.c	938	PyObject_CallMethodObjArgs	FAITHFUL	yes	yes	yes	NULL for object or name, a failed lookup and the call with or without the object in front are fixed.
+Objects/call.c	970	PyObject_CallFunctionObjArgs	FAITHFUL	yes	yes	yes	The law gives the array of exactly the arguments and the NULL callable.
+Objects/call.c	987	_PyStack_AsDict	FAITHFUL	yes	yes	yes	The names of the tuple are paired with the values by _PyDict_FromItems(), whose exception comes out.
+Objects/call.c	1015	_PyStack_UnpackDict	FAITHFUL	yes	yes	yes	The limit, the free place, arguments, values, names in the order of the dict and the text for a key that is no str are fixed.
+Objects/call.c	1084	_PyStack_UnpackDict_Free	FAITHFUL	-	-	-	Only gives back references and memory, which the policy excludes.
+Objects/call.c	1096	_PyStack_UnpackDict_FreeNoDecRef	FAITHFUL	-	-	-	Only gives back memory and one reference, which the policy excludes.
