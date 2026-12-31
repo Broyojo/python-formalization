@@ -25,11 +25,14 @@ structure World (O E S : Type) extends Keys O E S where
   newTree : Node O → Int → S → O × S
   /-- the hamt_empty of the interpreter -/
   empty : O
+  /-- the fields of an iterator, and whether the object is an iterator that is there -/
   iter : O → S → ItObj O
+  isIter : O → S → Bool
   putIter : O → ItObj O → S → S
   newIter : ItObj O → S → O × S
-  /-- a new tuple of two -/
+  /-- a new tuple of two, and the items of a tuple of two that is there -/
   pair : O → O → S → O × S
+  tuple : O → S → Option (O × O)
   none : O
   notImpl : O
   ofBool : Bool → O
@@ -144,14 +147,21 @@ def dealloc_ (W : World O E S) (o : O) : L E S Unit := if o = W.empty then retur
 /-! ### The laws -/
 /-- Each hamt that is there stays one and has the same tree. -/
 def Keeps (W : World O E S) (s s' : S) : Prop := ∀ o, W.isHamt o s = true → W.isHamt o s' = true ∧ W.tree o s' = W.tree o s
-/-- The type is immutable: no step of the outside changes the fields of a hamt; a new one was not there before. -/
+/-- What a step leaves as it is: the hamts, the iterators and the tuples of two that are there -/
+structure Same (W : World O E S) (s s' : S) : Prop where
+  hamt : Keeps W s s'
+  iter : ∀ i, W.isIter i s = true → W.isIter i s' = true ∧ W.iter i s' = W.iter i s
+  tuple : ∀ t p, W.tuple t s = some p → W.tuple t s' = some p
+/-- No step of the outside changes the fields of a hamt, of an iterator or of a tuple, but putIter those of its iterator; a new object was not there before. -/
 structure Frozen (W : World O E S) : Prop where
-  hash : ∀ k s, Keeps W s (W.hash k s).2
-  eq : ∀ a b s, Keeps W s (W.eq a b s).2
-  new : ∀ t c s, W.isHamt (W.newTree t c s).1 s = false ∧ W.isHamt (W.newTree t c s).1 (W.newTree t c s).2 = true ∧ W.tree (W.newTree t c s).1 (W.newTree t c s).2 = (t, c) ∧ Keeps W s (W.newTree t c s).2
+  hash : ∀ k s, Same W s (W.hash k s).2
+  eq : ∀ a b s, Same W s (W.eq a b s).2
+  new : ∀ t c s, W.isHamt (W.newTree t c s).1 s = false ∧ W.isHamt (W.newTree t c s).1 (W.newTree t c s).2 = true ∧ W.tree (W.newTree t c s).1 (W.newTree t c s).2 = (t, c) ∧ Same W s (W.newTree t c s).2
   empty : ∀ s, W.isHamt W.empty s = true ∧ W.tree W.empty s = (emptyNode, 0)
-  iter : ∀ x s, W.iter (W.newIter x s).1 (W.newIter x s).2 = x ∧ Keeps W s (W.newIter x s).2
-  putIter : ∀ i x s, W.iter i (W.putIter i x s) = x ∧ Keeps W s (W.putIter i x s)
+  iter : ∀ x s, W.isIter (W.newIter x s).1 s = false ∧ W.isIter (W.newIter x s).1 (W.newIter x s).2 = true ∧ W.iter (W.newIter x s).1 (W.newIter x s).2 = x ∧ Same W s (W.newIter x s).2
+  putIter : ∀ i x s, W.isIter i s = true → W.isIter i (W.putIter i x s) = true ∧ W.iter i (W.putIter i x s) = x ∧ Keeps W s (W.putIter i x s) ∧
+    (∀ j, j ≠ i → W.isIter j s = true → W.isIter j (W.putIter i x s) = true ∧ W.iter j (W.putIter i x s) = W.iter j s) ∧ ∀ t p, W.tuple t s = some p → W.tuple t (W.putIter i x s) = some p
+  pair : ∀ a b s, W.tuple (W.pair a b s).1 s = none ∧ W.tuple (W.pair a b s).1 (W.pair a b s).2 = some (a, b) ∧ Same W s (W.pair a b s).2
 /-- The keys (K) behave: each answer of hash() folds to h, each answer of `==` is the one of q, which is symmetric and transitive and holds only for keys of the same hash. They can raise. -/
 structure Good (W : World O E S) (h : O → H32) (q : O → O → Bool) (K : O → Prop) : Prop where
   hash : ∀ k s i s', K k → W.hash k s = (.ok i, s') → fold32 i = h k
@@ -171,7 +181,7 @@ structure Wf (W : World O E S) (h : O → H32) (q : O → O → Bool) (K : O →
 /-- What is asked for a key k: its hash and those of the stored keys, and `==` of k with stored keys -/
 def AskH (k : O) (l : List (O × O)) (a : O) : Prop := a = k ∨ ∃ p ∈ l, p.1 = a
 def AskE (k : O) (l : List (O × O)) (a b : O) : Prop := a = k ∧ ∃ p ∈ l, p.1 = b
-/-- For without() the stored key can stand on the left too (:1002). -/
+/-- For without() the stored key can stand on the left too (:1021). -/
 def AskW (k : O) (l : List (O × O)) (a b : O) : Prop := AskE k l a b ∨ AskE k l b a
 /-- The result is the exception of the hash or `==` that was asked last. -/
 def Fails (W : World O E S) (H : O → Prop) (A : O → O → Prop) (s : S) (y : Res E S β) : Prop :=
@@ -181,15 +191,15 @@ def FindAt (W : World O E S) (q : O → O → Bool) (o k : O) (s : S) (y : Res E
   (items W o s ≠ [] → Fails W (· = k) (AskE k (items W o s)) s y ∨ ∃ r s', y = (.ok r, s') ∧ Asks W.toKeys (· = k) (AskE k (items W o s)) s s' ∧
     match r with | none => ∀ p ∈ items W o s, ¬Like q k p.1 | some v => ∃ k0, (k0, v) ∈ items W o s ∧ Like q k k0)
 def AssocAt (W : World O E S) (h : O → H32) (q : O → O → Bool) (K : O → Prop) (o k v : O) (s : S) (y : Res E S O) : Prop :=
-  Fails W (AskH k (items W o s)) (AskE k (items W o s)) s y ∨ ∃ o' s', y = (.ok o', s') ∧ Keeps W s s' ∧ Wf W h q K o' s' ∧
-    ((o' = o ∧ (∃ k0, (k0, v) ∈ items W o s ∧ Like q k k0) ∧ onPath maxDepth (W.tree o s).1 0 (h k) = false) ∨
-     (W.isHamt o' s = false ∧ ∃ A k0 v0 B, items W o s = A ++ (k0, v0) :: B ∧ items W o' s' = A ++ (k0, v) :: B ∧ Like q k k0 ∧ (v0 = v → onPath maxDepth (W.tree o s).1 0 (h k) = true)) ∨
-     (W.isHamt o' s = false ∧ (∃ A B, items W o s = A ++ B ∧ items W o' s' = A ++ (k, v) :: B) ∧ ∀ p ∈ items W o s, ¬Like q k p.1))
+  Fails W (AskH k (items W o s)) (AskE k (items W o s)) s y ∨ ∃ o' s1 s', y = (.ok o', s') ∧ Asks W.toKeys (AskH k (items W o s)) (AskE k (items W o s)) s s1 ∧ Keeps W s s' ∧ Wf W h q K o' s' ∧
+    ((o' = o ∧ s' = s1 ∧ (∃ k0, (k0, v) ∈ items W o s ∧ Like q k k0) ∧ onPath maxDepth (W.tree o s).1 0 (h k) = false) ∨
+     ((∃ t c, (o', s') = W.newTree t c s1) ∧ W.isHamt o' s = false ∧ ∃ A k0 v0 B, items W o s = A ++ (k0, v0) :: B ∧ items W o' s' = A ++ (k0, v) :: B ∧ Like q k k0 ∧ (v0 = v → onPath maxDepth (W.tree o s).1 0 (h k) = true)) ∨
+     ((∃ t c, (o', s') = W.newTree t c s1) ∧ W.isHamt o' s = false ∧ (∃ A B, items W o s = A ++ B ∧ items W o' s' = A ++ (k, v) :: B) ∧ ∀ p ∈ items W o s, ¬Like q k p.1))
 def WithoutAt (W : World O E S) (h : O → H32) (q : O → O → Bool) (K : O → Prop) (o k : O) (s : S) (y : Res E S O) : Prop :=
-  Fails W (· = k) (AskW k (items W o s)) s y ∨ ∃ o' s', y = (.ok o', s') ∧ Keeps W s s' ∧ Wf W h q K o' s' ∧
-    ((o' = o ∧ ∀ p ∈ items W o s, ¬Like q k p.1) ∨
-     (o' = W.empty ∧ ∃ p, items W o s = [p] ∧ Like q k p.1) ∨
-     (W.isHamt o' s = false ∧ ∃ A p B, items W o s = A ++ p :: B ∧ items W o' s' = A ++ B ∧ A ++ B ≠ [] ∧ Like q k p.1))
+  Fails W (· = k) (AskW k (items W o s)) s y ∨ ∃ o' s1 s', y = (.ok o', s') ∧ Asks W.toKeys (· = k) (AskW k (items W o s)) s s1 ∧ Keeps W s s' ∧ Wf W h q K o' s' ∧
+    ((o' = o ∧ s' = s1 ∧ ∀ p ∈ items W o s, ¬Like q k p.1) ∨
+     (o' = W.empty ∧ s' = s1 ∧ ∃ p, items W o s = [p] ∧ Like q k p.1) ∨
+     ((∃ t c, (o', s') = W.newTree t c s1) ∧ W.isHamt o' s = false ∧ ∃ A p B, items W o s = A ++ p :: B ∧ items W o' s' = A ++ B ∧ A ++ B ≠ [] ∧ Like q k p.1))
 /-- `==` of the pairs that are left with those of w: each key is looked up in w, then the two values are compared, and the first difference or exception ends it. -/
 def EqAt (W : World O E S) (q : O → O → Bool) (w : O) : List (O × O) → S → Res E S Bool → Prop
   | [], s, y => y = (.ok true, s)
@@ -198,16 +208,23 @@ def EqAt (W : World O E S) (q : O → O → Bool) (w : O) : List (O × O) → S 
 def SameAt (W : World O E S) (q : O → O → Bool) (v w : O) (s : S) (y : Res E S Bool) : Prop :=
   (v = w → y = (.ok true, s)) ∧ (v ≠ w → ((items W v s).length ≠ (items W w s).length → y = (.ok false, s)) ∧ ((items W v s).length = (items W w s).length → EqAt W q w (items W v s) s y))
 /-- An iterator has still these pairs to give. -/
-def Has (W : World O E S) (i : O) (l : List (O × O)) (s : S) : Prop := ∃ m, m ≤ maxDepth ∧ Open (W.iter i s).st m ∧ rest (W.iter i s).st m = l
+def Has (W : World O E S) (i : O) (l : List (O × O)) (s : S) : Prop := W.isIter i s = true ∧ ∃ m, m ≤ maxDepth ∧ Open (W.iter i s).st m ∧ rest (W.iter i s).st m = l
 def NewIterAt (W : World O E S) (kind : Kind) (o : O) (s : S) (y : Res E S O) : Prop :=
-  ∃ i s', y = (.ok i, s') ∧ Keeps W s s' ∧ Has W i (items W o s) s' ∧ (W.iter i s').obj = some o ∧ (W.iter i s').kind = kind
+  ∃ i s', y = (.ok i, s') ∧ W.isIter i s = false ∧ Same W s s' ∧ Has W i (items W o s) s' ∧ (W.iter i s').obj = some o ∧ (W.iter i s').kind = kind
 def NextAt (W : World O E S) (i : O) (l : List (O × O)) (s : S) (y : Res E S O) : Prop :=
-  ∃ s1, Keeps W s s1 ∧ (W.iter i s1).obj = (W.iter i s).obj ∧ (W.iter i s1).kind = (W.iter i s).kind ∧
-    (l = [] → Has W i [] s1 ∧ y = (.error (.new "StopIteration" ""), s1)) ∧
+  ∃ s1, Keeps W s s1 ∧ ((∀ j, j ≠ i → W.isIter j s = true → W.isIter j s1 = true ∧ W.iter j s1 = W.iter j s) ∧ ∀ t p, W.tuple t s = some p → W.tuple t s1 = some p) ∧ (W.iter i s1).obj = (W.iter i s).obj ∧ (W.iter i s1).kind = (W.iter i s).kind ∧
+    (l = [] → Has W i [] s1 ∧ (W.iter i s1).st.level < 0 ∧ y = (.error (.new "StopIteration" ""), s1)) ∧
     ∀ k v l', l = (k, v) :: l' → Has W i l' s1 ∧ y = match (W.iter i s).kind with
       | .items => (.ok (W.pair k v s1).1, (W.pair k v s1).2)
       | .keys => (.ok k, s1)
       | .values => (.ok v, s1)
+/-- Each pair of l once and in this order, by one call of next() after the other, then StopIteration each time. Between two calls anything may happen that leaves this iterator as it is. A tuple is a new one, with this key and this value. -/
+def GivesAll (W : World O E S) (nx : O → L E S O) (i : O) (kind : Kind) : List (O × O) → S → Prop
+  | [], s => ∃ s', Gives (nx i) s (.error (.new "StopIteration" ""), s') ∧ ∀ s2, W.iter i s2 = W.iter i s' → Gives (nx i) s2 (.error (.new "StopIteration" ""), W.putIter i (W.iter i s2) s2)
+  | (k, v) :: l, s => ∃ x s', Gives (nx i) s (.ok x, s') ∧ (match kind with
+      | .items => W.tuple x s = none ∧ W.tuple x s' = some (k, v)
+      | .keys => x = k
+      | .values => x = v) ∧ ∀ s2, W.isIter i s2 = true → W.iter i s2 = W.iter i s' → GivesAll W nx i kind l s2
 /-- p ends with a result for which Q holds. -/
 def Does (p : L E S α) (s : S) (Q : Res E S α → Prop) : Prop := ∃ y, Gives p s y ∧ Q y
 
@@ -223,9 +240,9 @@ theorem does_lift {p : M E S α} {k : α → L E S β} {s} {Q : Res E S β → P
   does_bind (P := fun y => y = p s) ⟨p s, ⟨0, rfl⟩, rfl⟩ fun y e => by rw [e]; exact g
 
 omit [DecidableEq O] in
-theorem hash_keeps {W : World O E S} (f : Frozen W) {k s r s'} (e : W.hash k s = (r, s')) : Keeps W s s' := by have := f.hash k s; rw [e] at this; exact this
+theorem hash_keeps {W : World O E S} (f : Frozen W) {k s r s'} (e : W.hash k s = (r, s')) : Keeps W s s' := by have := (f.hash k s).hamt; rw [e] at this; exact this
 omit [DecidableEq O] in
-theorem eq_keeps {W : World O E S} (f : Frozen W) {a b s r s'} (e : W.eq a b s = (r, s')) : Keeps W s s' := by have := f.eq a b s; rw [e] at this; exact this
+theorem eq_keeps {W : World O E S} (f : Frozen W) {a b s r s'} (e : W.eq a b s = (r, s')) : Keeps W s s' := by have := (f.eq a b s).hamt; rw [e] at this; exact this
 omit [DecidableEq O] in
 theorem asks_keeps {W : World O E S} (f : Frozen W) {H A s s'} (a : Asks W.toKeys H A s s') : Keeps W s s' := by
   induction a with
@@ -309,11 +326,11 @@ theorem assoc_does (g : Good W h q K) (f : Frozen W) {o k v s} (w : Wf W h q K o
   have ks := w.keys
   unfold AsPost at pa
   rcases pa with ⟨e, pt, A, k0, B, e1, lk⟩ | ⟨t', e, sh, pa⟩
-  · rw [e]; exact ⟨_, gives_pure.1 rfl, .inr ⟨o, s2, rfl, k2, (wf_keeps w k2).1, .inl ⟨rfl, ⟨k0, by show _ ∈ (W.tree o s).1.pairs; rw [e1]; simp, lk⟩, pt⟩⟩⟩
+  · rw [e]; exact ⟨_, gives_pure.1 rfl, .inr ⟨o, s2, s2, rfl, r2, k2, (wf_keeps w k2).1, .inl ⟨rfl, rfl, ⟨k0, by show _ ∈ (W.tree o s).1.pairs; rw [e1]; simp, lk⟩, pt⟩⟩⟩
   · rw [e]
     have ct : (W.tree o s2).2 = ((items W o s).length : Nat) := by rw [(k2 o w.is).2]; exact w.count
-    refine ⟨_, ⟨0, rfl⟩, .inr ⟨_, _, rfl, ?_⟩⟩
-    have kn : ∀ c, Keeps W s (W.newTree t' c s2).2 := fun c => k2.trans (f.new t' c s2).2.2.2
+    refine ⟨_, ⟨0, rfl⟩, .inr ⟨_, s2, _, rfl, r2, ?_⟩⟩
+    have kn : ∀ c, Keeps W s (W.newTree t' c s2).2 := fun c => k2.trans (f.new t' c s2).2.2.2.hamt
     have fr : ∀ c, W.isHamt (W.newTree t' c s2).1 s = false := fun c => by
       cases z : W.isHamt (W.newTree t' c s2).1 s with
       | false => rfl
@@ -333,7 +350,7 @@ theorem assoc_does (g : Good W h q K) (f : Frozen W) {o k v s} (w : Wf W h q K o
             · rcases List.mem_cons.1 m with m | m
               · rw [m]; exact ks (k0, v0) (by simp)
               · exact ks p (List.mem_append_right _ (.tail _ m)))
-      exact ⟨kn _, this.1, .inr (.inl ⟨fr _, A, k0, v0, B, e1, by rw [this.2, e3], lk, pt⟩)⟩
+      exact ⟨kn _, this.1, .inr (.inl ⟨⟨_, _, rfl⟩, fr _, A, k0, v0, B, e1, by rw [this.2, e3], lk, pt⟩)⟩
     · rw [ite_eq_left e2]
       have no : ∀ p ∈ items W o s, ¬Like q k p.1 := fun p m l => no p m (by rw [like_hash st ⟨rfl, p, m, rfl⟩ l]) l
       have e1 : items W o s = A ++ B := e1
@@ -348,7 +365,7 @@ theorem assoc_does (g : Good W h q K) (f : Frozen W) {o k v s} (w : Wf W h q K o
             · rcases List.mem_cons.1 m with m | m
               · rw [m]; exact hk
               · exact ks p (List.mem_append_right _ m))
-      exact ⟨kn _, this.1, .inr (.inr ⟨fr _, ⟨A, B, e1, by rw [this.2, e3]⟩, by rw [e1]; exact no⟩)⟩
+      exact ⟨kn _, this.1, .inr (.inr ⟨⟨_, _, rfl⟩, fr _, ⟨A, B, e1, by rw [this.2, e3]⟩, by rw [e1]; exact no⟩)⟩
 
 theorem empty_wf (f : Frozen W) (s : S) : Wf W h q K W.empty s := by
   obtain ⟨a, b⟩ := f.empty s
@@ -369,8 +386,8 @@ theorem without_does (g : Good W h q K) (f : Frozen W) {o k s} (w : Wf W h q K o
   refine does_tri r (without_tri st (fun a b m => g.symm a b (both a b m).1 (both a b m).2) (n := maxDepth) (s := 0) rfl (by decide) (by decide) (W.tree o s).1 0#32 k w.shape agree0 fun p m => ⟨.inl ⟨rfl, p, m, rfl⟩, .inr ⟨rfl, p, m, rfl⟩⟩) (fun y z => .inl z) fun a s2 r2 pa => ?_
   have k2 := asks_keeps f r2
   cases a with
-  | notFound => exact ⟨_, gives_pure.1 rfl, .inr ⟨o, s2, rfl, k2, (wf_keeps w k2).1, .inl ⟨rfl, pa⟩⟩⟩
-  | empty => exact ⟨_, gives_pure.1 rfl, .inr ⟨_, s2, rfl, k2, empty_wf f s2, .inr (.inl ⟨rfl, pa⟩)⟩⟩
+  | notFound => exact ⟨_, gives_pure.1 rfl, .inr ⟨o, s2, s2, rfl, r2, k2, (wf_keeps w k2).1, .inl ⟨rfl, rfl, pa⟩⟩⟩
+  | empty => exact ⟨_, gives_pure.1 rfl, .inr ⟨_, s2, s2, rfl, r2, k2, empty_wf f s2, .inr (.inl ⟨rfl, rfl, pa⟩)⟩⟩
   | new t' =>
     obtain ⟨⟨A, p, B, e1, e3, lk⟩, ne, sh⟩ := pa
     have sh : Shape h maxDepth 0 0#32 t' := by
@@ -383,7 +400,7 @@ theorem without_does (g : Good W h q K) (f : Frozen W) {o k s} (w : Wf W h q K o
     rw [e1] at ap ks
     have sub : (A ++ B).Sublist (A ++ p :: B) := List.Sublist.append (List.Sublist.refl A) (List.sublist_cons_self p B)
     have := new_wf (W := W) (q := q) (K := K) f (s := s2) (c := (W.tree o s2).2 - 1) sh (by rw [ct, e1, e3]; simp; omega) (by rw [e3]; exact ap.sublist sub) (by rw [e3]; exact fun p m => ks p (sub.subset m))
-    refine ⟨_, ⟨0, rfl⟩, .inr ⟨_, _, rfl, k2.trans (f.new _ _ s2).2.2.2, this.1, .inr (.inr ⟨?_, A, p, B, e1, by rw [this.2, e3], by rw [← e3]; exact ne, lk⟩)⟩⟩
+    refine ⟨_, ⟨0, rfl⟩, .inr ⟨_, s2, _, rfl, r2, k2.trans (f.new _ _ s2).2.2.2.hamt, this.1, .inr (.inr ⟨⟨_, _, rfl⟩, ?_, A, p, B, e1, by rw [this.2, e3], by rw [← e3]; exact ne, lk⟩)⟩⟩
     cases z : W.isHamt (W.newTree t' ((W.tree o s2).2 - 1) s2).1 s with
     | false => rfl
     | true => have := (k2 _ z).1; rw [(f.new t' _ s2).1] at this; cases this
@@ -405,20 +422,20 @@ theorem walk_does {st : ItState O} {m} (o : Open st m) (l : m ≤ 8) {s : S} : D
   obtain ⟨r, st', m', e, a⟩ := next_ok (turns st m + 1) st m o (Nat.lt_succ_self _) l
   exact ⟨(.ok (r, st'), s), ⟨_, by show (iterNext _ st).map _ = _; rw [e]; rfl⟩, r, st', m', rfl, a⟩
 theorem newIter_does (f : Frozen W) {kind o s} (w : Wf W h q K o s) : Does (baseiterNew_ W kind o) s (NewIterAt W kind o s) := by
-  obtain ⟨a, b⟩ := f.iter ⟨some o, iterInit_ (W.tree o s).1, kind⟩ s
+  obtain ⟨a0, a1, a, b⟩ := f.iter ⟨some o, iterInit_ (W.tree o s).1, kind⟩ s
   obtain ⟨c, d⟩ := init_open w.shape
-  exact ⟨_, ⟨0, rfl⟩, _, _, rfl, b, ⟨1, by decide, by rw [a]; exact c, by rw [a]; exact d⟩, by rw [a], by rw [a]⟩
+  exact ⟨_, ⟨0, rfl⟩, _, _, rfl, a0, b, ⟨a1, 1, by decide, by rw [a]; exact c, by rw [a]; exact d⟩, by rw [a], by rw [a]⟩
 omit [DecidableEq O] in
 theorem yield_gives {kd : Kind} {k v : O} {s : S} : Gives (yield_ W kd k v) s (match kd with
     | .items => (.ok (W.pair k v s).1, (W.pair k v s).2) | .keys => (.ok k, s) | .values => (.ok v, s)) := by cases kd <;> exact ⟨0, rfl⟩
 omit [DecidableEq O] in
 theorem next_does (f : Frozen W) {i l s} (hs : Has W i l s) : Does (iternext_ W i) s (NextAt W i l s) := by
-  obtain ⟨m, m8, o, e⟩ := hs
+  obtain ⟨is, m, m8, o, e⟩ := hs
   unfold iternext_
   refine does_bind (walk_does o m8) ?_
   rintro y ⟨r, st', m', rfl, o', m8', a⟩
   dsimp only
-  obtain ⟨p1, p2⟩ := f.putIter i { W.iter i s with st := st' } s
+  obtain ⟨p0, p1, p2, p3⟩ := f.putIter i { W.iter i s with st := st' } s is
   refine does_bind (P := fun y => y = (.ok (), W.putIter i { W.iter i s with st := st' } s)) ⟨_, ⟨0, rfl⟩, rfl⟩ ?_
   rintro y rfl
   dsimp only
@@ -426,17 +443,17 @@ theorem next_does (f : Frozen W) {i l s} (hs : Has W i l s) : Does (iternext_ W 
   cases l with
   | nil =>
     obtain ⟨a1, a2⟩ := a; subst a1 a2
-    exact ⟨_, gives_fail.1 rfl, _, p2, by rw [p1], by rw [p1], fun _ => ⟨⟨0, by decide, by rw [p1]; exact o', by rw [p1]; rfl⟩, rfl⟩, nofun⟩
+    exact ⟨_, gives_fail.1 rfl, _, p2, p3, by rw [p1], by rw [p1], fun _ => ⟨⟨p0, 0, by decide, by rw [p1]; exact o', by rw [p1]; rfl⟩, by rw [p1]; show st'.level < 0; have := o'.1; omega, rfl⟩, nofun⟩
   | cons p l =>
     obtain ⟨k, v⟩ := p
     obtain ⟨a1, a2⟩ := a; subst a1
-    have hs : Has W i l (W.putIter i { W.iter i s with st := st' } s) := ⟨m', m8', by rw [p1]; exact o', by rw [p1]; exact a2⟩
+    have hs : Has W i l (W.putIter i { W.iter i s with st := st' } s) := ⟨p0, m', m8', by rw [p1]; exact o', by rw [p1]; exact a2⟩
     show Does (yield_ W (W.iter i (W.putIter i { W.iter i s with st := st' } s)).kind k v) _ _
     rw [p1]; dsimp only
     refine ⟨match (W.iter i s).kind with
       | .items => (.ok (W.pair k v (W.putIter i { W.iter i s with st := st' } s)).1, (W.pair k v (W.putIter i { W.iter i s with st := st' } s)).2)
       | .keys => (.ok k, W.putIter i { W.iter i s with st := st' } s)
-      | .values => (.ok v, W.putIter i { W.iter i s with st := st' } s), ?_, _, p2, by rw [p1], by rw [p1], nofun, fun k' v' l' e => by cases e; exact ⟨hs, rfl⟩⟩
+      | .values => (.ok v, W.putIter i { W.iter i s with st := st' } s), ?_, _, p2, p3, by rw [p1], by rw [p1], nofun, fun k' v' l' e => by cases e; exact ⟨hs, rfl⟩⟩
     exact yield_gives
 
 omit [DecidableEq O] in
@@ -444,8 +461,8 @@ theorem fails_keeps (f : Frozen W) {H A s} {e : Exc E} {s'} (x : Fails W H A s (
   obtain ⟨e', s0, s'', a, b, c⟩ := x; cases a
   refine (asks_keeps f b).trans ?_
   rcases c with ⟨k, _, c⟩ | ⟨a, b, _, c⟩
-  · have := f.hash k s0; rw [c] at this; exact this
-  · have := f.eq a b s0; rw [c] at this; exact this
+  · have := (f.hash k s0).hamt; rw [c] at this; exact this
+  · have := (f.eq a b s0).hamt; rw [c] at this; exact this
 theorem find_keeps (f : Frozen W) {o k s y s'} (a : FindAt W q o k s (y, s')) : Keeps W s s' := by
   by_cases e : items W o s = []
   · have := a.1 e; cases this; exact fun o e => ⟨e, rfl⟩
@@ -501,7 +518,7 @@ theorem eq_loop (g : Good W h q K) (f : Frozen W) {w : O} {step : ItState O → 
           · have sm : same_ W.toKeys x x' s1 = (.error (.out er), s2) := by unfold same_; rw [ite_eq_right xe]; exact ask_error ev
             exact ln st s (.error (.out er), s2) (go (gives_bind.2 ⟨_, c, gives_bind.2 ⟨_, ⟨0, congrArg some sm⟩, rfl⟩⟩)) ⟨_, d, nofun, fun _ z => by cases z; exact ⟨fun n => absurd n xe, fun _ => by rw [ev]; rfl⟩⟩
           · have sm : same_ W.toKeys x x' s1 = (.ok t, s2) := by unfold same_; rw [ite_eq_right xe]; exact ask_ok ev
-            have k2 : Keeps W s1 s2 := by have := f.eq x x' s1; rw [ev] at this; exact this
+            have k2 : Keeps W s1 s2 := by have := (f.eq x x' s1).hamt; rw [ev] at this; exact this
             cases t with
             | false => exact ln st s (.ok (.inr false), s2) (go (gives_bind.2 ⟨_, c, gives_bind.2 ⟨_, ⟨0, congrArg some sm⟩, gives_pure.1 rfl⟩⟩)) ⟨_, d, nofun, fun _ z => by cases z; exact ⟨fun n => absurd n xe, fun _ => by rw [ev]; exact ⟨nofun, fun _ => rfl⟩⟩⟩
             | true =>

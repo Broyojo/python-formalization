@@ -68,7 +68,7 @@ theorem nLaw : NLaw nFns where
       refine on_bind fun r s => ?_
       dsimp only; rw [cut_set rfl]; exact Iff.rfl
   nodeAssoc N n shift := ⟨fun h => ⟨fun bm l => by funext a b c d; show (if 32 ≤ shift then never else _) = _; rw [ite_eq_right (by omega)]; rfl, fun c l => by funext a b c d; show (if 32 ≤ shift then never else _) = _; rw [ite_eq_right (by omega)]; rfl⟩, fun _ _ => rfl⟩
-  bitmapWithout N rec bm l shift h k s y e ne := by
+  bitmapWithout N rec bm l shift h k s y e := by
     show _ ↔ y = bitmapWithout_ N rec bm l shift h k s
     unfold bitmapWithout_
     have m32 : digit h shift < 32 := digit_lt
@@ -97,11 +97,11 @@ theorem nLaw : NLaw nFns where
         · rw [bind_error rr]; exact Iff.rfl
         · rw [bind_ok rr]
           cases r' with
-          | empty => exact absurd rr (ne n s s')
-          | notFound => exact ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, nofun⟩⟩
+          | empty => exact ⟨fun g => g.2.1 rfl, fun g => ⟨nofun, fun _ => g, nofun⟩⟩
+          | notFound => exact ⟨fun g => g.1 rfl, fun g => ⟨fun _ => g, nofun, nofun⟩⟩
           | new n' =>
             dsimp only; rw [st]
-            refine (⟨fun g => g.2 _ rfl, fun g => ⟨nofun, fun _ q => by cases q; exact g⟩⟩ : _ ↔ (∀ bm' p, n' = .bitmap bm' [.inl p] → _) ∧ _).trans ?_
+            refine (⟨fun g => g.2.2 _ rfl, fun g => ⟨nofun, nofun, fun _ q => by cases q; exact g⟩⟩ : _ ↔ (∀ bm' p, n' = .bitmap bm' [.inl p] → _) ∧ _).trans ?_
             unfold inlined
             cases z : single n' with
             | none =>

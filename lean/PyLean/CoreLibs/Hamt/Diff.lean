@@ -1,31 +1,20 @@
-import PyLean.CoreLibs.Hamt.Obj
+import PyLean.CoreLibs.Hamt.Real
 import PyLean.DiffCore
 
 /-! Difftest of Hamt, difftest/corelibs_hamt.py. A case is a list of operations on hamts and iterators; the state has every object that they made. -/
 
 namespace PyLean.CoreLibs.Hamt.Diff
 
-open Lean PyLean PyLean.Diff PyLean.CoreLibs.Blt
-
-/-- k is a key of the case, h a hamt, it an iterator, p a tuple; the hamt 0 is the empty one. -/
-inductive V | none | ni | b (v : Bool) | i (v : Int) | k (n : Nat) | h (n : Nat) | it (n : Nat) | p (a b : V)
-  deriving DecidableEq, Inhabited
-inductive X | py (cls msg : String) | key (v : V)
-structure St where
-  trees : Array (Node V × Int) := #[(emptyNode, 0)]
-  its : Array (ItObj V) := #[]
-  /-- the number of calls of `__hash__` and `__eq__` up to now -/
-  calls : Nat := 0
-  log : Array Json := #[]
-/-- The hash and the class of each key; the calls that raise; the hash of None -/
-structure Case where
-  keys : Array (Int × Int)
-  bad : List Nat
-  hNone : Int
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Blt PyLean.CoreLibs.Hamt.Real
 
 def arr (l : List Json) : Json := .arr l.toArray
 def enc : V → Json
-  | .none => arr ["n"] | .ni => arr ["ni"] | .b v => arr ["b", v] | .i v => arr ["i", toString v] | .k n => arr ["k", n] | .h n => arr ["h", n] | .it n => arr ["it", n] | .p a b => arr ["t", enc a, enc b]
+  | .none => arr ["n"] | .ni => arr ["ni"] | .b v => arr ["b", v] | .i v => arr ["i", toString v] | .k n => arr ["k", n] | .h n => arr ["h", n] | .it n => arr ["it", n] | .p n => arr ["p", n]
+/-- A tuple is told by its items. -/
+def encIn (s : St) : V → Json
+  | .p n => match s.tups[n]? with | some (a, b) => arr ["t", enc a, enc b] | none => arr ["p", n]
+  | v => enc v
+def encLog (l : Array (String × V × V)) : Json := .arr (l.map fun (f, a, b) => if f = "hash" ∨ f = "eq" then arr [f, enc a, enc b] else .str f)
 def dec (j : Json) : Except String V := do
   match (← j.getArr?).toList with
   | [.str "n"] => return .none
@@ -34,43 +23,14 @@ def dec (j : Json) : Except String V := do
   | [.str "h", n] => return .h (← n.getNat?)
   | _ => .error "value"
 
-def world (c : Case) : World V X St :=
-  let ask {α : Type} (f : String) (a b : V) (s : St) (r : α) : Except X α × St :=
-    let s := { s with calls := s.calls + 1, log := s.log.push (arr [f, enc a, enc b]) }
-    if c.bad.contains s.calls then (.error (.py "Boom" s!"#{s.calls}"), s) else (.ok r, s)
-  let cls := fun v => match v with | .k n => some (c.keys.getD n (0, 0)).2 | _ => Option.none
-  { hash := fun v s => match v with
-      | .k n => ask "hash" v .none s (c.keys.getD n (0, 0)).1
-      | .i n => (.ok (if n = -1 then -2 else n), s)
-      | .none => (.ok c.hNone, s)
-      | _ => (.error (.py "TypeError" "?"), s)
-    eq := fun a b s => match cls a, cls b with
-      | some x, y => ask "eq" a b s (some x == y)
-      | Option.none, some y => ask "eq" b a s false
-      | _, _ => (.ok (a = b), s)
-    tree := fun o s => match o with | .h n => s.trees.getD n (emptyNode, 0) | _ => (emptyNode, 0)
-    isHamt := fun o s => match o with | .h n => n < s.trees.size | _ => false
-    newTree := fun t c s => (.h s.trees.size, { s with trees := s.trees.push (t, c) })
-    empty := .h 0
-    iter := fun o s => match o with | .it n => s.its.getD n ⟨Option.none, iterInit_ emptyNode, .keys⟩ | _ => ⟨Option.none, iterInit_ emptyNode, .keys⟩
-    putIter := fun o x s => match o with | .it n => { s with its := s.its.set! n x } | _ => s
-    newIter := fun x s => (.it s.its.size, { s with its := s.its.push x })
-    pair := fun a b s => (.p a b, s)
-    none := .none
-    notImpl := .ni
-    ofBool := .b
-    setObject := fun c o s => (if c ≠ "KeyError" then .py c "?" else if o = .none then .py c "" else .key o, s)
-    weak := fun _ _ => true
-    clearWeak := fun _ s => { s with log := s.log.push "callback" }
-    free := fun _ s => { s with log := s.log.push "freed" } }
-
 def fuel : Nat := 100000
 def result (r : Option (Res X St V)) (s0 : St) : Json × St := match r with
   | none => ("steps", s0)
-  | some (.ok v, s) => (enc v, s)
+  | some (.ok v, s) => (encIn s v, s)
   | some (.error (.new c m), s) => (arr ["raise", c, m], s)
   | some (.error (.out (.py c m)), s) => (arr ["raise", c, m], s)
   | some (.error (.out (.key v)), s) => (arr ["key", enc v], s)
+  | some (.error (.out (.self v)), s) => (arr ["self", enc v], s)
 def int (p : L X St Int) : L X St V := do return .i (← p)
 def bool (p : L X St Bool) : L X St V := do return .b (← p)
 /-- `!=`, `==` and `<` of two objects: the method of the left one, then that of the right one, then identity -/
@@ -83,7 +43,7 @@ def operator (W : World V X St) (a b : V) (c : Cmp) : L X St V := do
 def drain (W : World V X St) (i : V) : Nat → St → List Json → List Json × St
   | 0, s, l => (l, s)
   | n + 1, s, l => match (iternext_ W i).run fuel s with
-    | some (.ok v, s) => drain W i n s (l ++ [enc v])
+    | some (.ok v, s) => drain W i n s (l ++ [encIn s v])
     | r => (l ++ [(result r s).1], (result r s).2)
 def step (W : World V X St) (j : Json) (s : St) : Except String (Json × St) := do
   let l := (← j.getArr?).toList
@@ -122,13 +82,13 @@ def step (W : World V X St) (j : Json) (s : St) : Except String (Json × St) := 
 def go (j : Json) : Except String Json := do
   let nats (k : String) : Except String (List Nat) := do (← (← j.getObjVal? k).getArr?).toList.mapM (·.getNat?)
   let int (j : Json) : Except String Int := do match (← j.getStr?).toInt? with | some v => return v | none => .error "int"
-  let keys ← (← (← j.getObjVal? "keys").getArr?).mapM fun k => do match (← k.getArr?).toList with | [h, c] => return (← int h, ← int c) | _ => .error "key"
+  let keys ← (← (← j.getObjVal? "keys").getArr?).mapM fun k => do match (← k.getArr?).toList with | [h, c, e] => return (← int h, ← int c, ← e.getBool?) | _ => .error "key"
   let W := world ⟨keys, ← nats "bad", ← int (← j.getObjVal? "none")⟩
   let mut s : St := {}
   let mut out : Array Json := #[]
   for o in (← (← j.getObjVal? "ops").getArr?) do
     let (r, s') ← step W o s
-    out := out.push (arr [r, .arr s'.log])
+    out := out.push (arr [r, encLog s'.log])
     s := { s' with log := #[] }
   return Json.mkObj [("ok", .arr out)]
 def handler : Handler := fun fn j => if fn = "run" then some (go j) else none

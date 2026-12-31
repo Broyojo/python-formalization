@@ -27,7 +27,7 @@ def call(name, a, b):
         raise Boom("#%d" % S.calls)
 
 
-class Key:
+class Base:
     def __init__(self, n, h, c):
         self.n, self.h, self.c = n, h, c
 
@@ -37,7 +37,19 @@ class Key:
 
     def __eq__(self, other):
         call("eq", self, other)
-        return type(other) is Key and other.c == self.c
+        return isinstance(other, Base) and other.c == self.c
+
+
+class Key(Base):
+    pass
+
+
+class ErrKey(Base, KeyError):
+    """No subclass of Key: of a subclass on the right side `==` asks the right side first."""
+
+
+def make(raw):
+    return [(ErrKey if e else Key)(i, int(h), int(k)) for i, (h, k, e) in enumerate(raw)]
 
 
 Hamt = type(_testinternalcapi.hamt())
@@ -60,7 +72,7 @@ def enc(v):
         return ["b", v]
     if t is int:
         return ["i", str(v)]
-    if t is Key:
+    if t is Key or t is ErrKey:
         return ["k", v.n]
     if t is Hamt:
         return ["h", index(T["hamts"], v)]
@@ -108,6 +120,9 @@ def one(name, args):
         return out + [["raise", "StopIteration", ""]]
     try:
         return enc(OPS[name](*[dec(a) for a in args]))
+    except ErrKey as e:
+        e.__traceback__ = None  # its frames would keep the hamt alive
+        return ["self", enc(e)]
     except KeyError as e:
         assert len(e.args) <= 1
         return ["key", enc(e.args[0])] if e.args else ["raise", "KeyError", ""]
@@ -129,7 +144,7 @@ def drop(args):
 def run_python(c):
     S.log, S.calls, S.bad = [], 0, ()
     T["hamts"], T["its"] = [_testinternalcapi.hamt()], []
-    T["keys"] = [Key(i, int(h), int(k)) for i, (h, k) in enumerate(c["raw"])]
+    T["keys"] = make(c["raw"])
     S.bad = set(c["bad"])
     out = []
     for name, *args in c["ops"]:
@@ -176,13 +191,13 @@ def gen_case(rng):
     if rng.random() < 0.8:
         for i in range(n):
             hs[i] = hs[classes[i]] if classes[classes[i]] == classes[i] else hs[i]
-    raw = [[str(h), str(k)] for h, k in zip(hs, classes)]
+    raw = [[str(h), str(k), rng.random() < 0.1] for h, k in zip(hs, classes)]
     bad = sorted({rng.randrange(1, 60 if not big else 300) for _ in range(rng.choice([1, 2, 5]))}) if rng.random() < 0.3 else []
-    c = {"mod": "corelibs", "fn": "hamt.run", "raw": raw, "keys": [[str(-2 if int(h) == -1 else int(h)), k] for h, k in raw], "bad": bad, "none": str(hash(None)), "ops": []}
+    c = {"mod": "corelibs", "fn": "hamt.run", "raw": raw, "keys": [[str(-2 if int(h) == -1 else int(h)), k, e] for h, k, e in raw], "bad": bad, "none": str(hash(None)), "ops": []}
 
     S.log, S.calls, S.bad = [], 0, set(bad)
     T["hamts"], T["its"] = [_testinternalcapi.hamt()], []
-    T["keys"] = [Key(i, int(h), int(k)) for i, (h, k) in enumerate(raw)]
+    T["keys"] = make(raw)
 
     def do(name, *args):
         c["ops"].append([name, *args])

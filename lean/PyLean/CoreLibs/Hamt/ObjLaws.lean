@@ -138,6 +138,7 @@ structure OLaw (F : OFns) : Prop where
   eqX : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) v w s, v ≠ w → (W.tree v s).2 = (W.tree w s).2 →
     ∀ y, Runs (EqTurn W w) ⟨fun i => if i = 0 then some (W.tree v s).1 else none, fun _ => 0, 0⟩ s y ↔ Gives (F.eq W v w) s y
   eqDeep : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h q K v w s, Frozen W → Good W h q K → Wf W h q K v s → Wf W h q K w s → Does (F.eq W v w) s (SameAt W q v w s)
+  newDeep : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h q K s, Frozen W → Does (F.new W) s fun y => ∃ o, y = (.ok o, s) ∧ Wf W h q K o s
   /-- e says what `==` of two values answers. -/
   eqPairs : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h q K e v w s r s', Frozen W → Good W h q K → Wf W h q K v s → Wf W h q K w s → (∀ x x' s1 b s2, (∃ k, (k, x) ∈ items W v s) → W.eq x x' s1 = (.ok b, s2) → b = e x x') →
     Gives (F.eq W v w) s (.ok r, s') → v ≠ w → (r = true ↔ (items W v s).length = (items W w s).length ∧ ∀ p ∈ items W v s, ∃ x, valueOf q p.1 (items W w s) = some x ∧ Like e p.2 x)
@@ -158,6 +159,9 @@ structure OLaw (F : OFns) : Prop where
   baseiterNew : ∀ {O E S : Type} (W : World O E S) kind o s y, NewIterX W kind o s y ↔ Gives (F.baseiterNew W kind o) s y
   /-- It has all pairs of the hamt to give, in the order of the tree. -/
   baseiterNewDeep : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h q K kind o s, Frozen W → Wf W h q K o s → Does (F.baseiterNew W kind o) s (NewIterAt W kind o s)
+  /-- A new iterator, which gives each pair of the hamt exactly once, for the items, the keys and the values -/
+  iterAll : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h q K kind o s, Frozen W → Wf W h q K o s → Does (F.baseiterNew W kind o) s fun y => ∃ i s', y = (.ok i, s') ∧ W.isIter i s = false ∧
+    ∀ s2, W.isIter i s2 = true → W.iter i s2 = W.iter i s' → GivesAll W (F.iternext W) i kind (items W o s) s2
   yieldItems : ∀ {O E S : Type} (W : World O E S) k v s y, y = (.ok (W.pair k v s).1, (W.pair k v s).2) ↔ Gives (F.yieldItems W k v) s y
   yieldKeys : ∀ {O E S : Type} (W : World O E S) k v s y, y = (.ok k, s) ↔ Gives (F.yieldKeys W k v) s y
   yieldValues : ∀ {O E S : Type} (W : World O E S) k v s y, y = (.ok v, s) ↔ Gives (F.yieldValues W k v) s y

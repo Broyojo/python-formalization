@@ -104,12 +104,12 @@ theorem apart_at {A B : List (O × O)} {p} (g : Good W h q K) (ap : (A ++ p :: B
 theorem assoc_value (g : Good W h q K) (_f : Frozen W) {o k v s o' s'} (w : Wf W h q K o s) (hk : K k) (a : AssocAt W h q K o k v s (.ok o', s')) :
     items W o s' = items W o s ∧ (∀ k', K k' → valueOf q k' (items W o' s') = if Like q k k' then some v else valueOf q k' (items W o s)) ∧
     (items W o' s').length = (items W o s).length + if valueOf q k (items W o s) = none then 1 else 0 := by
-  rcases a with ⟨_, _, _, z, _⟩ | ⟨o'', s'', z, kp, wf, a⟩
+  rcases a with ⟨_, _, _, z, _⟩ | ⟨o'', _, s'', z, _, kp, wf, a⟩
   · cases z
   · cases z
     have sy : ∀ {a b}, K a → K b → (Like q a b ↔ Like q b a) := fun ka kb => like_sym (g.symm _ _ ka kb)
     refine ⟨(wf_keeps w kp).2, ?_⟩
-    rcases a with ⟨rfl, ⟨k0, m, lk⟩, _⟩ | ⟨_, A, k0, v0, B, e, e', lk, _⟩ | ⟨_, ⟨A, B, e, e'⟩, no⟩
+    rcases a with ⟨rfl, _, ⟨k0, m, lk⟩, _⟩ | ⟨_, _, A, k0, v0, B, e, e', lk, _⟩ | ⟨_, _, ⟨A, B, e, e'⟩, no⟩
     · rw [(wf_keeps w kp).2]
       refine ⟨fun k' hk' => ?_, by rw [valueOf_mem g hk w.keys w.apart m lk, ite_eq_right nofun]; rfl⟩
       by_cases c : Like q k k'
@@ -137,7 +137,7 @@ theorem assoc_value (g : Good W h q K) (_f : Frozen W) {o k v s o' s'} (w : Wf W
 theorem without_value (g : Good W h q K) (f : Frozen W) {o k s o' s'} (w : Wf W h q K o s) (hk : K k) (a : WithoutAt W h q K o k s (.ok o', s')) :
     items W o s' = items W o s ∧ (∀ k', K k' → valueOf q k' (items W o' s') = if Like q k k' then none else valueOf q k' (items W o s)) ∧
     (items W o' s').length + (if valueOf q k (items W o s) = none then 0 else 1) = (items W o s).length := by
-  rcases a with ⟨_, _, _, z, _⟩ | ⟨o'', s'', z, kp, wf, a⟩
+  rcases a with ⟨_, _, _, z, _⟩ | ⟨o'', _, s'', z, _, kp, wf, a⟩
   · cases z
   · cases z
     have sy : ∀ {a b}, K a → K b → (Like q a b ↔ Like q b a) := fun ka kb => like_sym (g.symm _ _ ka kb)
@@ -155,7 +155,7 @@ theorem without_value (g : Good W h q K) (f : Frozen W) {o k s o' s'} (w : Wf W 
       by_cases c : Like q k k'
       · rw [ite_eq_left c, valueOf_apart g hk' pk (fun p m => ks p (List.mem_append_left _ m)) nA (q1.2 c), valueOf_apart g hk' pk (fun p m => ks p (List.mem_append_right _ (.tail _ m))) nB (q1.2 c)]; rfl
       · rw [ite_eq_right c, ite_eq_right (fun z => c (q1.1 z))]
-    rcases a with ⟨rfl, no⟩ | ⟨rfl, p, e, lk⟩ | ⟨_, A, p, B, e, e', _, lk⟩
+    rcases a with ⟨rfl, _, no⟩ | ⟨rfl, _, p, e, lk⟩ | ⟨_, _, A, p, B, e, e', _, lk⟩
     · rw [(wf_keeps w kp).2, valueOf_none no, ite_eq_left rfl]
       refine ⟨fun k' hk' => ?_, rfl⟩
       by_cases c : Like q k k'
@@ -294,6 +294,28 @@ theorem iternextX_ok {O E S : Type} {W : World O E S} {i s n r it y} (h : iterNe
     obtain ⟨k, v⟩ := p
     refine (⟨fun g => g.2.2 k v rfl, fun g => ⟨nofun, nofun, fun _ _ e => by cases e; exact g⟩⟩ : _ ↔ y = _).trans ?_
     exact ⟨fun g => by rw [g]; exact yield_gives, fun g => gives_one g yield_gives⟩
+theorem has_same {O E S : Type} {W : World O E S} {i l s s2} (h : Has W i l s) (a : W.isIter i s2 = true) (b : W.iter i s2 = W.iter i s) : Has W i l s2 := by
+  obtain ⟨_, m, c⟩ := h; exact ⟨a, m, by rw [b]; exact c⟩
+theorem gives_all {O E S : Type} {W : World O E S} (f : Frozen W) {i kind} : ∀ (l : List (O × O)) (s : S), Has W i l s → (W.iter i s).kind = kind → GivesAll W (iternext_ W) i kind l s
+  | [], s, h, _ => by
+    obtain ⟨y, g, s1, _, _, _, _, a, _⟩ := next_does f h
+    obtain ⟨_, lv, rfl⟩ := a rfl
+    exact ⟨s1, g, fun s2 e => (iternextEnd_ok (by rw [e]; exact lv)).1 rfl⟩
+  | (k, v) :: l, s, h, kd => by
+    obtain ⟨y, g, s1, _, t1, _, k1, _, b⟩ := next_does f h
+    obtain ⟨h1, e⟩ := b k v l rfl
+    rw [kd] at e k1
+    cases kind with
+    | keys => subst e; exact ⟨k, s1, g, rfl, fun s2 a b => gives_all f l s2 (has_same h1 a b) (by rw [b]; exact k1)⟩
+    | values => subst e; exact ⟨v, s1, g, rfl, fun s2 a b => gives_all f l s2 (has_same h1 a b) (by rw [b]; exact k1)⟩
+    | items =>
+      subst e
+      obtain ⟨p1, p2, p3⟩ := f.pair k v s1
+      obtain ⟨i1, i2⟩ := p3.iter i h1.1
+      refine ⟨_, _, g, ⟨?_, p2⟩, fun s2 a b => gives_all f l s2 (has_same h1 a (b.trans i2)) (by rw [b, i2]; exact k1)⟩
+      cases t : W.tuple (W.pair k v s1).1 s with
+      | none => rfl
+      | some p => rw [t1.2 _ _ t] at p1; cases p1
 theorem oLaw : OLaw oFns where
   iterInit t := ⟨rfl, rfl, fun i => ⟨rfl, fun h => by show (iterInit_ t).nodes i = _; exact put_other (f := fun _ => none) h⟩⟩
   bitmapNext rec it l i slots p l7 := by
@@ -364,6 +386,7 @@ theorem oLaw : OLaw oFns where
     · have := b.1 c; cases this; exact ⟨nofun, fun z => absurd z.1 c⟩
   len _ _ _ _ := by refine Iff.trans ?_ withS_iff.symm; exact gives_pure
   new _ _ _ := gives_pure
+  newDeep _ _ _ _ s f := ⟨_, gives_pure.1 rfl, _, rfl, empty_wf f s⟩
   iterClear W i _ _ := make_last (f := fun s => ((), W.putIter i { W.iter i s with obj := none, st := { (W.iter i s).st with level := -1 } } s))
   iternext _ _ _ _ f h := next_does f h
   iternextX _ _ _ _ _ _ h _ := iternextX_ok h
@@ -371,6 +394,7 @@ theorem oLaw : OLaw oFns where
   iterLen _ _ _ _ := by refine Iff.trans ?_ withS_iff.symm; exact opt_iff gives_pure fun _ => gives_pure
   baseiterNew _ _ _ _ _ := newIter_ok
   baseiterNewDeep _ _ _ _ _ _ _ f w := newIter_does f w
+  iterAll _ _ _ _ _ _ _ f w := does_and (newIter_does f w) fun _ ⟨i, s', e, n, _, hs, _, kd⟩ => ⟨i, s', e, n, fun _ a b => gives_all f _ _ (has_same hs a b) (by rw [b]; exact kd)⟩
   yieldItems _ _ _ _ _ := make_last
   yieldKeys _ _ _ _ _ := gives_pure
   yieldValues _ _ _ _ _ := gives_pure

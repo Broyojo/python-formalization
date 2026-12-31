@@ -31,7 +31,7 @@ structure Keys (O E S : Type) where
   eq : O → O → Op E S Bool
 
 abbrev H32 := BitVec 32
-/-- An int32_t that is made of a Py_hash_t: the two halves with XOR, and -2 for -1 (hamt.c:421-425) -/
+/-- An int32_t that is made of a Py_hash_t: the two halves with XOR, and -2 for -1 (hamt.c:424-425) -/
 def fold32 (h : Int) : H32 :=
   let xored := BitVec.ofInt 32 h ^^^ BitVec.ofInt 32 (h >>> 32)
   if xored = -1#32 then -2#32 else xored
@@ -82,7 +82,7 @@ def newBitmapOrCollision_ (N : Keys O E S) (rec : AsF E S O) (shift : Nat) (key1
     let (r, _) ← rec n2 shift key2_hash key2 val2 added
     return got n2 r
 
-/-- The loop of hamt_node_bitmap_assoc() that copies the pairs of a bitmap node to an array node (:811-841): i goes from 0 to 31, and b_array is read from the front. -/
+/-- The loop of hamt_node_bitmap_assoc() that copies the pairs of a bitmap node to an array node (:815-848): i goes from 0 to 31, and b_array is read from the front. -/
 def grow_ (N : Keys O E S) (rec : AsF E S O) (shift : Nat) (bm : H32) (jdx : Nat) (new : Node O) : List Nat → List (Slot O) → Bool → M E S (List (Option (Node O)) × Bool)
   | [], _, added => return ([], added)
   | i :: is, slots, added =>

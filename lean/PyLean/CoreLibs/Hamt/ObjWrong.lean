@@ -28,9 +28,11 @@ def W0 : World Nat Nat OS where
   newTree := fun t c s => (600 + s.trees.length, { s with trees := s.trees ++ [(600 + s.trees.length, t, c)] })
   empty := 500
   iter := fun i s => (s.its.lookup i).getD ⟨none, iterInit_ emptyNode, .keys⟩
+  isIter := fun i s => (s.its.lookup i).isSome
   putIter := fun i x s => { s with its := (i, x) :: s.its }
   newIter := fun x s => (900 + s.its.length, { s with its := (900 + s.its.length, x) :: s.its })
   pair := fun a b s => (950 + s.log.length, { s with log := s.log ++ [(6, a, b)] })
+  tuple := fun t s => if t < 950 then none else (s.log[t - 950]?).map (·.2)
   none := 501
   notImpl := 502
   ofBool := fun b => if b then 503 else 504

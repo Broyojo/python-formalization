@@ -130,9 +130,10 @@ structure NLaw (F : NFns) : Prop where
       ∀ c, x = some c → On (rec c (shift + 5) h k v a s) y fun r s => y = (.ok (some (.array n (C ++ some (r.1.getD c) :: D)), r.2), s)) ↔ y = F.arrayAssoc N rec n l shift h k v a s)
   nodeAssoc : ∀ {O E S : Type} [DecidableEq O] (N : Keys O E S) n shift, (shift < 32 → (∀ bm l, F.nodeAssoc N (n + 1) (.bitmap bm l) shift = F.bitmapAssoc N (F.nodeAssoc N n) bm l shift) ∧ ∀ c l, F.nodeAssoc N (n + 1) (.array c l) shift = F.arrayAssoc N (F.nodeAssoc N n) c l shift) ∧
     ∀ c l, F.nodeAssoc N (n + 1) (.collision c l) shift = F.collisionAssoc N (F.nodeAssoc N n) c l shift
-  bitmapWithout : ∀ {O E S : Type} [DecidableEq O] (N : Keys O E S) rec bm l shift h k s y, (bits bm).length = l.length → (∀ n s s', rec n (shift + 5) h k s ≠ (.ok .empty, s')) →
+  /-- Py_UNREACHABLE() for a child that gets empty; withoutDeep shows that no well-formed tree has one. -/
+  bitmapWithout : ∀ {O E S : Type} [DecidableEq O] (N : Keys O E S) rec bm l shift h k s y, (bits bm).length = l.length →
     (((bm.getLsbD (digit h shift) = false → y = (.ok .notFound, s)) ∧ (bm.getLsbD (digit h shift) = true → ∀ C x D, l = C ++ x :: D → Cut bm (digit h shift) C →
-      (∀ n, x = .inr n → On (rec n (shift + 5) h k s) y fun r s => (r = .notFound → y = (.ok .notFound, s)) ∧ ∀ n', r = .new n' →
+      (∀ n, x = .inr n → On (rec n (shift + 5) h k s) y fun r s => (r = .notFound → y = (.ok .notFound, s)) ∧ (r = .empty → y = (.error (.new "NOT REACHED" ""), s)) ∧ ∀ n', r = .new n' →
         (∀ bm' p, n' = .bitmap bm' [.inl p] → y = (.ok (.new (.bitmap bm (C ++ .inl p :: D))), s)) ∧ ((∀ bm' p, n' ≠ .bitmap bm' [.inl p]) → y = (.ok (.new (.bitmap bm (C ++ .inr n' :: D))), s))) ∧
       ∀ k0 v0, x = .inl (k0, v0) → SameK N k0 k s y fun e s => (e = false → y = (.ok .notFound, s)) ∧ (e = true → (l.length = 1 → y = (.ok .empty, s)) ∧
         (l.length ≠ 1 → y = (.ok (.new (.bitmap (bm &&& ~~~(1#32 <<< digit h shift)) (C ++ D))), s))))) ↔ y = F.bitmapWithout N rec bm l shift h k s)
