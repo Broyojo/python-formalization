@@ -1,58 +1,58 @@
 file	line	endline	name	signature	status	entry	note
-Objects/funcobject.c	18	27	func_event_name	func_event_name(PyFunction_WatchEvent event) {	todo		
-Objects/funcobject.c	30	50	notify_func_watchers	notify_func_watchers(PyInterpreterState *interp, PyFunction_WatchEvent event, PyFunctionObject *func, PyObject *new_value)	todo		
-Objects/funcobject.c	53	79	handle_func_event	handle_func_event(PyFunction_WatchEvent event, PyFunctionObject *func, PyObject *new_value)	todo		changed-in-3.15:
-Objects/funcobject.c	82	95	PyFunction_AddWatcher	PyFunction_AddWatcher(PyFunction_WatchCallback callback)	todo		
-Objects/funcobject.c	98	114	PyFunction_ClearWatcher	PyFunction_ClearWatcher(int watcher_id)	todo		
-Objects/funcobject.c	116	154	_PyFunction_FromConstructor	_PyFunction_FromConstructor(PyFrameConstructor *constr)	todo		
-Objects/funcobject.c	157	249	PyFunction_NewWithQualName	PyFunction_NewWithQualName(PyObject *code, PyObject *globals, PyObject *qualname)	todo		changed-in-3.15:
+Objects/funcobject.c	18	27	func_event_name	func_event_name(PyFunction_WatchEvent event) {	todo	fnc-function-watchers	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	30	50	notify_func_watchers	notify_func_watchers(PyInterpreterState *interp, PyFunction_WatchEvent event, PyFunctionObject *func, PyObject *new_value)	todo	fnc-function-watchers	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	53	79	handle_func_event	handle_func_event(PyFunction_WatchEvent event, PyFunctionObject *func, PyObject *new_value)	todo	fnc-function-watchers	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	82	95	PyFunction_AddWatcher	PyFunction_AddWatcher(PyFunction_WatchCallback callback)	todo	fnc-function-watchers	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	98	114	PyFunction_ClearWatcher	PyFunction_ClearWatcher(int watcher_id)	todo	fnc-function-watchers	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	116	154	_PyFunction_FromConstructor	_PyFunction_FromConstructor(PyFrameConstructor *constr)	todo	fnc-function-new	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	157	249	PyFunction_NewWithQualName	PyFunction_NewWithQualName(PyObject *code, PyObject *globals, PyObject *qualname)	todo	fnc-function-new	awaiting re-review: Fnc/, first claim of this row
 Objects/funcobject.c	311	315	get_cache_item	get_cache_item(PyInterpreterState *interp, uint32_t version)	excluded		no-behaviour: part of the function version cache (:309-373), by which the specializing interpreter goes from a version number to a function and its code; this is the address of the slot for a version. A version only guards specialized bytecode, which gives the results of the general one, and nothing shows it to Python.
 Objects/funcobject.c	319	332	_PyFunction_SetVersion	_PyFunction_SetVersion(PyFunctionObject *func, uint32_t version)	excluded		no-behaviour: part of the function version cache (:309-373), by which the specializing interpreter goes from a version number to a function and its code; MAKE_FUNCTION (Python/bytecodes.c:5819) calls this to store the version in the function and the function and its code in the slot. A version only guards specialized bytecode, which gives the results of the general one, and nothing shows it to Python.
 Objects/funcobject.c	335	350	func_clear_version	func_clear_version(PyInterpreterState *interp, PyFunctionObject *func)	excluded		no-behaviour: part of the function version cache (:309-373), by which the specializing interpreter goes from a version number to a function and its code; the setters of __code__, __defaults__ and the like, and func_clear, call this to take the function out of the slot and mark its version as cleared, so that specialized calls of it are no longer taken. A version only guards specialized bytecode, which gives the results of the general one, and nothing shows it to Python.
 Objects/funcobject.c	353	367	_PyFunction_ClearCodeByVersion	_PyFunction_ClearCodeByVersion(uint32_t version)	excluded		no-behaviour: part of the function version cache (:309-373), by which the specializing interpreter goes from a version number to a function and its code; code_dealloc (Objects/codeobject.c:2413) calls this to empty the slot of a code object that dies. A version only guards specialized bytecode, which gives the results of the general one, and nothing shows it to Python.
 Objects/funcobject.c	370	373	_PyFunction_GetVersionForCurrentState	_PyFunction_GetVersionForCurrentState(PyFunctionObject *func)	excluded		no-behaviour: part of the function version cache (:309-373), by which the specializing interpreter goes from a version number to a function and its code; this returns the version, for Python/specialize.c and the cache of __getitem__ (Objects/typeobject.c:6487). A version only guards specialized bytecode, which gives the results of the general one, and nothing shows it to Python.
-Objects/funcobject.c	376	379	PyFunction_New	PyFunction_New(PyObject *code, PyObject *globals)	todo		
-Objects/funcobject.c	382	389	PyFunction_GetCode	PyFunction_GetCode(PyObject *op)	todo		
-Objects/funcobject.c	392	399	PyFunction_GetGlobals	PyFunction_GetGlobals(PyObject *op)	todo		
-Objects/funcobject.c	402	409	PyFunction_GetModule	PyFunction_GetModule(PyObject *op)	todo		
-Objects/funcobject.c	412	419	PyFunction_GetDefaults	PyFunction_GetDefaults(PyObject *op)	todo		
-Objects/funcobject.c	422	447	PyFunction_SetDefaults	PyFunction_SetDefaults(PyObject *op, PyObject *defaults)	todo		
-Objects/funcobject.c	450	458	PyFunction_SetVectorcall	PyFunction_SetVectorcall(PyFunctionObject *func, vectorcallfunc vectorcall)	todo		
-Objects/funcobject.c	461	468	PyFunction_GetKwDefaults	PyFunction_GetKwDefaults(PyObject *op)	todo		
-Objects/funcobject.c	471	497	PyFunction_SetKwDefaults	PyFunction_SetKwDefaults(PyObject *op, PyObject *defaults)	todo		
-Objects/funcobject.c	500	507	PyFunction_GetClosure	PyFunction_GetClosure(PyObject *op)	todo		
-Objects/funcobject.c	510	536	PyFunction_SetClosure	PyFunction_SetClosure(PyObject *op, PyObject *closure)	todo		
-Objects/funcobject.c	539	583	func_get_annotation_dict	func_get_annotation_dict(PyFunctionObject *op)	todo		changed-in-3.15:
-Objects/funcobject.c	586	593	PyFunction_GetAnnotations	PyFunction_GetAnnotations(PyObject *op)	todo		
-Objects/funcobject.c	596	623	PyFunction_SetAnnotations	PyFunction_SetAnnotations(PyObject *op, PyObject *annotations)	todo		
-Objects/funcobject.c	644	652	func_get_code	func_get_code(PyObject *self, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	655	706	func_set_code	func_set_code(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	709	713	func_get_name	func_get_name(PyObject *self, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	716	733	func_set_name	func_set_name(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	736	740	func_get_qualname	func_get_qualname(PyObject *self, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	743	761	func_set_qualname	func_set_qualname(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo		changed-in-3.15:
-Objects/funcobject.c	764	772	func_get_doc	func_get_doc(PyObject *self, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	775	786	func_set_doc	func_set_doc(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	789	797	func_get_module	func_get_module(PyObject *self, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	800	811	func_set_module	func_set_module(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	814	824	func_get_defaults	func_get_defaults(PyObject *self, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	827	858	func_set_defaults	func_set_defaults(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	861	872	func_get_kwdefaults	func_get_kwdefaults(PyObject *self, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	875	906	func_set_kwdefaults	func_set_kwdefaults(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo		
-Objects/funcobject.c	917	924	function___annotate___get_impl	function___annotate___get_impl(PyFunctionObject *self) /*[clinic end generated code: output=5ec7219ff2bda9e6 input=7f3db11e3c3329f3]*/	todo		
-Objects/funcobject.c	934	956	function___annotate___set_impl	function___annotate___set_impl(PyFunctionObject *self, PyObject *value) /*[clinic end generated code: output=05b7dfc07ada66cd input=4bcfad0bdcfec768]*/	todo		
-Objects/funcobject.c	967	979	function___annotations___get_impl	function___annotations___get_impl(PyFunctionObject *self) /*[clinic end generated code: output=a4cf4c884c934cbb input=92643d7186c1ad0c]*/	todo		
-Objects/funcobject.c	989	1005	function___annotations___set_impl	function___annotations___set_impl(PyFunctionObject *self, PyObject *value) /*[clinic end generated code: output=a61795d4a95eede4 input=71f6a58c00ac6745]*/	todo		
-Objects/funcobject.c	1016	1025	function___type_params___get_impl	function___type_params___get_impl(PyFunctionObject *self) /*[clinic end generated code: output=eb844d7ffca517a8 input=0864721484293724]*/	todo		
-Objects/funcobject.c	1035	1047	function___type_params___set_impl	function___type_params___set_impl(PyFunctionObject *self, PyObject *value) /*[clinic end generated code: output=038b4cda220e56fb input=c0e33abc5901a2f5]*/	todo		
-Objects/funcobject.c	1050	1058	_Py_set_function_type_params	_Py_set_function_type_params(PyThreadState *Py_UNUSED(ignored), PyObject *func, PyObject *type_params)	todo		
-Objects/funcobject.c	1105	1181	func_new_impl	func_new_impl(PyTypeObject *type, PyCodeObject *code, PyObject *globals, PyObject *name, PyObject *defaults, PyObject *closure, PyObject *kwdefaults) /*[clinic end generated code: output=de72f4c22ac57144 input=20c9c9f04ad2d3f2]*/	todo		
+Objects/funcobject.c	376	379	PyFunction_New	PyFunction_New(PyObject *code, PyObject *globals)	todo	fnc-function-new	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	382	389	PyFunction_GetCode	PyFunction_GetCode(PyObject *op)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	392	399	PyFunction_GetGlobals	PyFunction_GetGlobals(PyObject *op)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	402	409	PyFunction_GetModule	PyFunction_GetModule(PyObject *op)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	412	419	PyFunction_GetDefaults	PyFunction_GetDefaults(PyObject *op)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	422	447	PyFunction_SetDefaults	PyFunction_SetDefaults(PyObject *op, PyObject *defaults)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	450	458	PyFunction_SetVectorcall	PyFunction_SetVectorcall(PyFunctionObject *func, vectorcallfunc vectorcall)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	461	468	PyFunction_GetKwDefaults	PyFunction_GetKwDefaults(PyObject *op)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	471	497	PyFunction_SetKwDefaults	PyFunction_SetKwDefaults(PyObject *op, PyObject *defaults)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	500	507	PyFunction_GetClosure	PyFunction_GetClosure(PyObject *op)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	510	536	PyFunction_SetClosure	PyFunction_SetClosure(PyObject *op, PyObject *closure)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	539	583	func_get_annotation_dict	func_get_annotation_dict(PyFunctionObject *op)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	586	593	PyFunction_GetAnnotations	PyFunction_GetAnnotations(PyObject *op)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	596	623	PyFunction_SetAnnotations	PyFunction_SetAnnotations(PyObject *op, PyObject *annotations)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	644	652	func_get_code	func_get_code(PyObject *self, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	655	706	func_set_code	func_set_code(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	709	713	func_get_name	func_get_name(PyObject *self, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	716	733	func_set_name	func_set_name(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	736	740	func_get_qualname	func_get_qualname(PyObject *self, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	743	761	func_set_qualname	func_set_qualname(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	764	772	func_get_doc	func_get_doc(PyObject *self, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	775	786	func_set_doc	func_set_doc(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	789	797	func_get_module	func_get_module(PyObject *self, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	800	811	func_set_module	func_set_module(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	814	824	func_get_defaults	func_get_defaults(PyObject *self, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	827	858	func_set_defaults	func_set_defaults(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	861	872	func_get_kwdefaults	func_get_kwdefaults(PyObject *self, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	875	906	func_set_kwdefaults	func_set_kwdefaults(PyObject *self, PyObject *value, void *Py_UNUSED(ignored))	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	917	924	function___annotate___get_impl	function___annotate___get_impl(PyFunctionObject *self) /*[clinic end generated code: output=5ec7219ff2bda9e6 input=7f3db11e3c3329f3]*/	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	934	956	function___annotate___set_impl	function___annotate___set_impl(PyFunctionObject *self, PyObject *value) /*[clinic end generated code: output=05b7dfc07ada66cd input=4bcfad0bdcfec768]*/	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	967	979	function___annotations___get_impl	function___annotations___get_impl(PyFunctionObject *self) /*[clinic end generated code: output=a4cf4c884c934cbb input=92643d7186c1ad0c]*/	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	989	1005	function___annotations___set_impl	function___annotations___set_impl(PyFunctionObject *self, PyObject *value) /*[clinic end generated code: output=a61795d4a95eede4 input=71f6a58c00ac6745]*/	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1016	1025	function___type_params___get_impl	function___type_params___get_impl(PyFunctionObject *self) /*[clinic end generated code: output=eb844d7ffca517a8 input=0864721484293724]*/	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1035	1047	function___type_params___set_impl	function___type_params___set_impl(PyFunctionObject *self, PyObject *value) /*[clinic end generated code: output=038b4cda220e56fb input=c0e33abc5901a2f5]*/	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1050	1058	_Py_set_function_type_params	_Py_set_function_type_params(PyThreadState *Py_UNUSED(ignored), PyObject *func, PyObject *type_params)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
+Objects/funcobject.c	1105	1181	func_new_impl	func_new_impl(PyTypeObject *type, PyCodeObject *code, PyObject *globals, PyObject *name, PyObject *defaults, PyObject *closure, PyObject *kwdefaults) /*[clinic end generated code: output=de72f4c22ac57144 input=20c9c9f04ad2d3f2]*/	todo	fnc-function-new	awaiting re-review: Fnc/, first claim of this row
 Objects/funcobject.c	1184	1215	func_clear	func_clear(PyObject *self)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
 Objects/funcobject.c	1218	1234	func_dealloc	func_dealloc(PyObject *self)	modelled	typeobj-func-dealloc	
-Objects/funcobject.c	1237	1242	func_repr	func_repr(PyObject *self)	todo		
+Objects/funcobject.c	1237	1242	func_repr	func_repr(PyObject *self)	todo	fnc-function-attributes	awaiting re-review: Fnc/, first claim of this row
 Objects/funcobject.c	1245	1263	func_traverse	func_traverse(PyObject *self, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal or clearing, no Python-visible effect beyond collection timing, which the model does not have
 Objects/funcobject.c	1267	1273	func_descr_get	func_descr_get(PyObject *func, PyObject *obj, PyObject *type)	modelled	typeobj-func-descr-get-binds	
-Objects/funcobject.c	1320	1374	_PyFunction_VerifyStateless	_PyFunction_VerifyStateless(PyThreadState *tstate, PyObject *func)	todo		
+Objects/funcobject.c	1320	1374	_PyFunction_VerifyStateless	_PyFunction_VerifyStateless(PyThreadState *tstate, PyObject *func)	todo	fnc-function-c-api	awaiting re-review: Fnc/, first claim of this row
 Objects/funcobject.c	1378	1387	functools_copy_attr	functools_copy_attr(PyObject *wrapper, PyObject *wrapped, PyObject *name)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
 Objects/funcobject.c	1391	1407	functools_wraps	functools_wraps(PyObject *wrapper, PyObject *wrapped)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
 Objects/funcobject.c	1412	1439	descriptor_get_wrapped_attribute	descriptor_get_wrapped_attribute(PyObject *wrapped, PyObject *obj, PyObject *name)	todo	fnc-classmethod-staticmethod	awaiting re-review: Fnc/, first claim of this row
