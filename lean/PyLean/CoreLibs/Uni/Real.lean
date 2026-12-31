@@ -63,7 +63,7 @@ def find (x : V) : List V → St → Except X Bool × St
           | r => r
         else find x l s
       | _, _ => find x l s
-/-- A small set is a table with 8 places: the order in which its entries are visited. -/
+/-- A small set is a table with 8 places: the order in which its entries are visited. A set that does not fit there has its entries in the order in which they came. -/
 def places (l : List V) : List V :=
   let put (t : Array (Option V)) (x : V) : Array (Option V) := Id.run do
     let h := match x with | .k n => (cs.getD n cls0).hash.toNat | _ => 0
@@ -71,13 +71,16 @@ def places (l : List V) : List V :=
     for _ in [0:8] do
       if (t.getD i .none).isSome then i := (i * 5 + 1) % 8
     return t.setIfInBounds i (some x)
-  ((l.foldl put (Array.replicate 8 Option.none)).toList.filterMap id)
+  let p := (l.foldl put (Array.replicate 8 Option.none)).toList.filterMap id
+  if (∀ x ∈ p, x ∈ l) ∧ ∀ x ∈ l, x ∈ p then p else l
 def within (m : List V) : List V → St → Except X Bool × St
   | [], s => (.ok true, s)
   | x :: l, s => match find cs x m s with | (.ok true, s) => within m l s | r => r
+/-- The hash of an element of a frozenset, up to the builtin objects -/
+def hashNo : V → Int | .k n => (cs.getD n cls0).hash | _ => 0
 def setEq (n m : Nat) (s : St) : Except X Bool × St :=
   let a := s.sets.getD n []; let b := s.sets.getD m []
-  let hs (l : List V) : List Int := (l.map fun x => match x with | .k n => (cs.getD n cls0).hash | _ => 0).mergeSort
+  let hs (l : List V) : List Int := (l.map (hashNo cs)).mergeSort
   if a.length ≠ b.length then (.ok false, s)
   else if n ∈ s.hashed ∧ m ∈ s.hashed ∧ hs a ≠ hs b then (.ok false, s)
   else within cs b (places cs a) s

@@ -29,30 +29,6 @@ structure Kp (W : World O E S) (xc xv xt : Option O) (s s' : S) : Prop where
   ts : W.ts s' = W.ts s
 section
 variable [DecidableEq O]
-/-- The outside does what the names of its fields say: a step that writes a field writes this one, a new object was not there before, and a hash, an `==`, a watcher, the report of an exception and
-an object that is given back change no context, no variable and no token. h is the folded hash of a variable and K holds for the variables. -/
-structure Sane (W : World O E S) (h : O → H32) (K : O → Prop) : Prop where
-  frozen : Frozen W.H
-  good : Good W.H h same K
-  hash : ∀ k s, Kp W none none none s (W.H.hash k s).2
-  eq : ∀ a b s, Kp W none none none s (W.H.eq a b s).2
-  /-- hash() of a variable and `==` of two do not raise. -/
-  hashOk : ∀ k s, K k → ∃ i, (W.H.hash k s).1 = .ok i
-  eqOk : ∀ a b s, K a → K b → ∃ r, (W.H.eq a b s).1 = .ok r
-  newTree : ∀ t c s, Kp W none none none s (W.H.newTree t c s).2
-  putCtx : ∀ c x s, W.isCtx c s = true → Kp W (some c) none none s (W.putCtx c x s) ∧ W.ctx c (W.putCtx c x s) = x
-  /-- The hash of a variable is never written again. -/
-  putVar : ∀ v x s, W.isVar v s = true → x.hash = (W.var v s).hash → Kp W none (some v) none s (W.putVar v x s) ∧ W.var v (W.putVar v x s) = x
-  putTok : ∀ t x s, W.isTok t s = true → Kp W none none (some t) s (W.putTok t x s) ∧ W.tok t (W.putTok t x s) = x
-  newCtx : ∀ x s, Adds W.isCtx W.ctx (W.newCtx x s).1 x s (W.newCtx x s).2 ∧ Keeps W.H s (W.newCtx x s).2 ∧ Fix W.isVar W.var none s (W.newCtx x s).2 ∧ Fix W.isTok W.tok none s (W.newCtx x s).2 ∧ W.ts (W.newCtx x s).2 = W.ts s
-  newTok : ∀ x s, Adds W.isTok W.tok (W.newTok x s).1 x s (W.newTok x s).2 ∧ Keeps W.H s (W.newTok x s).2 ∧ Fix W.isCtx W.ctx none s (W.newTok x s).2 ∧ Fix W.isVar W.var none s (W.newTok x s).2 ∧ W.ts (W.newTok x s).2 = W.ts s
-  putTs : ∀ x s, Keeps W.H s (W.putTs x s) ∧ Fix W.isCtx W.ctx none s (W.putTs x s) ∧ Fix W.isVar W.var none s (W.putTs x s) ∧ Fix W.isTok W.tok none s (W.putTs x s) ∧ W.ts (W.putTs x s) = x
-  drop : ∀ o s, Kp W none none none s (W.drop o s)
-  /-- A new variable: its address, then the object with its fields; its hash is the one that contextvar_generate_hash() made. -/
-  memVar : ∀ s, Kp W none none none s (W.memVar s).2
-  newVar : ∀ n x s, Adds W.isVar W.var (W.newVar n x s).1 x s (W.newVar n x s).2 ∧ K (W.newVar n x s).1 ∧ Keeps W.H s (W.newVar n x s).2 ∧ Fix W.isCtx W.ctx none s (W.newVar n x s).2 ∧ Fix W.isTok W.tok none s (W.newVar n x s).2 ∧ W.ts (W.newVar n x s).2 = W.ts s
-  callback : ∀ cb n x s, Kp W none none none s (W.callback cb n x s).2
-  unraisable : ∀ e m x s, Kp W none none none s (W.unraisable e m x s)
 /-- What the mapping of the context c has for v: a lookup without any cache -/
 def mapOf (W : World O E S) (c : O) (s : S) (v : O) : Option O := (W.ctx c s).vars.bind fun m => valueOf same v (items W.H m s)
 /-- The same for the context of the thread -/
@@ -67,6 +43,45 @@ structure Inv (W : World O E S) (h : O → H32) (K : O → Prop) (s : S) : Prop 
   keys : ∀ v, W.isVar v s = true → K v
   cache : ∀ v y, W.isVar v s = true → Valid W v s → (W.var v s).cached = some y → now W s v = some y
   past : ∀ v, W.isVar v s = true → (W.var v s).cached ≠ none → (W.var v s).tsid = (W.ts s).id → (W.var v s).tsver ≤ (W.ts s).ver
+/-- What is there stays there, with the same fields. -/
+def Stay (is : O → S → Bool) (get : O → S → α) (s s' : S) : Prop := ∀ o, is o s = true → is o s' = true ∧ get o s' = get o s
+/-- The variables stay with their name, their default and their hash; a cache can be another one. -/
+def VarStay (W : World O E S) (s s' : S) : Prop := ∀ v, W.isVar v s = true → W.isVar v s' = true ∧ (W.var v s').name = (W.var v s).name ∧ (W.var v s').dflt = (W.var v s).dflt ∧ (W.var v s').hash = (W.var v s).hash
+/-- What a piece of a program may do that sets no variable, resets none, and enters and leaves no context: it can read variables, which writes their caches, and make new objects. The contexts and the tokens stay as they are, and Inv holds behind it when it did before. -/
+structure Mild (W : World O E S) (h : O → H32) (K : O → Prop) (s s' : S) : Prop where
+  inv : Inv W h K s → Inv W h K s'
+  hamt : Keeps W.H s s'
+  ctx : Stay W.isCtx W.ctx s s'
+  var : VarStay W s s'
+  tok : Stay W.isTok W.tok s s'
+  ts : W.ts s' = W.ts s
+/-- The outside does what the names of its fields say: a step that writes a field writes this one, a new object was not there before, and hash() and `==` of variables change nothing. A watcher, the report of
+an exception, a repr(), the hash of the name of a new variable, the making of an exception and an object that is given back, with its finalizer, can read variables but set none (Mild). Nothing is asked of hash() and `==` of other objects. h is the folded hash of a variable and K holds for the variables. -/
+structure Sane (W : World O E S) (h : O → H32) (K : O → Prop) : Prop where
+  frozen : Frozen W.H
+  good : Good W.H h same K
+  hash : ∀ k s, K k → Kp W none none none s (W.H.hash k s).2
+  eq : ∀ a b s, K a → K b → Kp W none none none s (W.H.eq a b s).2
+  /-- hash() of a variable and `==` of two do not raise. -/
+  hashOk : ∀ k s, K k → ∃ i, (W.H.hash k s).1 = .ok i
+  eqOk : ∀ a b s, K a → K b → ∃ r, (W.H.eq a b s).1 = .ok r
+  newTree : ∀ t c s, Kp W none none none s (W.H.newTree t c s).2
+  putCtx : ∀ c x s, W.isCtx c s = true → Kp W (some c) none none s (W.putCtx c x s) ∧ W.ctx c (W.putCtx c x s) = x
+  /-- The hash of a variable is never written again. -/
+  putVar : ∀ v x s, W.isVar v s = true → x.hash = (W.var v s).hash → Kp W none (some v) none s (W.putVar v x s) ∧ W.var v (W.putVar v x s) = x
+  putTok : ∀ t x s, W.isTok t s = true → Kp W none none (some t) s (W.putTok t x s) ∧ W.tok t (W.putTok t x s) = x
+  newCtx : ∀ x s, Adds W.isCtx W.ctx (W.newCtx x s).1 x s (W.newCtx x s).2 ∧ Keeps W.H s (W.newCtx x s).2 ∧ Fix W.isVar W.var none s (W.newCtx x s).2 ∧ Fix W.isTok W.tok none s (W.newCtx x s).2 ∧ W.ts (W.newCtx x s).2 = W.ts s
+  newTok : ∀ x s, Adds W.isTok W.tok (W.newTok x s).1 x s (W.newTok x s).2 ∧ Keeps W.H s (W.newTok x s).2 ∧ Fix W.isCtx W.ctx none s (W.newTok x s).2 ∧ Fix W.isVar W.var none s (W.newTok x s).2 ∧ W.ts (W.newTok x s).2 = W.ts s
+  putTs : ∀ x s, Keeps W.H s (W.putTs x s) ∧ Fix W.isCtx W.ctx none s (W.putTs x s) ∧ Fix W.isVar W.var none s (W.putTs x s) ∧ Fix W.isTok W.tok none s (W.putTs x s) ∧ W.ts (W.putTs x s) = x
+  drop : ∀ o s, Mild W h K s (W.drop o s)
+  repr : ∀ o s, Mild W h K s (W.repr o s).2
+  err : ∀ c o s, Mild W h K s (W.H.setObject c o s).2
+  hashName : ∀ n s, W.isStr n s = true → Mild W h K s (W.H.hash n s).2
+  /-- A new variable: its address, then the object with its fields; its hash is the one that contextvar_generate_hash() made. -/
+  memVar : ∀ s, Kp W none none none s (W.memVar s).2 ∧ ∀ n, W.isStr n (W.memVar s).2 = W.isStr n s
+  newVar : ∀ n x s, Adds W.isVar W.var (W.newVar n x s).1 x s (W.newVar n x s).2 ∧ K (W.newVar n x s).1 ∧ Keeps W.H s (W.newVar n x s).2 ∧ Fix W.isCtx W.ctx none s (W.newVar n x s).2 ∧ Fix W.isTok W.tok none s (W.newVar n x s).2 ∧ W.ts (W.newVar n x s).2 = W.ts s
+  callback : ∀ cb n x s, Mild W h K s (W.callback cb n x s).2
+  unraisable : ∀ e m x s, Mild W h K s (W.unraisable e m x s)
 /-- What a program can see of the other objects is the same: of each context whether it is entered, its previous one, and, but for xc, each value; of each variable the name, the default and the hash;
 each token but xt; and the thread and the number of its switches. New objects can be there. -/
 structure Else (W : World O E S) (xc xt : Option O) (s s' : S) : Prop where
@@ -143,11 +158,24 @@ theorem keepx (i : Inv W h K s) {s' xv xt} (k : Kp W none xv xt s s')
     | none => rfl
     | some c => show mapOf W c s' v = mapOf W c s v; rw [b c (i.cur c z)]
 theorem keep (i : Inv W h K s) {s'} (k : Kp W none none none s s') : Inv W h K s' ∧ Else W none none s s' ∧ now W s' = now W s := keepx i k nofun
-theorem asks_kp (a : Sane W h K) {H A s s'} (x : Asks W.H.toKeys H A s s') : Kp W none none none s s' := by
+theorem Kp.mild {s s'} (k : Kp W none none none s s') : Mild W h K s s' := ⟨fun i => (keep i k).1, k.hamt, fun o j => ⟨(k.ctx o).1.trans j, (k.ctx o).2 j nofun⟩, fun o j => ⟨(k.var o).1.trans j, by rw [(k.var o).2 j nofun]; exact ⟨rfl, rfl, rfl⟩⟩, fun o j => ⟨(k.tok o).1.trans j, (k.tok o).2 j nofun⟩, k.ts⟩
+omit [DecidableEq O] in
+theorem Stay.trans {is : O → S → Bool} {get : O → S → α} {s s' s''} (a : Stay is get s s') (b : Stay is get s' s'') : Stay is get s s'' := fun o j => ⟨(b o (a o j).1).1, (b o (a o j).1).2.trans (a o j).2⟩
+omit [DecidableEq O] in
+theorem VarStay.trans {s s' s''} (a : VarStay W s s') (b : VarStay W s' s'') : VarStay W s s'' := fun o j => by obtain ⟨j1, a1, a2, a3⟩ := a o j; obtain ⟨j2, b1, b2, b3⟩ := b o j1; exact ⟨j2, b1.trans a1, b2.trans a2, b3.trans a3⟩
+theorem Mild.trans {s s' s''} (a : Mild W h K s s') (b : Mild W h K s' s'') : Mild W h K s s'' := ⟨fun i => b.inv (a.inv i), Hamt.Keeps.trans a.hamt b.hamt, a.ctx.trans b.ctx, a.var.trans b.var, a.tok.trans b.tok, b.ts.trans a.ts⟩
+/-- Behind such a piece of a program each variable has the value of before. -/
+theorem soft (i : Inv W h K s) {s'} (m : Mild W h K s s') : Inv W h K s' ∧ Else W none none s s' ∧ now W s' = now W s := by
+  have mo : ∀ c, W.isCtx c s = true → mapOf W c s' = mapOf W c s := fun c j => map_keeps (i.maps c j) m.hamt (by rw [(m.ctx c j).2])
+  refine ⟨m.inv i, ⟨fun c j => ⟨(m.ctx c j).1, by rw [(m.ctx c j).2], by rw [(m.ctx c j).2], fun _ v => by rw [mo c j]⟩, m.var, fun t j => ⟨(m.tok t j).1, fun _ => (m.tok t j).2⟩, by rw [m.ts], by rw [m.ts]⟩, ?_⟩
+  funext v; unfold now; rw [m.ts]; cases z : (W.ts s).context with
+  | none => rfl
+  | some c => show mapOf W c s' v = mapOf W c s v; rw [mo c (i.cur c z)]
+theorem asks_kp (a : Sane W h K) {H A s s'} (hh : ∀ k, H k → K k) (ha : ∀ x y, A x y → K x ∧ K y) (x : Asks W.H.toKeys H A s s') : Kp W none none none s s' := by
   induction x with
   | refl => exact .refl
-  | hash _ _ e ih => rename_i s1 k _ _ _ _; have := a.hash k s1; rw [e] at this; exact ih.trans this
-  | eq _ _ e ih => rename_i s1 b c _ _ _ _; have := a.eq b c s1; rw [e] at this; exact ih.trans this
+  | hash _ m e ih => rename_i s1 k _ _ _; have := a.hash k s1 (hh _ m); rw [e] at this; exact ih.trans this
+  | eq _ m e ih => rename_i s1 b c _ _ _; have := a.eq b c s1 (ha _ _ m).1 (ha _ _ m).2; rw [e] at this; exact ih.trans this
 theorem no_fails (a : Sane W h K) {H A s} {y : Res E S β} (hh : ∀ k, H k → K k) (ha : ∀ x y, A x y → K x ∧ K y) (f : Fails W.H H A s y) : False := by
   obtain ⟨e, s0, s', _, _, c⟩ := f
   rcases c with ⟨k, hk, c⟩ | ⟨x, z, hk, c⟩
@@ -159,7 +187,7 @@ theorem find_ok (a : Sane W h K) {m v s} (w : Wf W.H h same K m s) (kv : K v) : 
   · rw [f.1 e] at g; exact ⟨s, by rw [e]; exact g, .refl⟩
   · rcases f.2 e with x | ⟨r, s', rfl, x, _⟩
     · exact (no_fails a (fun k e => by rw [e]; exact kv) (fun x z ⟨e, p, m, e2⟩ => ⟨by rw [e]; exact kv, by rw [← e2]; exact w.keys p m⟩) x).elim
-    · have := find_value a.good w kv f; subst this; exact ⟨s', g, asks_kp a x⟩
+    · have := find_value a.good w kv f; subst this; exact ⟨s', g, asks_kp a (fun k e => by rw [e]; exact kv) (fun x z ⟨e, p, m, e2⟩ => ⟨by rw [e]; exact kv, by rw [← e2]; exact w.keys p m⟩) x⟩
 theorem assoc_ok (a : Sane W h K) {m v x s} (w : Wf W.H h same K m s) (kv : K v) : ∃ m' s', Gives (assoc_ W.H m v x) s (.ok m', s') ∧ Kp W none none none s s' ∧ Wf W.H h same K m' s' ∧
     ∀ u, K u → valueOf same u (items W.H m' s') = if u = v then some x else valueOf same u (items W.H m s) := by
   obtain ⟨y, g, f⟩ := assoc_does (v := x) a.good a.frozen w kv
@@ -168,7 +196,10 @@ theorem assoc_ok (a : Sane W h K) {m v x s} (w : Wf W.H h same K m s) (kv : K v)
       rcases e with e | ⟨p, m, e⟩
       · rw [e]; exact kv
       · rw [← e]; exact w.keys p m) (fun x z ⟨e, p, m, e2⟩ => ⟨by rw [e]; exact kv, by rw [← e2]; exact w.keys p m⟩) z).elim
-  · refine ⟨m', s', g, (asks_kp a z).trans ?_, wf, fun u ku => ?_⟩
+  · refine ⟨m', s', g, (asks_kp a (fun k e => by
+      rcases e with e | ⟨p, m, e⟩
+      · rw [e]; exact kv
+      · rw [← e]; exact w.keys p m) (fun x z ⟨e, p, m, e2⟩ => ⟨by rw [e]; exact kv, by rw [← e2]; exact w.keys p m⟩) z).trans ?_, wf, fun u ku => ?_⟩
     · have nt : (∃ t c, (m', s') = W.H.newTree t c s1) → Kp W none none none s1 s' := fun ⟨t, c, e⟩ => by have := a.newTree t c s1; rw [← e] at this; exact this
       rcases r with ⟨_, rfl, _⟩ | ⟨e, _⟩ | ⟨e, _⟩
       · exact .refl
@@ -187,7 +218,10 @@ theorem without_ok (a : Sane W h K) {m v s} (w : Wf W.H h same K m s) (kv : K v)
       · exact ⟨kv, w.keys p m⟩
       · exact ⟨w.keys p m, kv⟩) z).elim
   · have val := without_value a.good a.frozen w kv f
-    refine ⟨m', s', g, (asks_kp a z).trans ?_, wf, fun u ku => ?_, fun n e => ?_⟩
+    refine ⟨m', s', g, (asks_kp a (fun k e => by rw [e]; exact kv) (fun x z e => by
+      rcases e with ⟨e, p, m, e2⟩ | ⟨e, p, m, e2⟩ <;> rw [e, ← e2]
+      · exact ⟨kv, w.keys p m⟩
+      · exact ⟨w.keys p m, kv⟩) z).trans ?_, wf, fun u ku => ?_, fun n e => ?_⟩
     · rcases r with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ | ⟨⟨t, c, e⟩, _⟩
       · exact .refl
       · exact .refl
@@ -306,7 +340,7 @@ theorem store_at (a : Sane W h K) (i : Inv W h K s) {c m v b s1} {f : O → Opti
       · subst n; rw [vc]; exact b0
       · rw [vo o j n]; exact ⟨rfl, rfl, rfl⟩⟩, fun t j => ⟨(k2.tok t).1.trans ((k.tok t).1.trans j), fun _ => ((k2.tok t).2 ((k.tok t).1.trans j) nofun).trans ((k.tok t).2 j nofun)⟩, by rw [tse], by rw [tse]⟩
   have k3 := a.drop m0 s2
-  obtain ⟨i3, e3, n3⟩ := keep i2 k3
+  obtain ⟨i3, e3, n3⟩ := soft i2 k3
   refine ⟨W.drop m0 s2, ⟨0, ?_⟩, i3, el.trans e3.weak, k3.ts.trans tse, fun u ku => by rw [n3]; exact nw u ku⟩
   show (withS _).run 0 s1 = _
   show ((step _ >>= fun _ => match (W.ctx c s1).vars with | some o => step (W.drop o) | none => return ()) : L E S Unit).run 0 s1 = _
@@ -496,16 +530,15 @@ theorem copy_does (a : Sane W h K) (i : Inv W h K s) {c} (j : W.isCtx c s = true
   obtain ⟨c', s', g, i', e, _, t, f, j', p, mc⟩ := new_does a i wf
   refine ⟨c', s', gives_bind.2 ⟨(.ok m, s), ⟨0, by show (match (W.ctx c s).vars with | some v => _ | none => _ : L E S O).run 0 s = _; rw [vm]; rfl⟩, g⟩, i', e, t, f, j', by rw [p], fun v => ?_⟩
   rw [mc]; unfold mapOf; rw [vm]; rfl
-omit [DecidableEq O] in
-theorem notify_kp [DecidableEq O] (a : Sane W h K) {ev x} : ∀ (n bits i : Nat) (s : S), ∃ s', Gives (notifyLoop W ev x n bits i) s (.ok (), s') ∧ Kp W none none none s s'
-  | 0, _, _, s => ⟨s, ⟨0, rfl⟩, .refl⟩
+theorem notify_kp (a : Sane W h K) {ev x} : ∀ (n bits i : Nat) (s : S), ∃ s', Gives (notifyLoop W ev x n bits i) s (.ok (), s') ∧ Mild W h K s s'
+  | 0, _, _, s => ⟨s, ⟨0, rfl⟩, Kp.refl.mild⟩
   | n + 1, bits, i, s => by
     unfold notifyLoop
     by_cases b0 : bits = 0
-    · rw [ite_eq_left b0]; exact ⟨s, ⟨0, rfl⟩, .refl⟩
+    · rw [ite_eq_left b0]; exact ⟨s, ⟨0, rfl⟩, Kp.refl.mild⟩
     · rw [ite_eq_right b0]; by_cases b1 : bits % 2 = 1
       · rw [ite_eq_left b1]
-        suffices ∃ s', Gives (match W.watcher i s with | none => _ | some cb => _ : L E S Unit) s (.ok (), s') ∧ Kp W none none none s s' from this
+        suffices ∃ s', Gives (match W.watcher i s with | none => _ | some cb => _ : L E S Unit) s (.ok (), s') ∧ Mild W h K s s' from this
         cases W.watcher i s with
         | none => exact notify_kp a n _ _ s
         | some cb =>
@@ -523,7 +556,7 @@ theorem notify_kp [DecidableEq O] (a : Sane W h K) {ev x} : ∀ (n bits i : Nat)
 theorem switch_does (a : Sane W h K) (i : Inv W h K s) {s1} (few : (W.ts s).ver + 1 < 2 ^ 64) (kh : Keeps W.H s s1) (kc : ∀ c, W.isCtx c s1 = W.isCtx c s) (kv : Fix W.isVar W.var none s s1) (kt : Fix W.isTok W.tok none s s1)
     (km : ∀ c, W.isCtx c s = true → (W.ctx c s1).vars = (W.ctx c s).vars ∧ ∀ p, (W.ctx c s1).prev = some p → W.isCtx p s = true) (ct : ∀ c, (W.ts s1).context = some c → W.isCtx c s = true) (idv : (W.ts s1).id = (W.ts s).id ∧ (W.ts s1).ver = (W.ts s).ver) :
     ∃ s', Gives (switched_ W) s1 (.ok (), s') ∧ Inv W h K s' ∧ (∀ c, W.isCtx c s = true → W.isCtx c s' = true ∧ W.ctx c s' = W.ctx c s1 ∧ mapOf W c s' = mapOf W c s) ∧ W.ts s' = ⟨(W.ts s).id, (W.ts s1).context, (W.ts s).ver + 1⟩ ∧
-      Fix W.isVar W.var none s s' ∧ Fix W.isTok W.tok none s s' := by
+      VarStay W s s' ∧ Stay W.isTok W.tok s s' := by
   obtain ⟨h2, c2, v2, t2, p⟩ := a.putTs { W.ts s1 with ver := ((W.ts s1).ver + 1) % 2 ^ 64 } s1
   generalize e : W.putTs { W.ts s1 with ver := ((W.ts s1).ver + 1) % 2 ^ 64 } s1 = s2 at h2 c2 v2 t2 p
   rw [idv.2, Nat.mod_eq_of_lt few] at p
@@ -536,14 +569,15 @@ theorem switch_does (a : Sane W h K) (i : Inv W h K s) {s1} (few : (W.ts s).ver 
     refine ⟨fun ⟨n, x, y⟩ => ?_, fun n x => Nat.le_succ_of_le (pa n x)⟩
     have := pa n x; dsimp only at y; omega
   obtain ⟨s3, g, k⟩ := notify_kp a (ev := 1) (x := (W.ts s2).context.getD W.H.none) 8 (W.bits s2) 0 s2
-  obtain ⟨i3, _, _⟩ := keep i2 k
-  refine ⟨s3, gives_bind.2 ⟨(.ok (), s2), ⟨0, by rw [← e]; rfl⟩, g⟩, i3, fun c j => ?_, k.ts.trans p, vv.trans k.var, (kt.trans t2).trans k.tok⟩
+  obtain ⟨i3, _, _⟩ := soft i2 k
+  have tt := kt.trans t2
+  refine ⟨s3, gives_bind.2 ⟨(.ok (), s2), ⟨0, by rw [← e]; rfl⟩, g⟩, i3, fun c j => ?_, k.ts.trans p, VarStay.trans (fun o j => ⟨(vv o).1.trans j, by rw [(vv o).2 j nofun]; exact ⟨rfl, rfl, rfl⟩⟩) k.var, Stay.trans (fun o j => ⟨(tt o).1.trans j, (tt o).2 j nofun⟩) k.tok⟩
   have j2 := (c2 c).1.trans ((kc c).trans j)
-  exact ⟨(k.ctx c).1.trans j2, ((k.ctx c).2 j2 nofun).trans (co c j), by rw [← mo c j]; exact map_keeps (i2.maps c j2) k.hamt (by rw [(k.ctx c).2 j2 nofun])⟩
+  exact ⟨(k.ctx c j2).1, (k.ctx c j2).2.trans (co c j), by rw [← mo c j]; exact map_keeps (i2.maps c j2) k.hamt (by rw [(k.ctx c j2).2])⟩
 /-- Entering: the context is the one of the thread, and it knows the one before. -/
 theorem enter_does (a : Sane W h K) (i : Inv W h K s) {c} (j : W.isCtx c s = true) (out : (W.ctx c s).entered = false) (few : (W.ts s).ver + 1 < 2 ^ 64) : ∃ s', Gives (enter_ W c) s (.ok (), s') ∧ Inv W h K s' ∧
     W.ts s' = ⟨(W.ts s).id, some c, (W.ts s).ver + 1⟩ ∧ W.ctx c s' = ⟨(W.ctx c s).vars, (W.ts s).context, true⟩ ∧
-    (∀ o, W.isCtx o s = true → W.isCtx o s' = true ∧ (o ≠ c → W.ctx o s' = W.ctx o s) ∧ mapOf W o s' = mapOf W o s) ∧ Fix W.isVar W.var none s s' ∧ Fix W.isTok W.tok none s s' := by
+    (∀ o, W.isCtx o s = true → W.isCtx o s' = true ∧ (o ≠ c → W.ctx o s' = W.ctx o s) ∧ mapOf W o s' = mapOf W o s) ∧ VarStay W s s' ∧ Stay W.isTok W.tok s s' := by
   obtain ⟨k1, p1⟩ := a.putCtx c { W.ctx c s with entered := true } s j
   generalize e1 : W.putCtx c { W.ctx c s with entered := true } s = s1 at k1 p1
   obtain ⟨k2, p2⟩ := a.putCtx c { W.ctx c s1 with prev := (W.ts s1).context } s1 ((k1.ctx c).1.trans j)
@@ -575,7 +609,7 @@ theorem enter_does (a : Sane W h K) (i : Inv W h K s) {c} (j : W.isCtx c s = tru
 /-- Leaving: the thread has the context back that was there before, and the context can be entered again. -/
 theorem exit_does (a : Sane W h K) (i : Inv W h K s) {c} (inside : (W.ctx c s).entered = true) (top : (W.ts s).context = some c) (few : (W.ts s).ver + 1 < 2 ^ 64) : ∃ s', Gives (exit_ W c) s (.ok (), s') ∧ Inv W h K s' ∧
     W.ts s' = ⟨(W.ts s).id, (W.ctx c s).prev, (W.ts s).ver + 1⟩ ∧ W.ctx c s' = ⟨(W.ctx c s).vars, none, false⟩ ∧
-    (∀ o, W.isCtx o s = true → W.isCtx o s' = true ∧ (o ≠ c → W.ctx o s' = W.ctx o s) ∧ mapOf W o s' = mapOf W o s) ∧ Fix W.isVar W.var none s s' ∧ Fix W.isTok W.tok none s s' := by
+    (∀ o, W.isCtx o s = true → W.isCtx o s' = true ∧ (o ≠ c → W.ctx o s' = W.ctx o s) ∧ mapOf W o s' = mapOf W o s) ∧ VarStay W s s' ∧ Stay W.isTok W.tok s s' := by
   have j := i.cur c top
   obtain ⟨h1, c1, v1, t1, p1⟩ := a.putTs { W.ts s with context := (W.ctx c s).prev } s
   generalize e1 : W.putTs { W.ts s with context := (W.ctx c s).prev } s = s1 at h1 c1 v1 t1 p1
@@ -624,16 +658,16 @@ theorem run_does (a : Sane W h K) (i : Inv W h K s) {c f rest kw} (j : W.isCtx c
 /-- ContextVar(): a new variable without a value in the cache, with the name, the default and the hash that was made -/
 theorem newVar_does (a : Sane W h K) (i : Inv W h K s) {n d} (st : W.isStr n s = true) : (∃ e s', (W.H.hash n (W.memVar s).2) = (.error e, s') ∧ Gives (newVar_ W n d) s (.error (.out e), s') ∧ Inv W h K s') ∨
     ∃ v s' hv, Gives (newVar_ W n d) s (.ok v, s') ∧ Inv W h K s' ∧ Else W none none s s' ∧ W.isVar v s = false ∧ W.isVar v s' = true ∧ W.var v s' = ⟨n, d, none, 0, 0, hv⟩ := by
-  have k1 := a.memVar s
-  have k2 := a.hash n (W.memVar s).2
+  have k1 := (a.memVar s).1
+  have k2 := a.hashName n (W.memVar s).2 (((a.memVar s).2 n).trans st)
   have go : ∀ {y}, Gives (varHash_ W (W.memVar s).1 n >>= fun h => make (W.newVar (W.memVar s).1 ⟨n, d, none, 0, 0, h⟩)) (W.memVar s).2 y → Gives (newVar_ W n d) s y := fun g => by
     unfold newVar_; exact gives_bind.2 ⟨(.ok (), s), ⟨0, by show (if W.isStr n s = true then _ else _ : L E S Unit).run 0 s = _; rw [ite_eq_left st]; rfl⟩, gives_bind.2 ⟨(.ok (W.memVar s).1, (W.memVar s).2), ⟨0, rfl⟩, g⟩⟩
   rcases e : W.H.hash n (W.memVar s).2 with ⟨er | hn, s2⟩
   · rw [e] at k2
-    refine .inl ⟨er, s2, rfl, go (gives_bind.2 ⟨(.error (.out er), s2), gives_bind.2 ⟨(.error (.out er), s2), ⟨0, ?_⟩, rfl⟩, rfl⟩), (keep i (k1.trans k2)).1⟩
+    refine .inl ⟨er, s2, rfl, go (gives_bind.2 ⟨(.error (.out er), s2), gives_bind.2 ⟨(.error (.out er), s2), ⟨0, ?_⟩, rfl⟩, rfl⟩), (soft i (k1.mild.trans k2)).1⟩
     show some (up (W.H.hash n (W.memVar s).2)) = _; rw [e]; rfl
   · rw [e] at k2
-    obtain ⟨i2, e2, _⟩ := keep i (k1.trans k2)
+    obtain ⟨i2, e2, _⟩ := soft i (k1.mild.trans k2)
     generalize hh : (if (BitVec.ofInt 64 (W.hashPtr (W.memVar s).1) ^^^ BitVec.ofInt 64 hn).toInt = -1 then -2 else (BitVec.ofInt 64 (W.hashPtr (W.memVar s).1) ^^^ BitVec.ofInt 64 hn).toInt : Int) = hv
     obtain ⟨⟨n0, n1, n2, n3⟩, nk, nh, nc, nt, ns⟩ := a.newVar (W.memVar s).1 ⟨n, d, none, 0, 0, hv⟩ s2
     refine .inr ⟨_, _, hv, go (gives_bind.2 ⟨(.ok hv, s2), gives_bind.2 ⟨(.ok hn, s2), ⟨0, ?_⟩, gives_pure.1 (by rw [← hh])⟩, ⟨0, rfl⟩⟩), ?_⟩
@@ -688,10 +722,10 @@ structure Deep (F : Fns) : Prop where
     ((W.ts s).context = none → W.isCtx c s = false) ∧ ∀ c0, (W.ts s).context = some c0 → c = c0 ∧ s' = s
   enter : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h K s c, Sane W h K → Inv W h K s → W.isCtx c s = true → (W.ctx c s).entered = false → (W.ts s).ver + 1 < 2 ^ 64 → ∃ s', Gives (F.enter W c) s (.ok (), s') ∧ Inv W h K s' ∧
     W.ts s' = ⟨(W.ts s).id, some c, (W.ts s).ver + 1⟩ ∧ W.ctx c s' = ⟨(W.ctx c s).vars, (W.ts s).context, true⟩ ∧
-    (∀ o, W.isCtx o s = true → W.isCtx o s' = true ∧ (o ≠ c → W.ctx o s' = W.ctx o s) ∧ mapOf W o s' = mapOf W o s) ∧ Fix W.isVar W.var none s s' ∧ Fix W.isTok W.tok none s s'
+    (∀ o, W.isCtx o s = true → W.isCtx o s' = true ∧ (o ≠ c → W.ctx o s' = W.ctx o s) ∧ mapOf W o s' = mapOf W o s) ∧ VarStay W s s' ∧ Stay W.isTok W.tok s s'
   exit : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h K s c, Sane W h K → Inv W h K s → (W.ctx c s).entered = true → (W.ts s).context = some c → (W.ts s).ver + 1 < 2 ^ 64 → ∃ s', Gives (F.exit W c) s (.ok (), s') ∧ Inv W h K s' ∧
     W.ts s' = ⟨(W.ts s).id, (W.ctx c s).prev, (W.ts s).ver + 1⟩ ∧ W.ctx c s' = ⟨(W.ctx c s).vars, none, false⟩ ∧
-    (∀ o, W.isCtx o s = true → W.isCtx o s' = true ∧ (o ≠ c → W.ctx o s' = W.ctx o s) ∧ mapOf W o s' = mapOf W o s) ∧ Fix W.isVar W.var none s s' ∧ Fix W.isTok W.tok none s s'
+    (∀ o, W.isCtx o s = true → W.isCtx o s' = true ∧ (o ≠ c → W.ctx o s' = W.ctx o s) ∧ mapOf W o s' = mapOf W o s) ∧ VarStay W s s' ∧ Stay W.isTok W.tok s s'
   run : ∀ {O E S : Type} [DecidableEq O] (W : World O E S) h K s c f rest kw, Sane W h K → Inv W h K s → W.isCtx c s = true → (W.ctx c s).entered = false → (W.ts s).ver + 1 < 2 ^ 64 →
     ∃ s1, Inv W h K s1 ∧ (W.ts s1).context = some c ∧ W.ctx c s1 = ⟨(W.ctx c s).vars, (W.ts s).context, true⟩ ∧ (∀ o, W.isCtx o s = true → mapOf W o s1 = mapOf W o s) ∧
       ∀ r s2, W.call f rest kw s1 = (r, s2) → Inv W h K s2 → (W.ts s2).context = some c → (W.ctx c s2).entered = true → (W.ctx c s2).prev = (W.ts s).context → (W.ts s2).ver + 1 < 2 ^ 64 →

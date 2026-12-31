@@ -23,6 +23,7 @@ partial def dec (j : Json) (s : St) : Except String (Option V) := do
   | [.str "ta"] => return some .ta
   | [.str "nt"] => return some .nt
   | [.str "ul"] => return if s.unions.isEmpty then none else some (.u (s.unions.size - 1))
+  | [.str "up"] => return if s.unions.isEmpty then none else some (.u (s.unions.size - 2))
   | [.str "u", n] => do let n ← n.getNat?; return if s.unions.isEmpty then none else some (.u (n % s.unions.size))
   | _ => .error "object"
 def excText (e : Exc X) : String := match e with | .new c m => s!"!{c}: {m}" | .out e => s!"!{e.cls}: {e.msg}"
@@ -39,6 +40,8 @@ def opOf (W : World V X St) (j : Json) (s : St) : Except String (Option (L X St 
   match (← j.getArr?).toList with
   | [.str "or", a, b] => two a b fun a b => obj (fns.typeOr W a b)
   | [.str "uor", a, b] => two a b fun a b => obj (fns.nbOr W a b)
+  -- a | b as the interpreter does it, for a union a, or a union b behind an a that is no type variable: the slot of a class, an alias, a sentinel or a type alias on the left answers, else that of the union
+  | [.str "bar", a, b] => two a b fun a b => obj (match a with | .ty _ | .k _ | .ga _ | .sen | .ta => fns.typeOr W a b | _ => fns.nbOr W a b)
   | [.str "get", a, .bool t] => do let (x, s') ← arg a t; return x.map fun x => do PyLean.CoreLibs.Cvar.step (fun _ => s'); obj (fns.classGetitem W W.unionType x)
   | [.str "hash", u] => one u fun u => do let _ ← fns.hash W u; return "ok"
   | [.str "eq", a, b, .str c] => do let c ← cmpOf c; two a b fun a b => obj (fns.compare W a b c)

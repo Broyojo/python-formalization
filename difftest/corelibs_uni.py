@@ -1,7 +1,7 @@
 """Objects/unionobject.c: lean/PyLean/CoreLibs/Uni against typing.Union.
 
 A case has either up to four classes with a metaclass whose hash() and == log their call and can raise, or builtin classes, None, list[...], type variables, str, int, dict and tuples, and a list of
-operations: | of classes, | of unions, Union[...], hash(), ==, repr(), the attributes, u[...] and __mro_entries__(). A union is told by the number of its making."""
+operations: | of classes, | of unions, | as a program writes it with a union on one side, the same members in two orders, Union[...], hash(), ==, repr(), the attributes, u[...] and __mro_entries__(). A union is told by the number of its making."""
 
 import sys
 import types
@@ -77,6 +77,10 @@ def dec(x):
         if not S.us:
             raise Skip
         return S.us[-1]
+    if t == "up":  # the one before it
+        if not S.us:
+            raise Skip
+        return S.us[max(len(S.us) - 2, 0)]
     if t == "none":
         return None
     if t == "ty":
@@ -150,6 +154,8 @@ def do(o):
         if type(b) in (types.GenericAlias, type(SEN), type(TA)):
             return enc(type(b).__ror__(b, a))
         raise AssertionError(o)
+    if k == "bar":
+        return enc(a | dec(o[2]))
     if k == "uor":
         b = dec(o[2])
         return enc(Union.__or__(a, b) if type(a) is Union else Union.__ror__(b, a))
@@ -222,7 +228,7 @@ def gen_case(rng):
         return ["u", rng.randrange(8)]
     ops = [["or", ["ga", ["tv", 1]] if not logged and rng.random() < 0.3 else ["k", rng.randrange(4)] if logged else ["ty", "int"], ok()] if rng.random() < 0.4 else ["get", [any_() for _ in range(rng.randrange(1, 5))], True] for _ in range(rng.randrange(2, 5))]
     for _ in range(rng.randrange(3, 14)):
-        o = rng.choice(["or", "or", "uor", "uor", "get", "get", "hash", "eq", "eq", "eq", "repr", "params", "item", "item", "args", "args", "name", "origin", "attr", "mro"])
+        o = rng.choice(["or", "or", "uor", "uor", "bar", "bar", "perm", "perm", "get", "get", "hash", "eq", "eq", "eq", "repr", "params", "item", "item", "args", "args", "name", "origin", "attr", "mro"])
         if o == "or":
             a, b = (ok() if rng.random() < 0.7 else any_()), any_()
             if a[0] not in ("ty", "k", "ga", "sen", "ta") and b[0] not in ("ty", "k", "ga", "sen", "ta"):
@@ -230,6 +236,14 @@ def gen_case(rng):
             ops.append([o, a, b])
         elif o == "uor":
             ops.append([o, u(), any_()] if rng.random() < 0.5 else [o, any_(), u()])
+        elif o == "bar":
+            b = any_()
+            ops.append([o, u(), b] if rng.random() < 0.5 or b[0] == "tv" else [o, b, u()])
+        elif o == "perm":  # the same members in another order, one of them twice
+            l = [any_() for _ in range(rng.randrange(2, 5))]
+            m = l + [rng.choice(l)]
+            rng.shuffle(m)
+            ops += [["get", l, True], ["get", m, True], ["eq", ["ul"], ["up"], rng.choice(["eq", "ne"])], ["hash", ["ul"]]]
         elif o == "get":
             t = rng.random() < 0.8
             ops.append([o, [any_() for _ in range(rng.choice([0, 1, 2, 2, 3, 4]) if t else 1)], t])

@@ -1,4 +1,4 @@
-import PyLean.CoreLibs.Cvar.Deep
+import PyLean.CoreLibs.Cvar.History
 import PyLean.CoreLibs.Hamt.Real
 import PyLean.DiffCore
 
@@ -137,15 +137,17 @@ theorem keeps_of {s s' : T} (e : s'.1 = s.1) : Keeps (hw2 c.toCase eo) s s' := f
 theorem fixC {s s' : T} (a : s'.2.ctxs = s.2.ctxs) : Fix (world c cl rp eo).isCtx (world c cl rp eo).ctx none s s' := fun o => by cases o <;> simp [world, a]
 theorem fixV {s s' : T} (a : s'.2.vars = s.2.vars) : Fix (world c cl rp eo).isVar (world c cl rp eo).var none s s' := fun o => by cases o <;> simp [world, a]
 theorem fixT {s s' : T} (a : s'.2.toks = s.2.toks) : Fix (world c cl rp eo).isTok (world c cl rp eo).tok none s s' := fun o => by cases o <;> simp [world, a]
-theorem eq_same (he : ∀ a b s, (eo a b s).2 = s) (a b : V) (s : T) : Same (hw2 c.toCase eo) s ((hw2 c.toCase eo).eq a b s).2 := by
+theorem eq_same (he : ∀ a b s, Same (hw2 c.toCase eo) s (eo a b s).2) (a b : V) (s : T) : Same (hw2 c.toCase eo) s ((hw2 c.toCase eo).eq a b s).2 := by
   have o : Same (hw2 c.toCase eo) s ((hw (Hamt.Real.world c.toCase)).eq a b s).2 := by have := (frozen_hw frozen (W := Hamt.Real.world c.toCase)).eq a b s; exact ⟨this.hamt, this.iter, this.tuple⟩
-  have r : ∀ m n, Same (hw2 c.toCase eo) s (eo (.c m) (.c n) s).2 := fun m n => by rw [he]; exact ⟨fun _ i => ⟨i, rfl⟩, fun _ i => ⟨i, rfl⟩, fun _ _ i => i⟩
+  have r : ∀ m n, Same (hw2 c.toCase eo) s (eo (.c m) (.c n) s).2 := fun m n => he _ _ _
   cases a with
   | c m => cases b with
     | c n => exact r m n
     | _ => exact o
   | _ => exact o
-theorem frozen2 (he : ∀ a b s, (eo a b s).2 = s) : Frozen (hw2 c.toCase eo) := by
+theorem same_fst {s s' : T} (e : s'.1 = s.1) : Same (hw2 c.toCase eo) s s' := by
+  obtain ⟨a, b⟩ := s; obtain ⟨a', b'⟩ := s'; cases e; exact ⟨fun _ i => ⟨i, rfl⟩, fun _ i => ⟨i, rfl⟩, fun _ _ i => i⟩
+theorem frozen2 (he : ∀ a b s, Same (hw2 c.toCase eo) s (eo a b s).2) : Frozen (hw2 c.toCase eo) := by
   have f := frozen_hw (frozen (c := c.toCase))
   exact ⟨fun k s => ⟨(f.hash k s).hamt, (f.hash k s).iter, (f.hash k s).tuple⟩, eq_same he, fun t n s => by obtain ⟨a, b, d, e⟩ := f.new t n s; exact ⟨a, b, d, e.hamt, e.iter, e.tuple⟩, f.empty,
     fun x s => by obtain ⟨a, b, d, e⟩ := f.iter x s; exact ⟨a, b, d, e.hamt, e.iter, e.tuple⟩, f.putIter, fun a b s => by obtain ⟨x, y, z⟩ := f.pair a b s; exact ⟨x, y, z.hamt, z.iter, z.tuple⟩⟩
@@ -161,19 +163,26 @@ theorem size_set {α : Type} {l : Array α} {n m : Nat} {x : α} : decide (m < (
 theorem size_no {α : Type} {l : Array α} : decide (l.size < l.size) = false := by simp
 theorem size_push {α : Type} {l : Array α} {x : α} : decide (l.size < (l.push x).size) = true := by simp
 theorem size_ne {α : Type} {l : Array α} {x : α} {m : Nat} (q : m ≠ l.size) : decide (m < (l.push x).size) = decide (m < l.size) := by simp; omega
-/-- The world is Sane, when `==` of two contexts changes nothing. -/
-theorem sane (he : ∀ a b s, (eo a b s).2 = s) : Sane (world c cl rp eo) hashV isVarV where
+/-- The world is Sane, when `==` of two contexts leaves the hamts as they are, and repr() of a variable or a token does no more than to read variables. `==` of two values may do anything else. -/
+theorem sane (he : ∀ a b s, Same (hw2 c.toCase eo) s (eo a b s).2) (hr : ∀ o s, Mild (world c cl rp eo) hashV isVarV s (rp o s).2) : Sane (world c cl rp eo) hashV isVarV where
   frozen := frozen2 he
   good := good
-  hash k s := kp_of (fun o i => (frozen_hw (frozen (c := c.toCase))).hash k s |>.hamt o i) rfl rfl rfl rfl
-  eq a b s := by
-    have o : Kp (world c cl rp eo) none none none s ((hw (Hamt.Real.world c.toCase)).eq a b s).2 := kp_of (fun o i => (frozen_hw (frozen (c := c.toCase))).eq a b s |>.hamt o i) rfl rfl rfl rfl
-    have r : ∀ m n, Kp (world c cl rp eo) none none none s (eo (.c m) (.c n) s).2 := fun m n => by rw [he]; exact .refl
-    cases a with
-    | c m => cases b with
-      | c n => exact r m n
-      | _ => exact o
-    | _ => exact o
+  hash k s hk := kp_of (fun o i => (frozen_hw (frozen (c := c.toCase))).hash k s |>.hamt o i) rfl rfl rfl rfl
+  eq a b s ha hb := by match a, ha, b, hb with | .v m g, _, .v n h, _ => exact .refl
+  repr o s := by
+    cases o with
+    | k n => refine Kp.mild ?_; exact kp_of (fun o i => (same_fields (c := c.toCase) (s := s.1) (s' := (Hamt.Real.call c.toCase "repr" (.k n) .none s!"K{n}" s.1).2) rfl rfl rfl).hamt o i) rfl rfl rfl rfl
+    | v n g => exact hr _ s
+    | t n => exact hr _ s
+    | none => exact Kp.refl.mild
+    | miss => exact Kp.refl.mild
+    | b v => exact Kp.refl.mild
+    | i v => exact Kp.refl.mild
+    | s t => exact Kp.refl.mild
+    | c n => exact Kp.refl.mild
+    | _ => exact hr _ s
+  err cl o s := Kp.refl.mild
+  hashName n s h := (kp_of (fun o i => (frozen_hw (frozen (c := c.toCase))).hash n s |>.hamt o i) rfl rfl rfl rfl).mild
   hashOk k s hk := by match k, hk with | .v n h, _ => exact ⟨h, rfl⟩
   eqOk a b s ha hb := by match a, ha, b, hb with | .v m g, _, .v n h, _ => exact ⟨_, rfl⟩
   newTree t n s := kp_of (frozen2 he |>.new t n s).2.2.2.hamt rfl rfl rfl rfl
@@ -227,8 +236,8 @@ theorem sane (he : ∀ a b s, (eo a b s).2 = s) : Sane (world c cl rp eo) hashV 
       exact ⟨size_ne q, fun i => getD_push (of_decide_eq_true i)⟩
     | _ => exact ⟨rfl, fun i => by cases i⟩
   putTs x s := ⟨keeps_of rfl, fixC rfl, fixV rfl, fixT rfl, rfl⟩
-  drop o s := .refl
-  memVar s := .refl
+  drop o s := Kp.refl.mild
+  memVar s := ⟨.refl, fun _ => rfl⟩
   newVar n x s := by
     refine ⟨⟨by show (s.2.vars[s.2.vars.size]?.map (·.hash) == some x.hash) = false; simp, by show ((s.2.vars.push x)[s.2.vars.size]?.map (·.hash) == some x.hash) = true; simp, getD_last, fun o n => ?_⟩, trivial, keeps_of rfl, fixC rfl, fixT rfl, rfl⟩
     cases o with
@@ -244,11 +253,14 @@ theorem sane (he : ∀ a b s, (eo a b s).2 = s) : Sane (world c cl rp eo) hashV 
         exact ⟨by show (((s.2.vars.push x)[m]?.map (·.hash)) == some g) = _; rw [a]; rfl, fun _ => by show (s.2.vars.push x).getD m noVar = s.2.vars.getD m noVar; rw [Array.getD_eq_getD_getElem?, a, Array.getD_eq_getD_getElem?]⟩
     | _ => exact ⟨rfl, fun i => by cases i⟩
   callback cb n x s := by
-    show Kp _ _ _ _ s (match cb with | .i 0 => _ | .i 1 => _ | _ => _ : Except X Unit × T).2
-    split <;> exact kp_of (keeps_of rfl) rfl rfl rfl rfl
-  unraisable e m x s := kp_of (keeps_of rfl) rfl rfl rfl rfl
+    show Mild _ _ _ s (match cb with | .i 0 => _ | .i 1 => _ | _ => _ : Except X Unit × T).2
+    split <;> refine Kp.mild ?_ <;> exact kp_of (keeps_of rfl) rfl rfl rfl rfl
+  unraisable e m x s := by refine Kp.mild ?_; exact kp_of (keeps_of rfl) rfl rfl rfl rfl
 /-- Inv holds at the start of a case, when there is no context, no variable and no token; by the deep laws it holds behind each call. -/
 theorem start : Inv (world c cl rp eo) hashV isVarV ({}, {}) := by
   refine ⟨nofun, fun o j => ?_, fun o p j => ?_, fun o j => ?_, fun o y j => ?_, fun o j => ?_⟩ <;> cases o <;> simp [world] at j
+/-- An example without a hypothesis: `==` of two contexts whose values read variables, as Decimal('1') == Decimal('2') does, changes the caches (f), and the world is Sane all the same. -/
+theorem sane_reads (f : T → T) (hf : ∀ s, (f s).1 = s.1) : Sane (world c cl (fun _ s => (.ok "?", s)) fun a b s => (.ok (decide (a = b)), f s)) hashV isVarV :=
+  sane (fun a b s => same_fst (hf s)) fun _ _ => Kp.refl.mild
 end
 end PyLean.CoreLibs.Cvar.Real
