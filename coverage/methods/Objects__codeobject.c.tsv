@@ -9,10 +9,10 @@ Objects/codeobject.c	147	178	should_immortalize_constant	should_immortalize_cons
 Objects/codeobject.c	182	197	intern_strings	intern_strings(PyObject *tuple)	todo		
 Objects/codeobject.c	203	304	intern_constants	intern_constants(PyObject *tuple, int *modified)	todo		
 Objects/codeobject.c	310	346	validate_and_copy_tuple	validate_and_copy_tuple(PyObject *tup)	todo		
-Objects/codeobject.c	349	373	init_co_cached	init_co_cached(PyCodeObject *self)	todo		
-Objects/codeobject.c	381	386	_Py_set_localsplus_info	_Py_set_localsplus_info(int offset, PyObject *name, _PyLocals_Kind kind, PyObject *names, PyObject *kinds)	todo		
-Objects/codeobject.c	389	421	get_localsplus_counts	get_localsplus_counts(PyObject *names, PyObject *kinds, int *pnlocals, int *pncellvars, int *pnfreevars)	todo		
-Objects/codeobject.c	424	443	get_localsplus_names	get_localsplus_names(PyCodeObject *co, _PyLocals_Kind kind, int num)	todo		
+Objects/codeobject.c	349	373	init_co_cached	init_co_cached(PyCodeObject *self)	todo	codenames-cached	awaiting re-review
+Objects/codeobject.c	381	386	_Py_set_localsplus_info	_Py_set_localsplus_info(int offset, PyObject *name, _PyLocals_Kind kind, PyObject *names, PyObject *kinds)	todo	codenames-kinds	awaiting re-review
+Objects/codeobject.c	389	421	get_localsplus_counts	get_localsplus_counts(PyObject *names, PyObject *kinds, int *pnlocals, int *pncellvars, int *pnfreevars)	todo	codenames-kinds	awaiting re-review
+Objects/codeobject.c	424	443	get_localsplus_names	get_localsplus_names(PyCodeObject *co, _PyLocals_Kind kind, int num)	todo	codenames-kinds	awaiting re-review
 Objects/codeobject.c	446	501	_PyCode_Validate	_PyCode_Validate(struct _PyCodeConstructor *con)	todo		
 Objects/codeobject.c	511	595	init_code	init_code(PyCodeObject *co, struct _PyCodeConstructor *con)	todo		changed-in-3.15:
 Objects/codeobject.c	598	609	scan_varint	scan_varint(const uint8_t *ptr)	modelled	loctable-numbers	
@@ -54,13 +54,13 @@ Objects/codeobject.c	1519	1548	code_extra_grow_ft	code_extra_grow_ft(PyCodeObjec
 Objects/codeobject.c	1551	1569	code_extra_grow_gil	code_extra_grow_gil(PyCodeObject *co, _PyCodeObjectExtra *old_co_extra, Py_ssize_t old_ce_size, Py_ssize_t new_ce_size, Py_ssize_t index, void *extra)	modelled	codewatch-extra	
 Objects/codeobject.c	1573	1594	PyUnstable_Code_GetExtra	PyUnstable_Code_GetExtra(PyObject *code, Py_ssize_t index, void **extra)	modelled	codewatch-extra	
 Objects/codeobject.c	1598	1655	PyUnstable_Code_SetExtra	PyUnstable_Code_SetExtra(PyObject *code, Py_ssize_t index, void *extra)	modelled	codewatch-extra	
-Objects/codeobject.c	1663	1683	get_cached_locals	get_cached_locals(PyCodeObject *co, PyObject **cached_field, _PyLocals_Kind kind, int num)	todo		
-Objects/codeobject.c	1686	1692	_PyCode_GetVarnames	_PyCode_GetVarnames(PyCodeObject *co)	todo		
-Objects/codeobject.c	1695	1698	PyCode_GetVarnames	PyCode_GetVarnames(PyCodeObject *code)	todo		
-Objects/codeobject.c	1701	1707	_PyCode_GetCellvars	_PyCode_GetCellvars(PyCodeObject *co)	todo		
-Objects/codeobject.c	1710	1713	PyCode_GetCellvars	PyCode_GetCellvars(PyCodeObject *code)	todo		
-Objects/codeobject.c	1716	1722	_PyCode_GetFreevars	_PyCode_GetFreevars(PyCodeObject *co)	todo		
-Objects/codeobject.c	1725	1728	PyCode_GetFreevars	PyCode_GetFreevars(PyCodeObject *code)	todo		
+Objects/codeobject.c	1663	1683	get_cached_locals	get_cached_locals(PyCodeObject *co, PyObject **cached_field, _PyLocals_Kind kind, int num)	todo	codenames-cached	awaiting re-review
+Objects/codeobject.c	1686	1692	_PyCode_GetVarnames	_PyCode_GetVarnames(PyCodeObject *co)	todo	codenames-cached	awaiting re-review
+Objects/codeobject.c	1695	1698	PyCode_GetVarnames	PyCode_GetVarnames(PyCodeObject *code)	todo	codenames-cached	awaiting re-review
+Objects/codeobject.c	1701	1707	_PyCode_GetCellvars	_PyCode_GetCellvars(PyCodeObject *co)	todo	codenames-cached	awaiting re-review
+Objects/codeobject.c	1710	1713	PyCode_GetCellvars	PyCode_GetCellvars(PyCodeObject *code)	todo	codenames-cached	awaiting re-review
+Objects/codeobject.c	1716	1722	_PyCode_GetFreevars	_PyCode_GetFreevars(PyCodeObject *co)	todo	codenames-cached	awaiting re-review
+Objects/codeobject.c	1725	1728	PyCode_GetFreevars	PyCode_GetFreevars(PyCodeObject *code)	todo	codenames-cached	awaiting re-review
 Objects/codeobject.c	1752	1841	identify_unbound_names	identify_unbound_names(PyThreadState *tstate, PyCodeObject *co, PyObject *globalnames, PyObject *attrnames, PyObject *globalsns, PyObject *builtinsns, struct co_unbound_counts *counts, int *p_numdupes)	todo		changed-in-3.15:
 Objects/codeobject.c	1845	1949	_PyCode_GetVarCounts	_PyCode_GetVarCounts(PyCodeObject *co, _PyCode_var_counts_t *counts)	todo		
 Objects/codeobject.c	1952	2013	_PyCode_SetUnboundVarCounts	_PyCode_SetUnboundVarCounts(PyThreadState *tstate, PyCodeObject *co, _PyCode_var_counts_t *counts, PyObject *globalnames, PyObject *attrnames, PyObject *globalsns, PyObject *builtinsns)	todo		
@@ -82,16 +82,16 @@ Objects/codeobject.c	2473	2478	code_traverse	code_traverse(PyObject *self, visit
 Objects/codeobject.c	2482	2499	code_repr	code_repr(PyObject *self)	todo	codekey-repr	awaiting re-review: the limits
 Objects/codeobject.c	2502	2588	code_richcompare	code_richcompare(PyObject *self, PyObject *other, int op)	modelled	codekey-compare	
 Objects/codeobject.c	2591	2629	code_hash	code_hash(PyObject *self)	modelled	codekey-hash	
-Objects/codeobject.c	2654	2658	code_getvarnames	code_getvarnames(PyObject *self, void *closure)	todo		
-Objects/codeobject.c	2661	2665	code_getcellvars	code_getcellvars(PyObject *self, void *closure)	todo		
-Objects/codeobject.c	2668	2672	code_getfreevars	code_getfreevars(PyObject *self, void *closure)	todo		
+Objects/codeobject.c	2654	2658	code_getvarnames	code_getvarnames(PyObject *self, void *closure)	todo	codenames-cached	awaiting re-review
+Objects/codeobject.c	2661	2665	code_getcellvars	code_getcellvars(PyObject *self, void *closure)	todo	codenames-cached	awaiting re-review
+Objects/codeobject.c	2668	2672	code_getfreevars	code_getfreevars(PyObject *self, void *closure)	todo	codenames-cached	awaiting re-review
 Objects/codeobject.c	2675	2680	code_getcodeadaptive	code_getcodeadaptive(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2683	2687	code_getcode	code_getcode(PyObject *self, void *closure)	todo		
 Objects/codeobject.c	2701	2711	code_sizeof	code_sizeof(PyObject *self, PyObject *Py_UNUSED(args))	modelled	codewatch-sizeof	
 Objects/codeobject.c	2714	2718	code_linesiterator	code_linesiterator(PyObject *self, PyObject *Py_UNUSED(args))	modelled	loctable-iterators	
 Objects/codeobject.c	2721	2725	code_branchesiterator	code_branchesiterator(PyObject *self, PyObject *Py_UNUSED(args))	modelled	loctable-iterators	
 Objects/codeobject.c	2756	2840	code_replace_impl	code_replace_impl(PyCodeObject *self, int co_argcount, int co_posonlyargcount, int co_kwonlyargcount, int co_nlocals, int co_stacksize, int co_flags, int co_firstlineno, PyObject *co_code, PyObject *co_consts, PyObject *co_names, PyObject *co_varnames, PyObject *co_freevars, PyObject *co_cellvars, PyObject *co_filename, PyObject *co_name, PyObject *co_qualname, PyObject *co_linetable, PyObject *co_exceptiontable) /*[clinic end generated code: output=e75c48a15def18b9 input=e944fdac8b456114]*/	todo		
-Objects/codeobject.c	2854	2862	code__varname_from_oparg_impl	code__varname_from_oparg_impl(PyCodeObject *self, int oparg) /*[clinic end generated code: output=1fd1130413184206 input=6ba7d6df0d566463]*/	todo		
+Objects/codeobject.c	2854	2862	code__varname_from_oparg_impl	code__varname_from_oparg_impl(PyCodeObject *self, int oparg) /*[clinic end generated code: output=1fd1130413184206 input=6ba7d6df0d566463]*/	todo	codenames-oparg	awaiting re-review
 Objects/codeobject.c	2934	3094	_PyCode_ConstantKey	_PyCode_ConstantKey(PyObject *op)	todo	codekey-constant	awaiting re-review: the limits
 Objects/codeobject.c	3098	3127	intern_one_constant	intern_one_constant(PyObject *op)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3130	3194	compare_constants	compare_constants(const void *key1, const void *key2)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
