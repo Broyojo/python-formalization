@@ -1,24 +1,24 @@
 file	line	endline	name	signature	status	entry	note
-Lib/ctypes/util.py	10	33	_get_build_version	_get_build_version()	todo		
-Lib/ctypes/util.py	35	54	find_msvcrt	find_msvcrt()	todo		
-Lib/ctypes/util.py	56	69	find_library	find_library(name)	todo		
-Lib/ctypes/util.py	94	98	_get_module_filename	_get_module_filename(module: wintypes.HMODULE)	todo		
-Lib/ctypes/util.py	100	127	_get_module_handles	_get_module_handles()	todo		
-Lib/ctypes/util.py	129	134	dllist	dllist()	todo		
-Lib/ctypes/util.py	138	147	find_library	find_library(name)	todo		
-Lib/ctypes/util.py	157	163	dllist	dllist()	todo		
-Lib/ctypes/util.py	175	181	find_library	find_library(name)	todo		
-Lib/ctypes/util.py	184	188	_is_wasm	_is_wasm(filename)	todo		
-Lib/ctypes/util.py	190	200	find_library	find_library(name)	todo		
-Lib/ctypes/util.py	206	213	_is_elf	_is_elf(filename)	todo		
-Lib/ctypes/util.py	215	262	_findLib_gcc	_findLib_gcc(name)	todo		
-Lib/ctypes/util.py	267	282	_get_soname	_get_soname(f)	todo		
-Lib/ctypes/util.py	284	304	_get_soname	_get_soname(f)	todo		
-Lib/ctypes/util.py	308	317	_num_version	_num_version(libname)	todo		
-Lib/ctypes/util.py	319	338	find_library	find_library(name)	todo		
-Lib/ctypes/util.py	342	376	_findLib_crle	_findLib_crle(name, is64)	todo		
-Lib/ctypes/util.py	378	379	find_library	find_library(name, is64=False)	todo		
-Lib/ctypes/util.py	383	411	_findSoname_ldconfig	_findSoname_ldconfig(name)	todo		
-Lib/ctypes/util.py	413	437	_findLib_ld	_findLib_ld(name)	todo		
-Lib/ctypes/util.py	439	442	find_library	find_library(name)	todo		
-Lib/ctypes/util.py	455	500	test	test()	todo		
+Lib/ctypes/util.py	10	33	_get_build_version	_get_build_version()	excluded		platform: defined only when os.name == "nt" (:8)
+Lib/ctypes/util.py	35	54	find_msvcrt	find_msvcrt()	excluded		platform: defined only when os.name == "nt" (:8)
+Lib/ctypes/util.py	56	69	find_library	find_library(name)	excluded		platform: defined only when os.name == "nt" (:8)
+Lib/ctypes/util.py	94	98	_get_module_filename	_get_module_filename(module: wintypes.HMODULE)	excluded		platform: defined only when os.name == "nt" (:8)
+Lib/ctypes/util.py	100	127	_get_module_handles	_get_module_handles()	excluded		platform: defined only when os.name == "nt" (:8)
+Lib/ctypes/util.py	129	134	dllist	dllist()	excluded		platform: defined only when os.name == "nt" (:8)
+Lib/ctypes/util.py	138	147	find_library	find_library(name)	excluded		platform: defined only when sys.platform is darwin, ios, tvos or watchos (:136)
+Lib/ctypes/util.py	157	163	dllist	dllist()	excluded		platform: defined only when sys.platform is darwin, ios, tvos or watchos (:136)
+Lib/ctypes/util.py	175	181	find_library	find_library(name)	excluded		platform: defined only when sys.platform == "android" (:174)
+Lib/ctypes/util.py	184	188	_is_wasm	_is_wasm(filename)	excluded		platform: defined only when sys.platform == "emscripten" (:183)
+Lib/ctypes/util.py	190	200	find_library	find_library(name)	excluded		platform: defined only when sys.platform == "emscripten" (:183)
+Lib/ctypes/util.py	206	213	_is_elf	_is_elf(filename)	todo	ctypesutil-find	awaiting re-review: new
+Lib/ctypes/util.py	215	262	_findLib_gcc	_findLib_gcc(name)	todo	ctypesutil-find	awaiting re-review: new
+Lib/ctypes/util.py	267	282	_get_soname	_get_soname(f)	excluded		platform: defined only when sys.platform == "sunos5" (:265)
+Lib/ctypes/util.py	284	304	_get_soname	_get_soname(f)	todo	ctypesutil-find	awaiting re-review: new
+Lib/ctypes/util.py	308	317	_num_version	_num_version(libname)	excluded		platform: defined only when sys.platform begins with freebsd, openbsd or dragonfly (:306)
+Lib/ctypes/util.py	319	338	find_library	find_library(name)	excluded		platform: defined only when sys.platform begins with freebsd, openbsd or dragonfly (:306)
+Lib/ctypes/util.py	342	376	_findLib_crle	_findLib_crle(name, is64)	excluded		platform: defined only when sys.platform == "sunos5" (:340)
+Lib/ctypes/util.py	378	379	find_library	find_library(name, is64=False)	excluded		platform: defined only when sys.platform == "sunos5" (:340)
+Lib/ctypes/util.py	383	411	_findSoname_ldconfig	_findSoname_ldconfig(name)	todo	ctypesutil-find	awaiting re-review: new
+Lib/ctypes/util.py	413	437	_findLib_ld	_findLib_ld(name)	todo	ctypesutil-find	awaiting re-review: new
+Lib/ctypes/util.py	439	442	find_library	find_library(name)	todo	ctypesutil-find	awaiting re-review: new
+Lib/ctypes/util.py	455	500	test	test()	todo	ctypesutil-test	awaiting re-review: new
