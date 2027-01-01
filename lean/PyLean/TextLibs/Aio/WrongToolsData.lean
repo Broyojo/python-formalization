@@ -130,7 +130,7 @@ theorem buildTable_wrong5 : ¬BuildTable (fun r => buildTable (r.map fun a => { 
 /-! ### build_async_tree() -/
 def same (_ : Key) (l : List Key) : List Key := l
 /-- One task with a coroutine of one frame -/
-def a1 (te ce : Option T := none) : ShowArgs := ⟨[⟨1, [⟨.int 1, cs "t", [⟨[tx "f"], .int 1⟩], []⟩]⟩], te, ce, same⟩
+def a1 (te ce : Option Mark := none) : ShowArgs := ⟨[⟨1, [⟨.int 1, cs "t", [⟨[tx "f"], .int 1⟩], []⟩]⟩], te, ce, same⟩
 /-- A task that waits for itself -/
 def a2 : ShowArgs := ⟨[⟨1, [⟨.int 1, cs "t", [], [⟨[tx "f"], .int 1⟩]⟩]⟩], none, none, same⟩
 theorem open1 {te ce} : ¬Closed (index (a1 te ce).result) := by
@@ -139,9 +139,8 @@ theorem open1 {te ce} : ¬Closed (index (a1 te ce).result) := by
   cases l with
   | nil => exact this _ L.1
   | cons x l => exact this _ L.1
-theorem shown1 {p} (L : BuildAsync p) (te ce : Option T) : ∃ F, ∀ f, F ≤ f → p f (a1 te ce) = some (.trees [[[0x2514, 0x2500, 0x2500, 0x20] ++ (te.getD (cs "(T)") ++ cs " t"), cs "    " ++ ([0x2514, 0x2500, 0x2500, 0x20] ++ (ce.getD [] ++ cs " f"))]]) := by
-  obtain ⟨draw, d, _, F, h⟩ := (L (a1 te ce) fun _ _ => List.Perm.refl _).2 open1 [(.task (.int 1), cs "t"), (.cor 1, cs "f")] [(.task (.int 1), [.cor 1])] (by cases te <;> cases ce <;> rfl) (te.getD (cs "(T)")) (ce.getD [])
-    (fun e => by have e : te = none := e; rw [e]; rfl) (fun t e => by have e : te = some t := e; rw [e]; rfl) (fun e => by have e : ce = none := e; rw [e]; rfl) (fun t e => by have e : ce = some t := e; rw [e]; rfl)
+theorem shown1 {p} (L : BuildAsync p) (te ce : Option Mark) : ∃ F, ∀ f, F ≤ f → p f (a1 te ce) = some (.trees [[[0x2514, 0x2500, 0x2500, 0x20] ++ (shownMark te (cs "(T)") ++ cs " t"), cs "    " ++ ([0x2514, 0x2500, 0x2500, 0x20] ++ (shownMark ce [] ++ cs " f"))]]) := by
+  obtain ⟨draw, d, _, F, h⟩ := (L (a1 te ce) fun _ _ => List.Perm.refl _).2 open1 [(.task (.int 1), cs "t"), (.cor 1, cs "f")] [(.task (.int 1), [.cor 1])] (by cases te <;> cases ce <;> rfl) (shownMark te (cs "(T)")) (shownMark ce []) (stands_iff.2 rfl) (stands_iff.2 rfl)
   refine ⟨F, fun f q => ?_⟩
   rw [h f q]
   have k : roots [(Node.task (.int 1), cs "t"), (.cor 1, cs "f")] [(.task (.int 1), [.cor 1])] = [.task (.int 1)] := by decide +kernel
@@ -151,7 +150,7 @@ theorem shown1 {p} (L : BuildAsync p) (te ce : Option T) : ∃ F, ∀ f, F ≤ f
   rw [y]; show some (Shown.trees [_ :: (draw (.cor 1) (cs "    ") true ++ [])]) = _
   rw [x]; rfl
 def treesOf : Option Shown → Option (List (List T)) | some (.trees l) => some l | _ => none
-theorem buildAsync_wrong {p : Nat → ShowArgs → Option Shown} (te ce te' ce' : Option T) (e : ∀ f, p f (a1 te ce) = buildAsync f (a1 te' ce')) (h : te.getD (cs "(T)") ++ cs " t" ++ (ce.getD [] ++ cs " f") ≠ te'.getD (cs "(T)") ++ cs " t" ++ (ce'.getD [] ++ cs " f")) : ¬BuildAsync p := fun L => by
+theorem buildAsync_wrong {p : Nat → ShowArgs → Option Shown} (te ce te' ce' : Option Mark) (e : ∀ f, p f (a1 te ce) = buildAsync f (a1 te' ce')) (h : shownMark te (cs "(T)") ++ cs " t" ++ (shownMark ce [] ++ cs " f") ≠ shownMark te' (cs "(T)") ++ cs " t" ++ (shownMark ce' [] ++ cs " f")) : ¬BuildAsync p := fun L => by
   obtain ⟨F, x⟩ := shown1 L te ce
   obtain ⟨G, y⟩ := shown1 buildAsync_law te' ce'
   have := (x (max F G) (Nat.le_max_left _ _)).symm.trans ((e _).trans (y (max F G) (Nat.le_max_right _ _)))
@@ -159,11 +158,11 @@ theorem buildAsync_wrong {p : Nat → ShowArgs → Option Shown} (te ce te' ce' 
   injection this with q this; injection this with this _
   exact h (by rw [List.append_cancel_left q, List.append_cancel_left (List.append_cancel_left this)])
 /-- Another sign of a task, when none is given -/
-theorem buildAsync_wrong1 : ¬BuildAsync (fun f a => buildAsync f { a with taskEmoji := some (a.taskEmoji.getD (cs "(t)")) }) := buildAsync_wrong none none (some (cs "(t)")) none (fun _ => rfl) (by decide +kernel)
+theorem buildAsync_wrong1 : ¬BuildAsync (fun f a => buildAsync f { a with taskEmoji := some (a.taskEmoji.getD (.text (cs "(t)"))) }) := buildAsync_wrong none none (some (.text (cs "(t)"))) none (fun _ => rfl) (by decide +kernel)
 /-- The sign of a coroutine is not used. -/
-theorem buildAsync_wrong2 : ¬BuildAsync (fun f a => buildAsync f { a with corEmoji := none }) := buildAsync_wrong none (some (cs "C")) none none (fun _ => rfl) (by decide +kernel)
+theorem buildAsync_wrong2 : ¬BuildAsync (fun f a => buildAsync f { a with corEmoji := none }) := buildAsync_wrong none (some (.text (cs "C"))) none none (fun _ => rfl) (by decide +kernel)
 /-- The sign of a task stands before a coroutine too. -/
-theorem buildAsync_wrong3 : ¬BuildAsync (fun f a => buildAsync f { a with corEmoji := some (a.taskEmoji.getD (cs "(T)")) }) := buildAsync_wrong none none none (some (cs "(T)")) (fun _ => rfl) (by decide +kernel)
+theorem buildAsync_wrong3 : ¬BuildAsync (fun f a => buildAsync f { a with corEmoji := some (a.taskEmoji.getD (.text (cs "(T)"))) }) := buildAsync_wrong none none none (some (.text (cs "(T)"))) (fun _ => rfl) (by decide +kernel)
 theorem closed2 : Closed (index a2.result) := ⟨.int 1, [], (by unfold Edge; decide +kernel), trivial⟩
 theorem buildAsync_cycle {p : Nat → ShowArgs → Option Shown} (h : ∀ cs n, p 9 a2 = some (.cycle cs n) → n ≠ (index a2.result).names) : ¬BuildAsync p := fun L => by
   obtain ⟨_, _, _, x⟩ := (L a2 fun _ _ => List.Perm.refl _).1 closed2
@@ -176,4 +175,10 @@ theorem buildAsync_wrong4 : ¬BuildAsync (fun f a => match buildAsync f a with |
 theorem buildAsync_wrong5 : ¬BuildAsync (fun f a => match buildAsync f a with | some (.cycle c _) => some (.cycle c []) | r => r) := buildAsync_cycle fun _ _ e => by
   have : (match buildAsync 9 a2 with | some (.cycle c _) => some (Shown.cycle c []) | r => r) = some (.cycle [[.int 1, .int 1]] []) := rfl
   rw [this] at e; cases e; intro h; cases h
+/-- None for a task is taken for an argument that is left out. -/
+theorem buildAsync_wrong6 : ¬BuildAsync (fun f a => buildAsync f { a with taskEmoji := match a.taskEmoji with | some .none => none | m => m }) := buildAsync_wrong (some .none) none none none (fun _ => rfl) (by decide +kernel)
+/-- None for a coroutine is '' -/
+theorem buildAsync_wrong7 : ¬BuildAsync (fun f a => buildAsync f { a with corEmoji := match a.corEmoji with | some .none => some (.text []) | m => m }) := buildAsync_wrong none (some .none) none (some (.text [])) (fun _ => rfl) (by decide +kernel)
+/-- 0 is taken for the default, as in `task_emoji or '(T)'` -/
+theorem buildAsync_wrong8 : ¬BuildAsync (fun f a => buildAsync f { a with taskEmoji := match a.taskEmoji with | some (.int 0) => none | m => m }) := buildAsync_wrong (some (.int 0)) none none none (fun _ => rfl) (by decide +kernel)
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.Tools

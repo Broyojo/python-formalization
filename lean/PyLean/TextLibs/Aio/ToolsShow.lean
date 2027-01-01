@@ -252,10 +252,42 @@ def trees (k : Look) (f : Nat) : List Node → Option Shown
     | some (.ok t) => match trees k f l with
       | some (.trees r) => some (.trees (t :: r))
       | x => x
+/-- What is given for task_emoji or cor_emoji: a text, None, a bool, an int, or another object, of which format() gives the text t. -/
+inductive Mark where
+  | text (t : T)
+  | none
+  | bool (b : Bool)
+  | int (i : Int)
+  | other (t : T)
+/-- format() of it, the `{flag}` of pretty() (:166-168) -/
+def Mark.format : Mark → T
+  | .text t => t
+  | .none => cs "None"
+  | .bool b => if b = true then cs "True" else cs "False"
+  | .int i => decT i
+  | .other t => t
+/-- u is the text that stands for the argument m, for which d is the default; None is an argument like another one. -/
+def Stands (m : Option Mark) (d u : T) : Prop :=
+  (m = Option.none → u = d) ∧ (∀ t, m = some (.text t) → u = t) ∧ (m = some .none → u = cs "None") ∧ (m = some (.bool true) → u = cs "True") ∧
+  (m = some (.bool false) → u = cs "False") ∧ (∀ i, m = some (.int i) → u = (if i < 0 then cs "-" else []) ++ Bd.num i.natAbs) ∧ (∀ t, m = some (.other t) → u = t)
+def shownMark (m : Option Mark) (d : T) : T := match m with | some m => m.format | Option.none => d
+theorem stands_iff {m d u} : Stands m d u ↔ shownMark m d = u := by
+  constructor
+  · rintro ⟨a, b, c, e, f, g, h⟩
+    cases m with
+    | none => exact (a rfl).symm
+    | some m => cases m with
+      | text t => exact (b t rfl).symm
+      | none => exact (c rfl).symm
+      | bool x => cases x with | true => exact (e rfl).symm | false => exact (f rfl).symm
+      | int i => exact (g i rfl).symm
+      | other t => exact (h t rfl).symm
+  · rintro rfl
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intros <;> subst_vars <;> rfl
 structure ShowArgs where
   result : List Thread
-  taskEmoji : Option T
-  corEmoji : Option T
+  taskEmoji : Option Mark
+  corEmoji : Option Mark
   /-- The order in which the set of the children of a task gives its members -/
   order : Key → List Key → List Key
 def ordered (order : Key → List Key → List Key) (g : Graph) : Graph := g.map fun p => (p.1, order p.1 p.2)
@@ -267,12 +299,12 @@ def buildAsync (f : Nat) (a : ShowArgs) : Option Shown :=
   | some (c :: l) => some (.cycle (c :: l) i.names)
   | some [] =>
     let t := buildTree i
-    trees ⟨t.1, t.2, a.taskEmoji.getD (cs "(T)"), a.corEmoji.getD []⟩ f (roots t.1 t.2)
+    trees ⟨t.1, t.2, shownMark a.taskEmoji (cs "(T)"), shownMark a.corEmoji []⟩ f (roots t.1 t.2)
 /-- There is a closed way of tasks that wait for one another. -/
 def Closed (i : Ix) : Prop := ∃ w l, Linked (taskGraph i.awaits) (w :: l ++ [w])
 def BuildAsync (p : Nat → ShowArgs → Option Shown) : Prop := ∀ a : ShowArgs, (∀ k l, (a.order k l).Perm l) →
   (Closed (index a.result) → ∃ cs, CyclesOf (ordered a.order (taskGraph (index a.result).awaits)) cs ∧ cs ≠ [] ∧ ∀ f, p f a = some (.cycle cs (index a.result).names)) ∧
-  (¬Closed (index a.result) → ∀ labels kids, buildTree (index a.result) = (labels, kids) → ∀ te ce, (a.taskEmoji = none → te = cs "(T)") → (∀ t, a.taskEmoji = some t → te = t) → (a.corEmoji = none → ce = []) → (∀ t, a.corEmoji = some t → ce = t) →
+  (¬Closed (index a.result) → ∀ labels kids, buildTree (index a.result) = (labels, kids) → ∀ te ce, Stands a.taskEmoji (cs "(T)") te → Stands a.corEmoji [] ce →
     ∃ draw : Node → T → Bool → List T,
       (∀ n t pre last, dget labels n = some t → draw n pre last = lineOf ⟨labels, kids, te, ce⟩ n t pre last :: (withLast ((dget kids n).getD [])).flatMap fun c => draw c.1 (deeper pre last) c.2) ∧
       (∀ n l, (n, l) ∈ kids → ∀ c ∈ l, ∃ t, dget labels c = some t) ∧
@@ -389,7 +421,7 @@ theorem buildAsync_law : BuildAsync buildAsync := fun a perm => by
     · intro e; cases cs with
       | nil => exact absurd rfl e
       | cons c cs => obtain ⟨w, l, q, _, L⟩ := C.sound c List.mem_cons_self; rw [q] at L; exact ⟨w, l, (ordered_linked perm).1 L⟩
-  refine ⟨fun cl => ⟨cs, C, cyc.1 cl, fun f => ?_⟩, fun nc labels kids bt te ce t1 t2 c1 c2 => ?_⟩
+  refine ⟨fun cl => ⟨cs, C, cyc.1 cl, fun f => ?_⟩, fun nc labels kids bt te ce t1 c1 => ?_⟩
   · unfold buildAsync; dsimp only; rw [hf]
     cases cs with
     | nil => exact absurd rfl (cyc.1 cl)
@@ -442,8 +474,8 @@ theorem buildAsync_law : BuildAsync buildAsync := fun a perm => by
         obtain ⟨e, he, rfl, rfl⟩ := kid w c hc
         rw [hh _ (made_end he), hh _ m]; exact ⟨(step e he).1, dget_some (step e he).2⟩
       · cases e2
-    have te' : a.taskEmoji.getD (cs "(T)") = te := by cases q : a.taskEmoji with | none => exact (t1 q).symm | some _ => exact (t2 _ q).symm
-    have ce' : a.corEmoji.getD [] = ce := by cases q : a.corEmoji with | none => exact (c1 q).symm | some _ => exact (c2 _ q).symm
+    have te' := stands_iff.1 t1
+    have ce' := stands_iff.1 c1
     obtain ⟨draw, d1, d2⟩ := render_ok (k := ⟨labels, kids, te, ce⟩) low
     refine ⟨draw, d1, fun n l hn c hc => ?_, (labels.map fun p => Classical.choose (inv p.1)).sum + 1, fun f hF => ?_⟩
     · rw [hk] at hn; obtain ⟨p, _, q⟩ := List.mem_map.1 hn

@@ -7,7 +7,7 @@ Lib/asyncio/tools.py	104	106	_roots	_roots(id2label, children)	modelled	aiotools
 Lib/asyncio/tools.py	109	114	_task_graph	_task_graph(awaits)	modelled	aiotools-index	
 Lib/asyncio/tools.py	117	143	_find_cycles	_find_cycles(graph)	modelled	aiotools-graph	
 Lib/asyncio/tools.py	147	149	get_all_awaited_by	get_all_awaited_by(pid)	modelled	aiotools-ask	
-Lib/asyncio/tools.py	152	180	build_async_tree	build_async_tree(result, task_emoji='(T)', cor_emoji='')	todo		withdrawn: The emojis are typed as texts and None means 'left out', so the call cor_emoji=None (CPython: 'None x') is in no law and no limit names it, while the shared frame says that None is covered; the rest of the law is right.; entries were aiotools-show
+Lib/asyncio/tools.py	152	180	build_async_tree	build_async_tree(result, task_emoji='(T)', cor_emoji='')	todo	aiotools-show	awaiting re-review: task_emoji and cor_emoji are any values now, None among them, and not the same as an argument that is left out
 Lib/asyncio/tools.py	183	217	build_task_table	build_task_table(result)	modelled	aiotools-show	
 Lib/asyncio/tools.py	219	224	_print_cycle_exception	_print_cycle_exception(exception: CycleFoundException)	modelled	aiotools-display	
 Lib/asyncio/tools.py	227	239	exit_with_permission_help_text	exit_with_permission_help_text()	modelled	aiotools-ask	

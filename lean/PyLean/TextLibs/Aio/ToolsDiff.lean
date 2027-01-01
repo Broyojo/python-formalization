@@ -64,7 +64,7 @@ def kopData (s : String) (args : List V) : Option (M V) := do
   | "artAsync", [r, te, ce, o] => do
     let r ← listAs threadOf r
     let o ← listAs setPair o
-    let opt := fun v : V => match v with | .cons (.str t) .nil => some t | _ => none
+    let opt := fun v : V => match v with | .cons (.str t) .nil => some (Mark.text t) | .cons .none .nil => some .none | .cons (.bool b) .nil => some (.bool b) | .cons (.int i) .nil => some (.int i) | .cons (.cons (.str t) .nil) .nil => some (.other t) | _ => none
     return give (ofShown (buildAsync 2000 ⟨r, opt te, opt ce, fun k l => (dget o k).getD l⟩))
   | "artTell", [c, n] => do
     let c ← listAs (listAs keyOf) c

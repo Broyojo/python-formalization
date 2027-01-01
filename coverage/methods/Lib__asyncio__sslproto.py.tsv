@@ -25,7 +25,7 @@ Lib/asyncio/sslproto.py	239	241	_SSLProtocolTransport.can_write_eof	can_write_eo
 Lib/asyncio/sslproto.py	243	250	_SSLProtocolTransport.abort	abort(self)	modelled	aiossl-transport	
 Lib/asyncio/sslproto.py	252	255	_SSLProtocolTransport._force_close	_force_close(self, exc)	modelled	aiossl-transport	
 Lib/asyncio/sslproto.py	257	260	_SSLProtocolTransport._test__append_write_backlog	_test__append_write_backlog(self, data)	modelled	aiossl-transport	
-Lib/asyncio/sslproto.py	270	351	SSLProtocol.__init__	__init__(self, loop, app_protocol, sslcontext, waiter, server_side=False, server_hostname=None, call_connection_made=True, ssl_handshake_timeout=None, ssl_shutdown_timeout=None)	todo		withdrawn: The law mirrors the body, but the English says "the three flags of paused flows" are set to False while the body (and the law) sets four: _ssl_writing_paused, _app_reading_paused, _ssl_reading_paused, _app_writing_paused.; entries were aiossl-state
+Lib/asyncio/sslproto.py	270	351	SSLProtocol.__init__	__init__(self, loop, app_protocol, sslcontext, waiter, server_side=False, server_hostname=None, call_connection_made=True, ssl_handshake_timeout=None, ssl_shutdown_timeout=None)	todo	aiossl-state	awaiting re-review: the four flags by name; the law is as it was
 Lib/asyncio/sslproto.py	353	362	SSLProtocol._set_app_protocol	_set_app_protocol(self, app_protocol)	modelled	aiossl-state	
 Lib/asyncio/sslproto.py	364	372	SSLProtocol._wakeup_waiter	_wakeup_waiter(self, exc=None)	modelled	aiossl-state	
 Lib/asyncio/sslproto.py	374	380	SSLProtocol._get_app_transport	_get_app_transport(self)	modelled	aiossl-state	

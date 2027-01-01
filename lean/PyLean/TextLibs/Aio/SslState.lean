@@ -72,7 +72,7 @@ def ZsSet (a : V × V) (w : World) (s : S) (y : R V) : Prop := Behind (ZsMay a.1
 theorem zsSet_iff {a w s y} : ZsSet a w s y ↔ Gives (zsSet a) w s y := by
   unfold ZsSet zsSet; exact behind_iff (fun _ => zsMay_iff) fun _ _ => gives_if (step_iff (fun _ h => put_iff h) fun _ _ => gives_pure) (step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => zsText_iff) fun _ _ => behind_iff (fun _ => zsText_iff) fun _ _ => gives_raise)
 /-! ### SSLProtocol.__init__ -/
-/-- A timeout: d for None, and a ValueError for what is not positive (:279-292) -/
+/-- A timeout: d for None, and a ValueError for what is not positive (:281-292) -/
 def zpTime (n : String) (v d : V) : L V := do if v = .none then return d else do let b ← lift (loM v (.int 0)); let b ← lift (truthM b); if b = true then do let t ← lift (fmtA v); fail (builtinX "ValueError" [] (cs n ++ (cs " should be a positive number, got " ++ t))) else return v
 def ZpTime (n : String) (v d : V) (w : World) (s : S) (y : R V) : Prop := (v = .none → y = (.ok (d), s)) ∧ (¬v = .none → LoM v (.int 0) w s y fun b s => Truth b w s y fun b s => (b = true → FmtA v w s y fun t s => y = (.error (builtinX "ValueError" [] (cs n ++ (cs " should be a positive number, got " ++ t))), s)) ∧ (¬b = true → y = (.ok (v), s)))
 theorem zpTime_iff {n v d w s y} : ZpTime n v d w s y ↔ Gives (zpTime n v d) w s y := by
@@ -94,7 +94,7 @@ structure ZpInitBy where
   tell : Option V
   shake : Option V
   shut : Option V
-/-- `self._ssl_buffer = bytearray(n)`, and a memoryview of it (:276-277, :434-435) -/
+/-- `self._ssl_buffer = bytearray(n)`, and a memoryview of it (:278-279, :434-435) -/
 def zpBuffer (o n : V) : L Unit := do let q ← fn "bytearray" [n] []; let _ ← sets o "_ssl_buffer" q; let q ← rd o "_ssl_buffer"; let q ← fn "memoryview" [q] []; let _ ← sets o "_ssl_buffer_view" q; return ()
 def ZpBuffer (o n : V) (w : World) (s : S) (y : R Unit) : Prop := On (w.ask "bytearray" [n] s []) y fun q s => Put o "_ssl_buffer" q w s y fun s => ReadP o "_ssl_buffer" w s y fun q s => On (w.ask "memoryview" [q] s []) y fun q s => Put o "_ssl_buffer_view" q w s y fun s => y = (.ok (()), s)
 theorem zpBuffer_iff {o n w s y} : ZpBuffer o n w s y ↔ Gives (zpBuffer o n) w s y := by
@@ -109,7 +109,7 @@ def zpFlow (o : V) : L V := do let _ ← sets o "_ssl_writing_paused" (.bool fal
 def ZpFlow (o : V) (w : World) (s : S) (y : R V) : Prop := Put o "_ssl_writing_paused" (.bool false) w s y fun s => Put o "_app_reading_paused" (.bool false) w s y fun s => Put o "_ssl_reading_paused" (.bool false) w s y fun s => Put o "_incoming_high_water" (.int 0) w s y fun s => Put o "_incoming_low_water" (.int 0) w s y fun s => MethK o "_set_read_buffer_limits" [] [] w s y fun _ s => Put o "_eof_received" (.bool false) w s y fun s => Put o "_app_writing_paused" (.bool false) w s y fun s => Put o "_outgoing_high_water" (.int 0) w s y fun s => Put o "_outgoing_low_water" (.int 0) w s y fun s => MethK o "_set_write_buffer_limits" [] [] w s y fun _ s => MethK o "_get_app_transport" [] [] w s y fun _ s => y = (.ok (.none), s)
 theorem zpFlow_iff {o w s y} : ZpFlow o w s y ↔ Gives (zpFlow o) w s y := by
   unfold ZpFlow zpFlow; exact step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure
-/-- The two MemoryBIOs, the state and the SSLObject (:320-332); t is call_connection_made. -/
+/-- The two MemoryBIOs, the state and the SSLObject (:322-333); t is call_connection_made. -/
 def zpBio (o t : V) : L V := do let q ← fn "ssl.MemoryBIO" [] []; let _ ← sets o "_incoming" q; let q ← fn "ssl.MemoryBIO" [] []; let _ ← sets o "_outgoing" q; let _ ← sets o "_state" zsFree; let _ ← sets o "_conn_lost" (.int 0); let b ← lift (truthM t); let _ ← sets o "_app_state" (if b = true then zaInit else zaMade); let c ← rd o "_sslcontext"; let f ← rd c "wrap_bio"; let i ← rd o "_incoming"; let j ← rd o "_outgoing"; let sd ← rd o "_server_side"; let h ← rd o "_server_hostname"; let q ← app f [i,j] [(cs "server_side",sd),(cs "server_hostname",h)]; let _ ← sets o "_sslobj" q; zpFlow o
 def ZpBio (o t : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "ssl.MemoryBIO" [] s []) y fun q s => Put o "_incoming" q w s y fun s => On (w.ask "ssl.MemoryBIO" [] s []) y fun q s => Put o "_outgoing" q w s y fun s => Put o "_state" zsFree w s y fun s => Put o "_conn_lost" (.int 0) w s y fun s => Truth t w s y fun b s => Put o "_app_state" (if b = true then zaInit else zaMade) w s y fun s => ReadP o "_sslcontext" w s y fun c s => ReadP c "wrap_bio" w s y fun f s => ReadP o "_incoming" w s y fun i s => ReadP o "_outgoing" w s y fun j s => ReadP o "_server_side" w s y fun sd s => ReadP o "_server_hostname" w s y fun h s => Called f [i,j] [(cs "server_side",sd),(cs "server_hostname",h)] w s y fun q s => Put o "_sslobj" q w s y fun s => ZpFlow o w s y
 theorem zpBio_iff {o t w s y} : ZpBio o t w s y ↔ Gives (zpBio o t) w s y := by

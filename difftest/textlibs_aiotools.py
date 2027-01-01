@@ -114,7 +114,20 @@ def tree(n, a, s):
 
 
 ix = lambda t: (lambda n, a, s: (pairs(n), tuple((p, tuple(t), c) for p, t, c in a), pairs(s, g=texts)))(*M._index(result(t)))
-maybe_text = r_((), (), ("T",), ("",), ("\U0001f9f5",), ("(T)",))
+
+
+class Sign:
+    """An object that is no text, with the text that format() gives for it"""
+    def __init__(self, t):
+        self.t = t
+
+    def __format__(self, spec):
+        assert spec == ""
+        return self.t
+
+
+sign = r_((), (), ("T",), ("",), ("\U0001f9f5",), ("(T)",), (None,), (None,), (0,), (True,), (False,), (-7,), (10 ** 20,), (("[1]",),), (("",),))
+unsign = lambda e: Sign(e[0]) if isinstance(e, tuple) else e
 data("artEntry", lambda e: M._format_stack_entry(frame(e)), lambda w: elem(w, .2))
 data("artIndex", ix, threads, weight=3)
 data("artGraph", lambda a: pairs(M._task_graph(list(a)), g=lambda s: tuple(sorted(s, key=key))), lambda w: ix(threads(w))[1], weight=2)
@@ -145,7 +158,7 @@ def spread(name, f, make, weight):
 
 def async_args(w):
     t = threads(w)
-    return t, maybe_text(w), maybe_text(w), order(t)
+    return t, sign(w), sign(w), order(t)
 
 
 def build_args(w):
@@ -154,7 +167,7 @@ def build_args(w):
 
 
 def async_tree(t, te, ce, o):
-    k = {**({"task_emoji": te[0]} if te else {}), **({"cor_emoji": ce[0]} if ce else {})}
+    k = {**({"task_emoji": unsign(te[0])} if te else {}), **({"cor_emoji": unsign(ce[0])} if ce else {})}
     return shown(M.build_async_tree)(result(t), **k)
 
 
