@@ -93,16 +93,16 @@ Python/import.c	2684	2698	PyImport_AppendInittab	PyImport_AppendInittab(const ch
 Python/import.c	2704	2719	init_builtin_modules_table	init_builtin_modules_table(void)	todo		
 Python/import.c	2722	2727	fini_builtin_modules_table	fini_builtin_modules_table(void)	todo		
 Python/import.c	2730	2751	_PyImport_GetBuiltinModuleNames	_PyImport_GetBuiltinModuleNames(void)	todo		
-Python/import.c	2761	2764	PyImport_GetMagicNumber	PyImport_GetMagicNumber(void)	todo		
-Python/import.c	2769	2772	PyImport_GetMagicTag	PyImport_GetMagicTag(void)	todo		
-Python/import.c	2790	2794	PyImport_ExecCodeModule	PyImport_ExecCodeModule(const char *name, PyObject *co)	todo		
-Python/import.c	2797	2801	PyImport_ExecCodeModuleEx	PyImport_ExecCodeModuleEx(const char *name, PyObject *co, const char *pathname)	todo		
-Python/import.c	2804	2854	PyImport_ExecCodeModuleWithPathnames	PyImport_ExecCodeModuleWithPathnames(const char *name, PyObject *co, const char *pathname, const char *cpathname)	todo		
-Python/import.c	2857	2880	module_dict_for_exec	module_dict_for_exec(PyThreadState *tstate, PyObject *name)	todo		
-Python/import.c	2883	2903	exec_code_in_module	exec_code_in_module(PyThreadState *tstate, PyObject *name, PyObject *module_dict, PyObject *code_object)	todo		
-Python/import.c	2906	2935	PyImport_ExecCodeModuleObject	PyImport_ExecCodeModuleObject(PyObject *name, PyObject *co, PyObject *pathname, PyObject *cpathname)	todo		
-Python/import.c	2939	2957	update_code_filenames	update_code_filenames(PyCodeObject *co, PyObject *oldname, PyObject *newname)	todo		
-Python/import.c	2960	2971	update_compiled_module	update_compiled_module(PyCodeObject *co, PyObject *newname)	todo		
+Python/import.c	2761	2764	PyImport_GetMagicNumber	PyImport_GetMagicNumber(void)	todo	impexec-importlib	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2769	2772	PyImport_GetMagicTag	PyImport_GetMagicTag(void)	todo	impexec-importlib	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2790	2794	PyImport_ExecCodeModule	PyImport_ExecCodeModule(const char *name, PyObject *co)	todo	impexec-code	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2797	2801	PyImport_ExecCodeModuleEx	PyImport_ExecCodeModuleEx(const char *name, PyObject *co, const char *pathname)	todo	impexec-code	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2804	2854	PyImport_ExecCodeModuleWithPathnames	PyImport_ExecCodeModuleWithPathnames(const char *name, PyObject *co, const char *pathname, const char *cpathname)	todo	impexec-code	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2857	2880	module_dict_for_exec	module_dict_for_exec(PyThreadState *tstate, PyObject *name)	todo	impexec-code	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2883	2903	exec_code_in_module	exec_code_in_module(PyThreadState *tstate, PyObject *name, PyObject *module_dict, PyObject *code_object)	todo	impexec-code	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2906	2935	PyImport_ExecCodeModuleObject	PyImport_ExecCodeModuleObject(PyObject *name, PyObject *co, PyObject *pathname, PyObject *cpathname)	todo	impexec-code	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2939	2957	update_code_filenames	update_code_filenames(PyCodeObject *co, PyObject *oldname, PyObject *newname)	todo	impexec-filenames	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2960	2971	update_compiled_module	update_compiled_module(PyCodeObject *co, PyObject *newname)	todo	impexec-filenames	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	2982	2998	resolve_module_alias	resolve_module_alias(const char *name, const struct _module_alias *aliases, const char **alias)	modelled	impfrozen-find	
 Python/import.c	3001	3014	use_frozen	use_frozen(void)	modelled	impfrozen-find	
 Python/import.c	3017	3094	list_frozen_module_names	list_frozen_module_names(void)	modelled	impfrozen-names	
@@ -110,15 +110,15 @@ Python/import.c	3108	3139	set_frozen_error	set_frozen_error(frozen_status status
 Python/import.c	3142	3187	look_up_frozen	look_up_frozen(const char *name)	modelled	impfrozen-find	
 Python/import.c	3199	3245	find_frozen	find_frozen(PyObject *nameobj, struct frozen_info *info)	modelled	impfrozen-find	
 Python/import.c	3248	3266	unmarshal_frozen_code	unmarshal_frozen_code(PyInterpreterState *interp, struct frozen_info *info)	modelled	impfrozen-find	
-Python/import.c	3275	3348	PyImport_ImportFrozenModuleObject	PyImport_ImportFrozenModuleObject(PyObject *name)	todo		
-Python/import.c	3351	3361	PyImport_ImportFrozenModule	PyImport_ImportFrozenModule(const char *name)	todo		
+Python/import.c	3275	3348	PyImport_ImportFrozenModuleObject	PyImport_ImportFrozenModuleObject(PyObject *name)	todo	impexec-frozen	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	3351	3361	PyImport_ImportFrozenModule	PyImport_ImportFrozenModule(const char *name)	todo	impexec-frozen	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	3373	3413	bootstrap_imp	bootstrap_imp(PyThreadState *tstate)	todo		changed-in-3.15:
 Python/import.c	3427	3472	init_importlib	init_importlib(PyThreadState *tstate, PyObject *sysmod)	todo		
 Python/import.c	3476	3486	init_importlib_external	init_importlib_external(PyInterpreterState *interp)	todo		
-Python/import.c	3489	3493	_PyImport_GetImportlibLoader	_PyImport_GetImportlibLoader(PyInterpreterState *interp, const char *loader_name)	todo		
-Python/import.c	3496	3508	_PyImport_GetImportlibExternalLoader	_PyImport_GetImportlibExternalLoader(PyInterpreterState *interp, const char *loader_name)	todo		
-Python/import.c	3511	3523	_PyImport_BlessMyLoader	_PyImport_BlessMyLoader(PyInterpreterState *interp, PyObject *module_globals)	todo		
-Python/import.c	3526	3529	_PyImport_ImportlibModuleRepr	_PyImport_ImportlibModuleRepr(PyInterpreterState *interp, PyObject *m)	todo		
+Python/import.c	3489	3493	_PyImport_GetImportlibLoader	_PyImport_GetImportlibLoader(PyInterpreterState *interp, const char *loader_name)	todo	impexec-importlib	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	3496	3508	_PyImport_GetImportlibExternalLoader	_PyImport_GetImportlibExternalLoader(PyInterpreterState *interp, const char *loader_name)	todo	impexec-importlib	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	3511	3523	_PyImport_BlessMyLoader	_PyImport_BlessMyLoader(PyInterpreterState *interp, PyObject *module_globals)	todo	impexec-importlib	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	3526	3529	_PyImport_ImportlibModuleRepr	_PyImport_ImportlibModuleRepr(PyInterpreterState *interp, PyObject *m)	todo	impexec-importlib	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	3543	3592	get_path_importer	get_path_importer(PyThreadState *tstate, PyObject *path_importer_cache, PyObject *path_hooks, PyObject *p)	modelled	imphook-path	
 Python/import.c	3595	3611	PyImport_GetImporter	PyImport_GetImporter(PyObject *path)	modelled	imphook-path	
 Python/import.c	3619	3635	_PyImport_InitDefaultImportFunc	_PyImport_InitDefaultImportFunc(PyInterpreterState *interp)	modelled	impstate-default	
@@ -126,12 +126,12 @@ Python/import.c	3638	3641	_PyImport_IsDefaultImportFunc	_PyImport_IsDefaultImpor
 Python/import.c	3644	3647	_PyImport_IsDefaultLazyImportFunc	_PyImport_IsDefaultLazyImportFunc(PyInterpreterState *interp, PyObject *func)	modelled	impstate-default	
 Python/import.c	3653	3664	PyImport_ImportModule	PyImport_ImportModule(const char *name)	modelled	impcall-import	
 Python/import.c	3678	3688	PyImport_ImportModuleNoBlock	PyAPI_FUNC(PyObject *) PyImport_ImportModuleNoBlock(const char *name)	modelled	impcall-import	
-Python/import.c	3694	3757	remove_importlib_frames	remove_importlib_frames(PyThreadState *tstate)	todo		
+Python/import.c	3694	3757	remove_importlib_frames	remove_importlib_frames(PyThreadState *tstate)	todo	impframes-trim	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	3761	3910	resolve_name	resolve_name(PyThreadState *tstate, PyObject *name, PyObject *globals, int level)	modelled	importsys-import-twins,importsys-import-twins-except-tail,importsys-resolve-name-twins	
-Python/import.c	3913	3971	import_find_and_load_with_name	import_find_and_load_with_name(PyThreadState *tstate, PyObject *abs_name, PyObject *find_and_load, PyObject *not_found)	todo		changed-in-3.15: new function
-Python/import.c	3974	3978	import_find_and_load	import_find_and_load(PyThreadState *tstate, PyObject *abs_name)	todo		changed-in-3.15:
+Python/import.c	3913	3971	import_find_and_load_with_name	import_find_and_load_with_name(PyThreadState *tstate, PyObject *abs_name, PyObject *find_and_load, PyObject *not_found)	todo	implevel-load	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	3974	3978	import_find_and_load	import_find_and_load(PyThreadState *tstate, PyObject *abs_name)	todo	implevel-load	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	3981	3992	_PyImport_GetAbsName	_PyImport_GetAbsName(PyThreadState *tstate, PyObject *name, PyObject *globals, int level)	modelled	importsys-import-twins-except-tail	
-Python/import.c	3996	4155	PyImport_ImportModuleLevelObject	PyImport_ImportModuleLevelObject(PyObject *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	todo		review: the 3.15 fast-path branch `!initializing && has_lazy_submodules && _PyImport_ClearLazySubmodule(abs_name, 1)` (:4058-4064), which binds pending lazy submodules, is scoped out by assuming no lazy import ever ran, so the changed-in-3.15 part of the body is not mirrored.
+Python/import.c	3996	4155	PyImport_ImportModuleLevelObject	PyImport_ImportModuleLevelObject(PyObject *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	todo	implevel-object	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	4162	4199	lazy_modules_add	lazy_modules_add(PyThreadState *tstate, PyObject *name, PyObject **existing_mod_p)	todo		changed-in-3.15: new function
 Python/import.c	4204	4221	ensure_lazy_pending_submodules	ensure_lazy_pending_submodules(PyDictObject *lazy_modules, PyObject *parent)	todo		changed-in-3.15: new function
 Python/import.c	4228	4273	register_lazy_on_parent	register_lazy_on_parent(PyThreadState *tstate, PyObject *name, PyObject *source)	todo		changed-in-3.15: new function
