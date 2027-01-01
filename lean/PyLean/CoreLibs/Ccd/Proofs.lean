@@ -146,68 +146,120 @@ theorem first_one {consts : List Bool} {j k : Nat} (a : FirstNone consts j) (b :
   · have := b.2 j h; rw [a.1] at this; cases this
   · exact h
   · have := a.2 k h; rw [b.1] at this; cases this
+theorem flagged (flags : Nat) : (pure_ flags none).1 = 0 ↔ Flagged flags := by
+  have h := pure_one flags
+  rw [h]; unfold Flagged
+  cases flags.testBit 5 <;> cases flags.testBit 7 <;> cases flags.testBit 8 <;> cases flags.testBit 9 <;> simp
 section
-variable {caches : Nat → Nat} {base : Int → Unit2} {len : Nat}
-def Good (base : Int → Unit2) (nc ni i : Nat) : Prop := (base ((i : Int) - 1)).1 = 80 ∧ (base ((i : Int) - 1)).2 = 7 ∨ ni < nc ∧ (base ((i : Int) - 1)).1 = 81 ∧ (base ((i : Int) - 1)).2 = ni
-theorem loop_ok (nc ni : Nat) : ∀ n i, len ≤ i + n → Starts caches base len i →
-    (onlyLoop_ caches base len nc ni n i = 1 ∧ ∀ k, i ≤ k → Starts caches base len k → k < len → (base k).1 = 33 → Good base nc ni k) ∨
-    (onlyLoop_ caches base len nc ni n i = 0 ∧ ∃ k, Starts caches base len k ∧ k < len ∧ (base k).1 = 33 ∧ ¬Good base nc ni k)
-  | 0, i, h, _ => .inl ⟨rfl, fun k a _ b => by omega⟩
+variable {caches : Nat → Nat} {base : Int → Option Unit2} {len : Nat}
+theorem before_ok (consts : List Bool) (i : Nat) {p : Unit2} (e : base ((i : Int) - 1) = some p) :
+    (p.1 = 80 ∧ p.2 = 7 ∨ noneIndex_ consts consts.length 0 < consts.length ∧ p.1 = 81 ∧ p.2 = noneIndex_ consts consts.length 0) ↔ NoneBefore base consts i := by
+  unfold NoneBefore; rw [e]
+  have h := noneIndex_ok consts consts.length 0 (by omega) (fun j hj => absurd hj (Nat.not_lt_zero j))
+  refine or_congr ⟨fun a => congrArg some (Prod.ext a.1 a.2), fun a => by cases a; exact ⟨rfl, rfl⟩⟩ ⟨fun a => ?_, fun ⟨k, f, a⟩ => ?_⟩
+  · rcases h with ⟨k, f, e⟩ | ⟨_, e⟩
+    · exact ⟨k, f, congrArg some (Prod.ext a.2.1 (a.2.2.trans e))⟩
+    · omega
+  · rcases h with ⟨j, f', g⟩ | ⟨n, _⟩
+    · cases first_one f f'
+      cases a; rw [g]; refine ⟨?_, rfl, rfl⟩
+      apply Classical.byContradiction; intro g
+      have := f.1; rw [List.getElem?_eq_none (by omega)] at this; cases this
+    · exact absurd f (n k)
+def Dead (base : Int → Option Unit2) (i : Nat) : Prop := base i = none ∨ base ((i : Int) - 1) = none
+theorem loop_ok (consts : List Bool) : ∀ n i, len ≤ i + n → Starts caches (unitOr base) len i →
+    let r := onlyLoop_ caches base len consts.length (noneIndex_ consts consts.length 0) n i
+    (r = some 1 ∧ ∀ k, i ≤ k → ¬Stop caches base len consts k) ∨
+    ∃ k, i ≤ k ∧ Stop caches base len consts k ∧ (∀ j, i ≤ j → j < k → ¬Stop caches base len consts j) ∧ (Dead base k → r = none) ∧ (¬Dead base k → r = some 0)
+  | 0, i, h, _ => .inl ⟨rfl, fun k a b => by have := b.2.1; omega⟩
   | n + 1, i, h, st => by
+    dsimp only
     unfold onlyLoop_
     by_cases c : i < len
-    · rw [if_pos c]; dsimp only
-      have e : i + (1 + caches (base i).1) = i + caches (base i).1 + 1 := by omega
-      rw [e]
-      have ih := loop_ok nc ni n (i + caches (base i).1 + 1) (by omega) (.next st c)
-      have step : ((base i).1 = 33 → Good base nc ni i) → (onlyLoop_ caches base len nc ni n (i + caches (base i).1 + 1) = 1 ∧ ∀ k, i ≤ k → Starts caches base len k → k < len → (base k).1 = 33 → Good base nc ni k) ∨
-          (onlyLoop_ caches base len nc ni n (i + caches (base i).1 + 1) = 0 ∧ ∃ k, Starts caches base len k ∧ k < len ∧ (base k).1 = 33 ∧ ¬Good base nc ni k) := by
-        intro g
-        rcases ih with a | a
-        · refine .inl ⟨a.1, fun k hk sk lk ok => ?_⟩
-          by_cases x : k = i
-          · subst x; exact g ok
-          · exact a.2 k (gap (i + k) i k (Nat.le_refl _) st sk (by omega)) sk lk ok
-        · exact .inr a
-      by_cases r : (base i).1 = 33
-      · rw [if_neg (fun x => x r)]
-        by_cases p : (base ((i : Int) - 1)).1 = 80 ∧ (base ((i : Int) - 1)).2 = 7
-        · rw [if_pos p]; exact step fun _ => .inl p
-        · rw [if_neg p]
-          by_cases p' : ni < nc ∧ (base ((i : Int) - 1)).1 = 81 ∧ (base ((i : Int) - 1)).2 = ni
-          · rw [if_pos p']; exact step fun _ => .inr p'
-          · rw [if_neg p']; exact .inr ⟨rfl, i, st, c, r, fun g => g.elim p p'⟩
-      · rw [if_pos r]; exact step fun x => absurd x r
-    · rw [if_neg c]; exact .inl ⟨rfl, fun k a _ b => by omega⟩
-theorem only_ok (flags : Nat) (consts : List Bool) : (Only caches base len flags consts → onlyNone_ caches base len flags consts = 1) ∧ (¬Only caches base len flags consts → onlyNone_ caches base len flags consts = 0) := by
-  unfold onlyNone_
-  have good : ∀ i : Nat, Good base consts.length (noneIndex_ consts consts.length 0) i ↔ base ((i : Int) - 1) = (80, 7) ∨ ∃ k, FirstNone consts k ∧ base ((i : Int) - 1) = (81, k) := by
-    intro i; unfold Good
-    have h := noneIndex_ok consts consts.length 0 (by omega) (fun j hj => absurd hj (Nat.not_lt_zero j))
-    refine or_congr ⟨fun a => Prod.ext a.1 a.2, fun a => by rw [a]; exact ⟨rfl, rfl⟩⟩ ⟨fun a => ?_, fun ⟨k, f, a⟩ => ?_⟩
-    · rcases h with ⟨k, f, e⟩ | ⟨_, e⟩
-      · exact ⟨k, f, Prod.ext a.2.1 (a.2.2.trans e)⟩
-      · omega
-    · rcases h with ⟨j, f', e⟩ | ⟨n, _⟩
-      · cases first_one f f'
-        rw [a, e]; refine ⟨?_, rfl, rfl⟩
-        apply Classical.byContradiction; intro g
-        have := f.1; rw [List.getElem?_eq_none (by omega)] at this; cases this
-      · exact absurd f (n k)
-  by_cases p : (pure_ flags none).1 = 0
-  · rw [if_pos p]; have p := (pure_one flags).1 p
-    exact ⟨fun o => absurd ⟨o.1, o.2.1, o.2.2.1, o.2.2.2.1⟩ p, fun _ => rfl⟩
-  · rw [if_neg p]
-    have p : flags.testBit 5 = false ∧ flags.testBit 7 = false ∧ flags.testBit 8 = false ∧ flags.testBit 9 = false := Classical.not_not.1 fun x => p ((pure_one flags).2 x)
-    have l := loop_ok (caches := caches) (base := base) (len := len) consts.length (noneIndex_ consts consts.length 0) len 0 (by omega) .first
-    refine ⟨fun o => ?_, fun o => ?_⟩
-    · rcases l with a | ⟨_, k, a, b, c, d⟩
-      · exact a.1
-      · exact absurd ((good k).2 (o.2.2.2.2 k a b c)) d
-    · rcases l with a | a
-      · exact absurd ⟨p.1, p.2.1, p.2.2.1, p.2.2.2, fun i s h r => (good i).1 (a.2 i (Nat.zero_le _) s h r)⟩ o
-      · exact a.1
+    · rw [if_pos c]
+      cases u : base i with
+      | none => exact .inr ⟨i, Nat.le_refl _, ⟨st, c, .inl u⟩, fun j a b => by omega, fun _ => rfl, fun d => absurd (.inl u) d⟩
+      | some inst =>
+        have un : unitOr base i = inst := by unfold unitOr; rw [u]; rfl
+        dsimp only
+        have e : i + (1 + caches inst.1) = i + caches (unitOr base i).1 + 1 := by rw [un]; omega
+        rw [e]
+        have ih := loop_ok consts n (i + caches (unitOr base i).1 + 1) (by omega) (.next st c)
+        dsimp only at ih
+        generalize onlyLoop_ caches base len consts.length (noneIndex_ consts consts.length 0) n (i + caches (unitOr base i).1 + 1) = r at ih ⊢
+        have step : ¬Stop caches base len consts i → (r = some 1 ∧ ∀ k, i ≤ k → ¬Stop caches base len consts k) ∨
+            ∃ k, i ≤ k ∧ Stop caches base len consts k ∧ (∀ j, i ≤ j → j < k → ¬Stop caches base len consts j) ∧ (Dead base k → r = none) ∧ (¬Dead base k → r = some 0) := by
+          intro g
+          have skip : ∀ k, i ≤ k → Stop caches base len consts k → i + caches (unitOr base i).1 + 1 ≤ k := fun k hk s => by
+            by_cases x : k = i
+            · subst x; exact absurd s g
+            · exact gap (i + k) i k (Nat.le_refl _) st s.1 (by omega)
+          rcases ih with a | ⟨k, a, b, d, f⟩
+          · exact .inl ⟨a.1, fun k hk s => a.2 k (skip k hk s) s⟩
+          · exact .inr ⟨k, by omega, b, fun j hj hk s => d j (skip j hj s) hk s, f⟩
+        by_cases r33 : inst.1 = 33
+        · rw [if_neg (fun x => x r33)]
+          cases v : base ((i : Int) - 1) with
+          | none =>
+            refine .inr ⟨i, Nat.le_refl _, ⟨st, c, .inr ⟨by rw [un]; exact r33, fun nb => ?_⟩⟩, fun j a b => by omega, fun _ => rfl, fun d => absurd (.inr v) d⟩
+            rcases nb with x | ⟨_, _, x⟩ <;> rw [v] at x <;> cases x
+          | some p =>
+            dsimp only
+            have q := before_ok consts i v
+            have alive : ¬Dead base i := fun d => by rcases d with d | d <;> simp_all
+            by_cases p1 : p.1 = 80 ∧ p.2 = 7
+            · rw [if_pos p1]; exact step fun s => s.2.2.elim (fun x => by rw [u] at x; cases x) fun x => x.2 (q.1 (.inl p1))
+            · rw [if_neg p1]
+              by_cases p2 : noneIndex_ consts consts.length 0 < consts.length ∧ p.1 = 81 ∧ p.2 = noneIndex_ consts consts.length 0
+              · rw [if_pos p2]; exact step fun s => s.2.2.elim (fun x => by rw [u] at x; cases x) fun x => x.2 (q.1 (.inr p2))
+              · rw [if_neg p2]
+                exact .inr ⟨i, Nat.le_refl _, ⟨st, c, .inr ⟨by rw [un]; exact r33, fun nb => (q.2 nb).elim p1 p2⟩⟩, fun j a b => by omega, fun d => absurd d alive, fun _ => rfl⟩
+        · rw [if_pos r33]; exact step fun s => s.2.2.elim (fun x => by rw [u] at x; cases x) fun x => r33 (by rw [← un]; exact x.1)
+    · rw [if_neg c]; exact .inl ⟨rfl, fun k a b => by have := b.2.1; omega⟩
 end
+theorem only_ok (caches : Nat → Nat) (R : Reads) (len flags : Nat) (consts : List Bool) : Answer caches (unit_ R) len flags consts (onlyNone_ caches R len flags consts) := by
+  unfold onlyNone_
+  by_cases p : Flagged flags
+  · rw [if_pos ((flagged flags).2 p)]
+    exact ⟨fun _ => rfl, fun n => absurd p n, fun n => absurd p n⟩
+  · rw [if_neg (fun x => p ((flagged flags).1 x))]
+    have l := loop_ok (caches := caches) (base := unit_ R) (len := len) consts len 0 (by omega) .first
+    dsimp only at l
+    refine ⟨fun f => absurd f p, fun _ a => ?_, fun _ i s f => ?_⟩
+    · rcases l with x | ⟨k, _, x, _⟩
+      · exact x.1
+      · exact absurd x (a k)
+    · rcases l with x | ⟨k, _, x, y, z, w⟩
+      · exact absurd s (x.2 i (Nat.zero_le _))
+      · have e : k = i := by
+          rcases Nat.lt_trichotomy k i with h | h | h
+          · exact absurd x (f k h)
+          · exact h
+          · exact absurd s (y i (Nat.zero_le _) h)
+        subst e
+        exact ⟨z, fun a b => w fun d => d.elim a b⟩
+theorem unit_ok (R : Reads) (i : Int) : let n := (R.raw i).1
+    let a := (R.raw i).2
+    let plain (o : Nat) := unit_ R i = some (if R.strip o = 0 then R.deopt o else R.strip o, a)
+    (n < 233 → unit_ R i = some (R.deopt n, a)) ∧
+    (n = 254 → (∀ e x, R.execs = some e → e a = some x → unit_ R i = some (R.deopt x.1, x.2)) ∧ (R.execs = none ∨ (∃ e, R.execs = some e ∧ e a = none) → unit_ R i = none)) ∧
+    (233 ≤ n → n ≠ 237 → n ≠ 253 → n ≠ 254 → plain n) ∧
+    (n = 237 → (∀ p, R.per = some p → plain (p i)) ∧ (R.per = none → unit_ R i = none)) ∧
+    (n = 253 → (R.lines = none → unit_ R i = none) ∧ ∀ l, R.lines = some l → (l i ≠ 237 → plain (l i)) ∧ (l i = 237 → (∀ p, R.per = some p → plain (p i)) ∧ (R.per = none → unit_ R i = none))) := by
+  unfold unit_
+  generalize R.raw i = u
+  obtain ⟨n, a⟩ := u
+  dsimp only
+  refine ⟨fun h => by rw [if_pos h], fun h => ?_, fun h h1 h2 h3 => ?_, fun h => ?_, fun h => ?_⟩
+  · subst h
+    refine ⟨fun e x h1 h2 => by simp [h1, h2], fun h => ?_⟩
+    rcases h with h | ⟨e, h, h'⟩ <;> simp [*]
+  · rw [if_neg (by omega), if_neg h3, if_neg h2]
+    simp only [Option.bind_some, if_neg h1, Option.map_some, ite_not]
+  · subst h
+    exact ⟨fun p h => by simp [h], fun h => by simp [h]⟩
+  · subst h
+    refine ⟨fun h => by simp [h], fun l h => ⟨fun h' => by simp [h, h'], fun h' => ⟨fun p h1 => by simp [h, h', h1], fun h1 => by simp [h, h', h1]⟩⟩⟩
 theorem law : Law fns where
   deopt caches base len l e w := plain_ok w l e
   getCode W len s := getCode_ok W len s
@@ -220,8 +272,9 @@ theorem law : Law fns where
     obtain ⟨b, x⟩ := q
     exact ⟨fun e => by cases e; rfl, fun b e => by cases e; rfl⟩
   pure := pure_ok
-  onlyNone _ _ _ flags consts := only_ok flags consts
-  onlyNoneC _ _ _ flags consts := only_ok flags consts
+  unit := unit_ok
+  onlyNone := only_ok
+  onlyNoneC := only_ok
 
 section
 variable {F : Fns} (q : Law F) {O S : Type} [DecidableEq O]
@@ -270,11 +323,67 @@ theorem pure_det (flags : Nat) (p : Option (Option T)) : F.pure flags p = pure_ 
         | true => exact (x.2.2.1 a b c d).trans (y.2.2.1 a b c d).symm
         | false => exact (x.2.2.2 a b c d).trans (y.2.2.2 a b c d).symm
 omit [DecidableEq O] in
-theorem onlyNone_det (caches : Nat → Nat) (base : Int → Unit2) (len flags : Nat) (consts : List Bool) : F.onlyNone caches base len flags consts = onlyNone_ caches base len flags consts :=
-  (Classical.em (Only caches base len flags consts)).elim (fun h => ((q.onlyNone ..).1 h).trans ((law.onlyNone ..).1 h).symm) fun h => ((q.onlyNone ..).2 h).trans ((law.onlyNone ..).2 h).symm
+theorem unit_det (R : Reads) (i : Int) : F.unit R i = unit_ R i := by
+  have x := q.unit R i; have y := law.unit R i
+  dsimp only at x y
+  by_cases h1 : (R.raw i).1 < 233
+  · exact (x.1 h1).trans (y.1 h1).symm
+  by_cases h2 : (R.raw i).1 = 254
+  · have x := x.2.1 h2; have y := y.2.1 h2
+    cases e : R.execs with
+    | none => exact (x.2 (.inl e)).trans (y.2 (.inl e)).symm
+    | some f => cases g : f (R.raw i).2 with
+      | none => exact (x.2 (.inr ⟨f, e, g⟩)).trans (y.2 (.inr ⟨f, e, g⟩)).symm
+      | some v => exact (x.1 f v e g).trans (y.1 f v e g).symm
+  by_cases h3 : (R.raw i).1 = 237
+  · have x := x.2.2.2.1 h3; have y := y.2.2.2.1 h3
+    cases e : R.per with
+    | none => exact (x.2 e).trans (y.2 e).symm
+    | some f => exact (x.1 f e).trans (y.1 f e).symm
+  by_cases h4 : (R.raw i).1 = 253
+  · have x := x.2.2.2.2 h4; have y := y.2.2.2.2 h4
+    cases e : R.lines with
+    | none => exact (x.1 e).trans (y.1 e).symm
+    | some l =>
+      have x := x.2 l e; have y := y.2 l e
+      by_cases h5 : l i = 237
+      · have x := x.2 h5; have y := y.2 h5
+        cases e : R.per with
+        | none => exact (x.2 e).trans (y.2 e).symm
+        | some f => exact (x.1 f e).trans (y.1 f e).symm
+      · exact (x.1 h5).trans (y.1 h5).symm
+  · exact (x.2.2.1 (by omega) h3 h4 h2).trans (y.2.2.1 (by omega) h3 h4 h2).symm
+omit [DecidableEq O] q in
+theorem answer_det {caches : Nat → Nat} {base : Int → Option Unit2} {len flags : Nat} {consts : List Bool} {r r' : Option Nat} (a : Answer caches base len flags consts r) (b : Answer caches base len flags consts r') : r = r' := by
+  by_cases f : Flagged flags
+  · exact (a.1 f).trans (b.1 f).symm
+  by_cases s : ∃ i, Stop caches base len consts i
+  · have least : ∀ n, (∃ i, i < n ∧ Stop caches base len consts i) → ∃ i, Stop caches base len consts i ∧ ∀ j, j < i → ¬Stop caches base len consts j := by
+      intro n; induction n with
+      | zero => exact fun ⟨i, h, _⟩ => absurd h (Nat.not_lt_zero i)
+      | succ n ih =>
+        intro ⟨i, h, t⟩
+        by_cases g : ∃ i, i < n ∧ Stop caches base len consts i
+        · exact ih g
+        · exact ⟨i, t, fun j hj tj => g ⟨j, by omega, tj⟩⟩
+    obtain ⟨i, s⟩ := s
+    obtain ⟨i, s, m⟩ := least (i + 1) ⟨i, Nat.lt_succ_self i, s⟩
+    have a := a.2.2 f i s m; have b := b.2.2 f i s m
+    by_cases d : base i = none ∨ base ((i : Int) - 1) = none
+    · exact (a.1 d).trans (b.1 d).symm
+    · exact (a.2 (fun x => d (.inl x)) fun x => d (.inr x)).trans (b.2 (fun x => d (.inl x)) fun x => d (.inr x)).symm
+  · have s : ∀ i, ¬Stop caches base len consts i := fun i x => s ⟨i, x⟩
+    exact (a.2.1 f s).trans (b.2.1 f s).symm
 omit [DecidableEq O] in
-theorem onlyNoneC_det (caches : Nat → Nat) (base : Int → Unit2) (len flags : Nat) (consts : List Bool) : F.onlyNoneC caches base len flags consts = onlyNoneC_ caches base len flags consts :=
-  (Classical.em (Only caches base len flags consts)).elim (fun h => ((q.onlyNoneC ..).1 h).trans ((law.onlyNoneC ..).1 h).symm) fun h => ((q.onlyNoneC ..).2 h).trans ((law.onlyNoneC ..).2 h).symm
+theorem onlyNone_det (caches : Nat → Nat) (R : Reads) (len flags : Nat) (consts : List Bool) : F.onlyNone caches R len flags consts = onlyNone_ caches R len flags consts := by
+  have h := q.onlyNone caches R len flags consts
+  rw [show F.unit R = unit_ R from funext (unit_det q R)] at h
+  exact answer_det h (law.onlyNone caches R len flags consts)
+omit [DecidableEq O] in
+theorem onlyNoneC_det (caches : Nat → Nat) (R : Reads) (len flags : Nat) (consts : List Bool) : F.onlyNoneC caches R len flags consts = onlyNoneC_ caches R len flags consts := by
+  have h := q.onlyNoneC caches R len flags consts
+  rw [show F.unit R = unit_ R from funext (unit_det q R)] at h
+  exact answer_det h (law.onlyNoneC caches R len flags consts)
 end
 /-- co_code is asked for a second time: the same object, though the code in the object has changed in between. -/
 theorem same_again {O S : Type} [DecidableEq O] {W : World O S} {len : Nat} {s s1 : St O S} {b : O} (w : AllWhole W len) (a : Coded W len s (.ok b, s1)) : s1.cached.bind (· .code) = some b := by

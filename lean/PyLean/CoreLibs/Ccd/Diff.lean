@@ -24,6 +24,10 @@ def unhex (s : String) : Array Unit2 := go s.toList #[]
 where go : List Char → Array Unit2 → Array Unit2
   | a :: b :: c :: d :: l, r => go l (r.push (16 * digit a + digit b, 16 * digit c + digit d))
   | _, r => r
+def unhex1 (s : String) : Array Nat := go s.toList #[]
+where go : List Char → Array Nat → Array Nat
+  | a :: b :: l, r => go l (r.push (16 * digit a + digit b))
+  | _, r => r
 def hexd (n : Nat) : Char := Char.ofNat (if n < 10 then 48 + n else 87 + n)
 def hex (l : List Unit2) : String := String.ofList (l.flatMap fun (a, b) => [hexd (a / 16), hexd (a % 16), hexd (b / 16), hexd (b % 16)])
 def go (j : Json) : J Json := do
@@ -31,6 +35,8 @@ def go (j : Json) : J Json := do
   let caches ← (← (← j.getObjVal? "caches").getArr?).mapM (·.getNat?)
   let flags ← getNat j "flags"
   let W := world caches
+  let deopt := unhex1 (← getStr j "deopt")
+  let strip := unhex1 (← getStr j "strip")
   let mut s : St String X := { cached := none, bytes := fun _ => [], out := {} }
   let mut out := #[]
   for op in (← (← j.getObjVal? "ops").getArr?) do
@@ -38,12 +44,16 @@ def go (j : Json) : J Json := do
     let raw := unhex (← getStr op "raw")
     s := { s with out := { next := s.out.next, how := ← getNat op "how", raw := raw, base := unhex (← getStr op "base") } }
     let len := raw.size
+    let table (k : String) : J (Option (Int → Nat)) := do match ← op.getObjVal? k with | .null => pure none | x => do let a := unhex1 (← x.getStr?); pure (some fun i => a.getD i.toNat 0)
+    let R : Reads := ⟨fun n => deopt.getD n 0, fun n => strip.getD n 0, fun i => if i < 0 then (0, 0) else raw.getD i.toNat (0, 0), ← table "lines", ← table "per", none⟩
+    let num (r : Option Nat) : String := match r with | some n => toString n | none => "no answer"
     let get (r : Except Err String × St String X) : String × St String X := match r with | (.ok t, s) => (t ++ " " ++ hex (s.bytes t), s) | (.error e, s) => (s!"{e.1}: {String.ofList e.2}", s)
     let (r, s') ← match k with
       | "_code" => pure (get (getCode_ W len s)) | "code" => pure (get (getCodeC_ W len s)) | "co_code" => pure (get (getCodeG_ W len s))
       | "_co_code_adaptive" => pure (get (adaptive_ W len s))
-      | "only" => pure (toString (onlyNone_ W.caches (W.base s.out) len flags consts), s)
-      | "onlyc" => pure (toString (onlyNoneC_ W.caches (W.base s.out) len flags consts), s)
+      | "only" => pure (num (onlyNone_ W.caches R len flags consts), s)
+      | "onlyc" => pure (num (onlyNoneC_ W.caches R len flags consts), s)
+      | "units" => pure (" ".intercalate ((List.range len).map fun (i : Nat) => match unit_ R i with | some u => hex [u] | none => "none"), s)
       | k => throw k
     s := s'
     out := out.push (r ++ " | " ++ match s.cached with | none => "NULL" | some c => (c .code).getD "-")

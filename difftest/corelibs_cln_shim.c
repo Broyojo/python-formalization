@@ -115,20 +115,37 @@ static PyObject *info(PyObject *self, PyObject *o)
     PyCodeObject *co = (PyCodeObject *)o;
     return Py_BuildValue("OOiiii", co->co_localsplusnames, co->co_localspluskinds, co->co_nlocalsplus, co->co_nlocals, co->co_ncellvars, co->co_nfreevars);
 }
-/* _PyOpcode_Caches; the code as it stands now; _Py_GetBaseCodeUnit() for each unit, and a list of the units that it is not asked for (they get 0): a cache entry whose number is that of an instrumented instruction */
+/* _PyOpcode_Caches and _PyOpcode_Deopt; the code as it stands now; the tables of _co_monitoring for the units of the code, None for NULL: the opcode that stood at a place before there was an event LINE, and per_instruction_opcodes; _Py_GetBaseCodeUnit() for each unit, and a list of the units that it is not asked for (they get 0), since it would read through NULL */
 static PyObject *caches(PyObject *self, PyObject *o) { return PyBytes_FromStringAndSize((const char *)_PyOpcode_Caches, 256); }
+static PyObject *deopt(PyObject *self, PyObject *o) { return PyBytes_FromStringAndSize((const char *)_PyOpcode_Deopt, 256); }
 static PyObject *raw(PyObject *self, PyObject *o) { return PyBytes_FromStringAndSize(((PyCodeObject *)o)->co_code_adaptive, _PyCode_NBYTES((PyCodeObject *)o)); }
+static PyObject *tables(PyObject *self, PyObject *o)
+{
+    PyCodeObject *co = (PyCodeObject *)o;
+    if (co->co_executors) return PyErr_Format(PyExc_AssertionError, "executors");
+    _PyCoMonitoringData *m = co->_co_monitoring;
+    PyObject *l = Py_None, *p = Py_None;
+    if (m && m->lines) { l = PyBytes_FromStringAndSize(NULL, Py_SIZE(co)); for (int i = 0; i < Py_SIZE(co); i++) PyBytes_AS_STRING(l)[i] = m->lines->data[i * m->lines->bytes_per_entry]; }
+    if (m && m->per_instruction_opcodes) p = PyBytes_FromStringAndSize((const char *)m->per_instruction_opcodes, Py_SIZE(co));
+    return Py_BuildValue("OO", l, p);
+}
+static int readable(PyCodeObject *co, int i)
+{
+    _PyCoMonitoringData *m = co->_co_monitoring;
+    int n = _PyCode_CODE(co)[i].op.code;
+    if (n == ENTER_EXECUTOR) return 0;
+    if (n == INSTRUMENTED_LINE) { if (!m || !m->lines) return 0; n = m->lines->data[i * m->lines->bytes_per_entry]; }
+    return n != INSTRUMENTED_INSTRUCTION || (m && m->per_instruction_opcodes);
+}
 static PyObject *base(PyObject *self, PyObject *o)
 {
     PyCodeObject *co = (PyCodeObject *)o;
     PyObject *b = PyBytes_FromStringAndSize(NULL, _PyCode_NBYTES(co));
     _Py_CODEUNIT *u = (_Py_CODEUNIT *)PyBytes_AS_STRING(b);
     PyObject *l = PyList_New(0);
-    int start = 0;
     for (int i = 0; i < Py_SIZE(co); i++) {
-        if (i == start) { u[i] = _Py_GetBaseCodeUnit(co, i); start = i + 1 + _PyOpcode_Caches[u[i].op.code]; }
-        else if (_PyCode_CODE(co)[i].op.code >= MIN_INSTRUMENTED_OPCODE) { u[i].cache = 0; PyObject *n = PyLong_FromLong(i); PyList_Append(l, n); Py_DECREF(n); }
-        else u[i] = _Py_GetBaseCodeUnit(co, i);
+        if (readable(co, i)) u[i] = _Py_GetBaseCodeUnit(co, i);
+        else { u[i].cache = 0; PyObject *n = PyLong_FromLong(i); PyList_Append(l, n); Py_DECREF(n); }
     }
     return Py_BuildValue("NN", b, l);
 }
@@ -287,7 +304,7 @@ static PyObject *validate(PyObject *self, PyObject *args)
     int r = _PyCode_Validate(&c);
     return r < 0 ? NULL : PyLong_FromLong(r);
 }
-static PyMethodDef methods[] = {{"should", should, METH_O}, {"copy", copy, METH_VARARGS}, {"strings", strings, METH_O}, {"even", even, METH_O}, {"validate", validate, METH_VARARGS}, {"grows", grows, METH_O}, {"identify", identify, METH_VARARGS}, {"setunbound", setunbound, METH_VARARGS}, {"stateless", stateless, METH_VARARGS}, {"checks", checks, METH_VARARGS}, {"extra", extra, METH_O}, {"caches", caches, METH_NOARGS}, {"raw", raw, METH_O}, {"base", base, METH_O}, {"only", only, METH_O}, {"onlyc", onlyc, METH_O}, {"pure", pure, METH_VARARGS}, {"call", call, METH_VARARGS}, {"init", init, METH_VARARGS}, {"cached", cached, METH_O}, {"names", names, METH_VARARGS}, {"counts", counts, METH_VARARGS}, {"setinfo", setinfo, METH_VARARGS}, {"info", info, METH_O}, {NULL}};
+static PyMethodDef methods[] = {{"should", should, METH_O}, {"copy", copy, METH_VARARGS}, {"strings", strings, METH_O}, {"even", even, METH_O}, {"validate", validate, METH_VARARGS}, {"grows", grows, METH_O}, {"identify", identify, METH_VARARGS}, {"setunbound", setunbound, METH_VARARGS}, {"stateless", stateless, METH_VARARGS}, {"checks", checks, METH_VARARGS}, {"extra", extra, METH_O}, {"caches", caches, METH_NOARGS}, {"deopt", deopt, METH_NOARGS}, {"tables", tables, METH_O}, {"raw", raw, METH_O}, {"base", base, METH_O}, {"only", only, METH_O}, {"onlyc", onlyc, METH_O}, {"pure", pure, METH_VARARGS}, {"call", call, METH_VARARGS}, {"init", init, METH_VARARGS}, {"cached", cached, METH_O}, {"names", names, METH_VARARGS}, {"counts", counts, METH_VARARGS}, {"setinfo", setinfo, METH_VARARGS}, {"info", info, METH_O}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "corelibs_cln_shim", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_corelibs_cln_shim(void)
 {

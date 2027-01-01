@@ -5,15 +5,15 @@ Objects/codeobject.c	66	81	PyCode_AddWatcher	PyCode_AddWatcher(PyCode_WatchCallb
 Objects/codeobject.c	84	95	validate_watcher_id	validate_watcher_id(PyInterpreterState *interp, int watcher_id)	modelled	codewatch-add-clear	
 Objects/codeobject.c	98	108	PyCode_ClearWatcher	PyCode_ClearWatcher(int watcher_id)	modelled	codewatch-add-clear	
 Objects/codeobject.c	117	137	should_intern_string	should_intern_string(PyObject *o)	modelled	codeparts-should-intern	
-Objects/codeobject.c	147	178	should_immortalize_constant	should_immortalize_constant(PyObject *v)	excluded		platform: the body stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:140-179); the build with the GIL, which the model covers, has no such function
+Objects/codeobject.c	147	178	should_immortalize_constant	should_immortalize_constant(PyObject *v)	excluded		platform: the body stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:139-179); the build with the GIL, which the model covers, has no such function
 Objects/codeobject.c	182	197	intern_strings	intern_strings(PyObject *tuple)	modelled	codeparts-intern-names	
 Objects/codeobject.c	203	304	intern_constants	intern_constants(PyObject *tuple, int *modified)	todo		
-Objects/codeobject.c	310	346	validate_and_copy_tuple	validate_and_copy_tuple(PyObject *tup)	modelled	codeparts-copy-names	
+Objects/codeobject.c	310	346	validate_and_copy_tuple	validate_and_copy_tuple(PyObject *tup)	todo	codeparts-copy-names	awaiting re-review (one sentence changed: tp_name; the law is the same)
 Objects/codeobject.c	349	373	init_co_cached	init_co_cached(PyCodeObject *self)	modelled	codenames-cached	
 Objects/codeobject.c	381	386	_Py_set_localsplus_info	_Py_set_localsplus_info(int offset, PyObject *name, _PyLocals_Kind kind, PyObject *names, PyObject *kinds)	modelled	codenames-kinds	
 Objects/codeobject.c	389	421	get_localsplus_counts	get_localsplus_counts(PyObject *names, PyObject *kinds, int *pnlocals, int *pncellvars, int *pnfreevars)	modelled	codenames-kinds	
 Objects/codeobject.c	424	443	get_localsplus_names	get_localsplus_names(PyCodeObject *co, _PyLocals_Kind kind, int num)	modelled	codenames-kinds	
-Objects/codeobject.c	446	501	_PyCode_Validate	_PyCode_Validate(struct _PyCodeConstructor *con)	modelled	codeparts-validate	
+Objects/codeobject.c	446	501	_PyCode_Validate	_PyCode_Validate(struct _PyCodeConstructor *con)	todo	codeparts-validate	awaiting re-review (one sentence changed: nlocals is no part of the struct; the law is the same)
 Objects/codeobject.c	511	595	init_code	init_code(PyCodeObject *co, struct _PyCodeConstructor *con)	todo		changed-in-3.15:
 Objects/codeobject.c	598	609	scan_varint	scan_varint(const uint8_t *ptr)	modelled	loctable-numbers	
 Objects/codeobject.c	612	621	scan_signed_varint	scan_signed_varint(const uint8_t *ptr)	modelled	loctable-numbers	
@@ -68,8 +68,8 @@ Objects/codeobject.c	2017	2033	_PyCode_CheckNoInternalState	_PyCode_CheckNoInter
 Objects/codeobject.c	2036	2061	_PyCode_CheckNoExternalState	_PyCode_CheckNoExternalState(PyCodeObject *co, _PyCode_var_counts_t *counts, const char **p_errmsg)	modelled	codecount-checks	
 Objects/codeobject.c	2064	2094	_PyCode_VerifyStateless	_PyCode_VerifyStateless(PyThreadState *tstate, PyCodeObject *co, PyObject *globalnames, PyObject *globalsns, PyObject *builtinsns)	modelled	codecount-stateless	
 Objects/codeobject.c	2098	2121	_PyCode_CheckPureFunction	_PyCode_CheckPureFunction(PyCodeObject *co, const char **p_errmsg)	modelled	codebytes-pure	
-Objects/codeobject.c	2127	2164	code_returns_only_none	code_returns_only_none(PyCodeObject *co)	todo		withdrawn: For `return x in y` or `return x == y` after 192 calls the cache counter in front of the return reads as opcode 253 (254 from call 676 on), for which C reads tables that an ordinary code object does not have; the law and the sentence still say 0, and frame and difftest leave this ordinary case out.; entries were codebytes-only-none
-Objects/codeobject.c	2167	2174	_PyCode_ReturnsOnlyNone	_PyCode_ReturnsOnlyNone(PyCodeObject *co)	todo		withdrawn: Same as code_returns_only_none: the answer 0 is claimed for a hot `return x in y`, where C reads through NULL tables, and the limit does not say so.; entries were codebytes-only-none
+Objects/codeobject.c	2127	2164	code_returns_only_none	code_returns_only_none(PyCodeObject *co)	todo	codebytes-only-none	awaiting re-review (law and statement mended: no answer where a table is missing)
+Objects/codeobject.c	2167	2174	_PyCode_ReturnsOnlyNone	_PyCode_ReturnsOnlyNone(PyCodeObject *co)	todo	codebytes-only-none	awaiting re-review (law and statement mended: no answer where a table is missing)
 Objects/codeobject.c	2180	2191	clear_executors	clear_executors(PyCodeObject *co)	excluded		platform: the body stands in #ifdef _Py_TIER2 (Objects/codeobject.c:2177-2199); only a build with --enable-experimental-jit has it, and the build that the model covers has not
 Objects/codeobject.c	2194	2197	_PyCode_Clear_Executors	_PyCode_Clear_Executors(PyCodeObject *code)	excluded		platform: the body stands in #ifdef _Py_TIER2 (Objects/codeobject.c:2177-2199); only a build with --enable-experimental-jit has it, and the build that the model covers has not
 Objects/codeobject.c	2202	2215	deopt_code	deopt_code(PyCodeObject *code, _Py_CODEUNIT *instructions)	modelled	codebytes-plain	

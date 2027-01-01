@@ -40,14 +40,26 @@ structure Fns where
   getCodeG : ∀ {O S : Type} [DecidableEq O], World O S → Nat → St O S → Except Err O × St O S
   adaptive : ∀ {O S : Type} [DecidableEq O], World O S → Nat → St O S → Except Err O × St O S
   pure : Nat → Option (Option T) → Nat × Option (Option T)
-  onlyNone : (Nat → Nat) → (Int → Unit2) → Nat → Nat → List Bool → Nat
-  onlyNoneC : (Nat → Nat) → (Int → Unit2) → Nat → Nat → List Bool → Nat
-def fns : Fns := ⟨fun c b n l => deopt_ c b n n 0 l, fun W => getCode_ W, fun W => getCodeC_ W, fun W => getCodeG_ W, fun W => adaptive_ W, pure_, onlyNone_, onlyNoneC_⟩
+  unit : Reads → Int → Option Unit2
+  onlyNone : (Nat → Nat) → Reads → Nat → Nat → List Bool → Option Nat
+  onlyNoneC : (Nat → Nat) → Reads → Nat → Nat → List Bool → Option Nat
+def fns : Fns := ⟨fun c b n l => deopt_ c b n n 0 l, fun W => getCode_ W, fun W => getCodeC_ W, fun W => getCodeG_ W, fun W => adaptive_ W, pure_, unit_, onlyNone_, onlyNoneC_⟩
 
-/-- The answer 1 of _PyCode_ReturnsOnlyNone() -/
-def Only (caches : Nat → Nat) (base : Int → Unit2) (len flags : Nat) (consts : List Bool) : Prop :=
-  flags.testBit 5 = false ∧ flags.testBit 7 = false ∧ flags.testBit 8 = false ∧ flags.testBit 9 = false ∧
-  ∀ i : Nat, Starts caches base len i → i < len → (base i).1 = 33 → base ((i : Int) - 1) = (80, 7) ∨ ∃ k, FirstNone consts k ∧ base ((i : Int) - 1) = (81, k)
+/-- The unit as it is used when there is one -/
+def unitOr (base : Int → Option Unit2) (i : Int) : Unit2 := (base i).getD (0, 0)
+/-- co_flags has one of the four bits of generators and coroutines. -/
+def Flagged (flags : Nat) : Prop := flags.testBit 5 = true ∨ flags.testBit 7 = true ∨ flags.testBit 8 = true ∨ flags.testBit 9 = true
+/-- In front of unit i stands None for a return: LOAD_COMMON_CONSTANT 7, or LOAD_CONST with the place of the first None in co_consts. -/
+def NoneBefore (base : Int → Option Unit2) (consts : List Bool) (i : Nat) : Prop := base ((i : Int) - 1) = some (80, 7) ∨ ∃ k, FirstNone consts k ∧ base ((i : Int) - 1) = some (81, k)
+/-- The instruction at unit i is not passed: it cannot be read, or it is a RETURN_VALUE without None in front, which also can be a unit that cannot be read. -/
+def Stop (caches : Nat → Nat) (base : Int → Option Unit2) (len : Nat) (consts : List Bool) (i : Nat) : Prop :=
+  Starts caches (unitOr base) len i ∧ i < len ∧ (base i = none ∨ (unitOr base i).1 = 33 ∧ ¬NoneBefore base consts i)
+/-- r is the answer of _PyCode_ReturnsOnlyNone(): 0 for the flags; 1 when each instruction is passed; else the first one that is not decides: no answer (`none`) when it or the unit in front of its return cannot be read, 0 otherwise. -/
+def Answer (caches : Nat → Nat) (base : Int → Option Unit2) (len flags : Nat) (consts : List Bool) (r : Option Nat) : Prop :=
+  (Flagged flags → r = some 0) ∧
+  (¬Flagged flags → (∀ i, ¬Stop caches base len consts i) → r = some 1) ∧
+  (¬Flagged flags → ∀ i, Stop caches base len consts i → (∀ j, j < i → ¬Stop caches base len consts j) →
+    (base i = none ∨ base ((i : Int) - 1) = none → r = none) ∧ (base i ≠ none → base ((i : Int) - 1) ≠ none → r = some 0))
 
 structure Law (F : Fns) : Prop where
   deopt : ∀ caches base len l, l.length = len → Whole caches base len → Plain caches base len (F.deopt caches base len l)
@@ -62,6 +74,14 @@ structure Law (F : Fns) : Prop where
     (flags.testBit 5 = false → flags.testBit 7 = true ∨ flags.testBit 8 = true → say "coroutines not supported") ∧
     (flags.testBit 5 = false → flags.testBit 7 = false → flags.testBit 8 = false → flags.testBit 9 = true → say "generators not supported") ∧
     (flags.testBit 5 = false → flags.testBit 7 = false → flags.testBit 8 = false → flags.testBit 9 = false → F.pure flags p = (1, p))
-  onlyNone : ∀ caches base len flags consts, (Only caches base len flags consts → F.onlyNone caches base len flags consts = 1) ∧ (¬Only caches base len flags consts → F.onlyNone caches base len flags consts = 0)
-  onlyNoneC : ∀ caches base len flags consts, (Only caches base len flags consts → F.onlyNoneC caches base len flags consts = 1) ∧ (¬Only caches base len flags consts → F.onlyNoneC caches base len flags consts = 0)
+  unit : ∀ R i, let n := (R.raw i).1
+    let a := (R.raw i).2
+    let plain (o : Nat) := F.unit R i = some (if R.strip o = 0 then R.deopt o else R.strip o, a)
+    (n < 233 → F.unit R i = some (R.deopt n, a)) ∧
+    (n = 254 → (∀ e x, R.execs = some e → e a = some x → F.unit R i = some (R.deopt x.1, x.2)) ∧ (R.execs = none ∨ (∃ e, R.execs = some e ∧ e a = none) → F.unit R i = none)) ∧
+    (233 ≤ n → n ≠ 237 → n ≠ 253 → n ≠ 254 → plain n) ∧
+    (n = 237 → (∀ p, R.per = some p → plain (p i)) ∧ (R.per = none → F.unit R i = none)) ∧
+    (n = 253 → (R.lines = none → F.unit R i = none) ∧ ∀ l, R.lines = some l → (l i ≠ 237 → plain (l i)) ∧ (l i = 237 → (∀ p, R.per = some p → plain (p i)) ∧ (R.per = none → F.unit R i = none)))
+  onlyNone : ∀ caches R len flags consts, Answer caches (F.unit R) len flags consts (F.onlyNone caches R len flags consts)
+  onlyNoneC : ∀ caches R len flags consts, Answer caches (F.unit R) len flags consts (F.onlyNoneC caches R len flags consts)
 end PyLean.CoreLibs.Ccd

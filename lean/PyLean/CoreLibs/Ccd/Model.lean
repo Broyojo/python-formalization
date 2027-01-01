@@ -83,19 +83,46 @@ def pure_ (flags : Nat) (p : Option (Option T)) : Nat × Option (Option T) :=
 def noneIndex_ (consts : List Bool) : Nat → Nat → Nat
   | 0, i => i
   | n + 1, i => if consts.getD i false = true then i else noneIndex_ consts n (i + 1)
-/-- The loop over the instructions (:2144-2162) -/
-def onlyLoop_ (caches : Nat → Nat) (base : Int → Unit2) (len nconsts noneIndex : Nat) : Nat → Nat → Nat
-  | 0, _ => 1
+/-- What _Py_GetBaseCodeUnit() reads, for one code object: the tables _PyOpcode_Deopt and DE_INSTRUMENT; the units as they stand; _co_monitoring->lines with the opcode that stood at a place before, and _co_monitoring->per_instruction_opcodes, each `none` when it or _co_monitoring is NULL;
+co_executors, `none` for NULL, with the opcode and argument of the executor in a place, `none` where there is no executor. -/
+structure Reads where
+  deopt : Nat → Nat
+  strip : Nat → Nat
+  raw : Int → Unit2
+  lines : Option (Int → Nat)
+  per : Option (Int → Nat)
+  execs : Option (Nat → Option Unit2)
+/-- _Py_GetBaseCodeUnit() (Python/instrumentation.c:636-674); `none`: there is no answer, since it reads through a pointer that is NULL. -/
+def unit_ (R : Reads) (i : Int) : Option Unit2 :=
+  let inst := R.raw i
+  let opcode := inst.1
+  if opcode < 233 then some (R.deopt opcode, inst.2) else
+  if opcode = 254 then
+    match R.execs with
+    | none => none
+    | some e => (e inst.2).map fun x => (R.deopt x.1, x.2)
+  else
+    let opcode := if opcode = 253 then R.lines.map (· i) else some opcode
+    let opcode := opcode.bind fun o => if o = 237 then R.per.map (· i) else some o
+    opcode.map fun o => (if R.strip o ≠ 0 then R.strip o else R.deopt o, inst.2)
+/-- The loop over the instructions (:2144-2162); `none` when a unit that it asks for has no answer -/
+def onlyLoop_ (caches : Nat → Nat) (base : Int → Option Unit2) (len nconsts noneIndex : Nat) : Nat → Nat → Option Nat
+  | 0, _ => some 1
   | n + 1, i =>
     if i < len then
-      let next := i + (1 + caches (base i).1)
-      if (base i).1 ≠ 33 then onlyLoop_ caches base len nconsts noneIndex n next else
-      let prev := base ((i : Int) - 1)
-      if prev.1 = 80 ∧ prev.2 = 7 then onlyLoop_ caches base len nconsts noneIndex n next else
-      if noneIndex < nconsts ∧ prev.1 = 81 ∧ prev.2 = noneIndex then onlyLoop_ caches base len nconsts noneIndex n next else 0
-    else 1
+      match base i with
+      | none => none
+      | some inst =>
+        let next := i + (1 + caches inst.1)
+        if inst.1 ≠ 33 then onlyLoop_ caches base len nconsts noneIndex n next else
+        match base ((i : Int) - 1) with
+        | none => none
+        | some prev =>
+          if prev.1 = 80 ∧ prev.2 = 7 then onlyLoop_ caches base len nconsts noneIndex n next else
+          if noneIndex < nconsts ∧ prev.1 = 81 ∧ prev.2 = noneIndex then onlyLoop_ caches base len nconsts noneIndex n next else some 0
+    else some 1
 /-- code_returns_only_none() (:2123-2164) and _PyCode_ReturnsOnlyNone() (:2166-2174) -/
-def onlyNone_ (caches : Nat → Nat) (base : Int → Unit2) (len flags : Nat) (consts : List Bool) : Nat :=
-  if (pure_ flags none).1 = 0 then 0 else onlyLoop_ caches base len consts.length (noneIndex_ consts consts.length 0) len 0
-def onlyNoneC_ (caches : Nat → Nat) (base : Int → Unit2) (len flags : Nat) (consts : List Bool) : Nat := onlyNone_ caches base len flags consts
+def onlyNone_ (caches : Nat → Nat) (R : Reads) (len flags : Nat) (consts : List Bool) : Option Nat :=
+  if (pure_ flags none).1 = 0 then some 0 else onlyLoop_ caches (unit_ R) len consts.length (noneIndex_ consts consts.length 0) len 0
+def onlyNoneC_ (caches : Nat → Nat) (R : Reads) (len flags : Nat) (consts : List Bool) : Option Nat := onlyNone_ caches R len flags consts
 end PyLean.CoreLibs.Ccd

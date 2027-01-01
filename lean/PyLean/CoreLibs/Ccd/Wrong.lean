@@ -66,13 +66,32 @@ theorem pure_wrong3 : ¬Law { fns with pure := fun f p => ((pure_ f p).1, p) } :
 theorem pure_wrong4 : ¬Law { fns with pure := fun f p => (match pure_ f p with | (1, _) => (1, p.map fun _ => none) | r => r) } := fun q => absurd (pure_det q 3 (some (some (cs "x")))) (by decide +kernel)
 theorem pure_wrong5 : ¬Law { fns with pure := fun f p => pure_ (if f.testBit 7 then 128 else f) p } := fun q => absurd (pure_det q 0xa0 (some none)) (by decide +kernel)
 
-/-! ### _PyCode_ReturnsOnlyNone() and code_returns_only_none(). Each: a generator passes; any constant is None; each None of co_consts, not only the first; the last unit is not looked at -/
-theorem onlyNone_wrong1 : ¬Law { fns with onlyNone := fun c b n _ cs => onlyNone_ c b n 0 cs } := fun q => absurd (onlyNone_det q caches0 (code [(80, 7), (33, 0)]) 2 32 []) (by decide +kernel)
-theorem onlyNone_wrong2 : ¬Law { fns with onlyNone := fun c b n f cs => onlyNone_ c b n f (List.replicate cs.length true) } := fun q => absurd (onlyNone_det q caches0 (code [(81, 0), (33, 0)]) 2 0 [false, true]) (by decide +kernel)
-theorem onlyNone_wrong3 : ¬Law { fns with onlyNone := fun c b n f cs => onlyNone_ c (fun i => if (b i).1 = 81 ∧ cs[(b i).2]? = some true then (80, 7) else b i) n f cs } := fun q => absurd (onlyNone_det q caches0 (code [(81, 1), (33, 0)]) 2 0 [true, true]) (by decide +kernel)
-theorem onlyNone_wrong4 : ¬Law { fns with onlyNone := fun c b n f cs => onlyNone_ c b (n - 1) f cs } := fun q => absurd (onlyNone_det q caches0 (code [(80, 7), (33, 0), (82, 0), (33, 0)]) 4 0 []) (by decide +kernel)
-theorem onlyNoneC_wrong1 : ¬Law { fns with onlyNoneC := fun c b n _ cs => onlyNone_ c b n 0 cs } := fun q => absurd (onlyNoneC_det q caches0 (code [(80, 7), (33, 0)]) 2 32 []) (by decide +kernel)
-theorem onlyNoneC_wrong2 : ¬Law { fns with onlyNoneC := fun c b n f cs => onlyNone_ c b n f (List.replicate cs.length true) } := fun q => absurd (onlyNoneC_det q caches0 (code [(81, 0), (33, 0)]) 2 0 [false, true]) (by decide +kernel)
-theorem onlyNoneC_wrong3 : ¬Law { fns with onlyNoneC := fun c b n f cs => onlyNone_ c (fun i => if (b i).1 = 81 ∧ cs[(b i).2]? = some true then (80, 7) else b i) n f cs } := fun q => absurd (onlyNoneC_det q caches0 (code [(81, 1), (33, 0)]) 2 0 [true, true]) (by decide +kernel)
-theorem onlyNoneC_wrong4 : ¬Law { fns with onlyNoneC := fun c b n f cs => onlyNone_ c b (n - 1) f cs } := fun q => absurd (onlyNoneC_det q caches0 (code [(80, 7), (33, 0), (82, 0), (33, 0)]) 4 0 []) (by decide +kernel)
+/-- A code object that runs for the first time: no table of monitoring, no executors. No instruction is specialized or instrumented, but a cache entry can have any number. -/
+def R0 (l : List Unit2) : Reads := ⟨fun n => n, fun n => if n = 245 then 33 else 0, code l, none, none, none⟩
+/-- `return x in y` after many calls: CONTAINS_OP (55) with its counter, whose lower byte is the number of INSTRUMENTED_LINE, and RETURN_VALUE -/
+def hot : Reads := R0 [(55, 0), (253, 1), (33, 0)]
+def caches1 (op : Nat) : Nat := if op = 55 then 1 else 0
+theorem hot_none : onlyNone_ caches1 hot 3 3 [] = none := by decide +kernel
+/-- The same function after fewer calls: 244 is no number for which a table is read. -/
+theorem warm_zero : onlyNone_ caches1 (R0 [(55, 0), (244, 1), (33, 0)]) 3 3 [] = some 0 := by decide +kernel
+/-- Without a generator flag, `def f(): pass` -/
+theorem plain_one : onlyNone_ caches1 (R0 [(128, 0), (80, 7), (33, 0)]) 3 3 [] = some 1 := by decide +kernel
+
+/-! ### _Py_GetBaseCodeUnit(), which the two functions call: the unit as it stands; 0 where it has no answer; the numbers of 237 and 253 not looked up; the argument of an executor not taken -/
+theorem unit_wrong1 : ¬Law { fns with unit := fun R i => some (R.raw i) } := fun q => absurd (unit_det q (R0 [(245, 0)]) 0) (by decide +kernel)
+theorem unit_wrong2 : ¬Law { fns with unit := fun R i => some ((unit_ R i).getD (0, 0)) } := fun q => absurd (unit_det q hot 1) (by decide +kernel)
+theorem unit_wrong3 : ¬Law { fns with unit := fun R i => unit_ { R with lines := some fun _ => 0, per := some fun _ => 0 } i } := fun q => absurd (unit_det q { R0 [(253, 0)] with lines := some fun _ => 245 } 0) (by decide +kernel)
+theorem unit_wrong4 : ¬Law { fns with unit := fun R i => (unit_ R i).map fun u => (u.1, (R.raw i).2) } := fun q => absurd (unit_det q { R0 [(254, 3)] with execs := some fun _ => some (81, 1) } 0) (by decide +kernel)
+
+/-! ### _PyCode_ReturnsOnlyNone() and code_returns_only_none(). Each: a generator passes; any constant is None; each None of co_consts, not only the first; the last unit is not looked at; 0 where the unit in front of a return cannot be read -/
+theorem onlyNone_wrong1 : ¬Law { fns with onlyNone := fun c R n _ cs => onlyNone_ c R n 0 cs } := fun q => absurd (onlyNone_det q caches0 (R0 [(80, 7), (33, 0)]) 2 32 []) (by decide +kernel)
+theorem onlyNone_wrong2 : ¬Law { fns with onlyNone := fun c R n f cs => onlyNone_ c R n f (List.replicate cs.length true) } := fun q => absurd (onlyNone_det q caches0 (R0 [(81, 0), (33, 0)]) 2 0 [false, true]) (by decide +kernel)
+theorem onlyNone_wrong3 : ¬Law { fns with onlyNone := fun c R n f cs => onlyNone_ c { R with raw := fun i => if (R.raw i).1 = 81 ∧ cs[(R.raw i).2]? = some true then (80, 7) else R.raw i } n f cs } := fun q => absurd (onlyNone_det q caches0 (R0 [(81, 1), (33, 0)]) 2 0 [true, true]) (by decide +kernel)
+theorem onlyNone_wrong4 : ¬Law { fns with onlyNone := fun c R n f cs => onlyNone_ c R (n - 1) f cs } := fun q => absurd (onlyNone_det q caches0 (R0 [(80, 7), (33, 0), (82, 0), (33, 0)]) 4 0 []) (by decide +kernel)
+theorem onlyNone_wrong5 : ¬Law { fns with onlyNone := fun c R n f cs => some ((onlyNone_ c R n f cs).getD 0) } := fun q => absurd (onlyNone_det q caches1 hot 3 3 []) (by decide +kernel)
+theorem onlyNoneC_wrong1 : ¬Law { fns with onlyNoneC := fun c R n _ cs => onlyNone_ c R n 0 cs } := fun q => absurd (onlyNoneC_det q caches0 (R0 [(80, 7), (33, 0)]) 2 32 []) (by decide +kernel)
+theorem onlyNoneC_wrong2 : ¬Law { fns with onlyNoneC := fun c R n f cs => onlyNone_ c R n f (List.replicate cs.length true) } := fun q => absurd (onlyNoneC_det q caches0 (R0 [(81, 0), (33, 0)]) 2 0 [false, true]) (by decide +kernel)
+theorem onlyNoneC_wrong3 : ¬Law { fns with onlyNoneC := fun c R n f cs => onlyNone_ c { R with raw := fun i => if (R.raw i).1 = 81 ∧ cs[(R.raw i).2]? = some true then (80, 7) else R.raw i } n f cs } := fun q => absurd (onlyNoneC_det q caches0 (R0 [(81, 1), (33, 0)]) 2 0 [true, true]) (by decide +kernel)
+theorem onlyNoneC_wrong4 : ¬Law { fns with onlyNoneC := fun c R n f cs => onlyNone_ c R (n - 1) f cs } := fun q => absurd (onlyNoneC_det q caches0 (R0 [(80, 7), (33, 0), (82, 0), (33, 0)]) 4 0 []) (by decide +kernel)
+theorem onlyNoneC_wrong5 : ¬Law { fns with onlyNoneC := fun c R n f cs => some ((onlyNone_ c R n f cs).getD 0) } := fun q => absurd (onlyNoneC_det q caches1 hot 3 3 []) (by decide +kernel)
 end PyLean.CoreLibs.Ccd.Wrong
