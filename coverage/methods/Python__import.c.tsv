@@ -24,18 +24,18 @@ Python/import.c	441	451	PyImport_AddModuleRef	PyImport_AddModuleRef(const char *
 Python/import.c	455	488	PyImport_AddModuleObject	PyImport_AddModuleObject(PyObject *name)	modelled	impmod-add	
 Python/import.c	492	501	PyImport_AddModule	PyImport_AddModule(const char *name)	modelled	impmod-add	
 Python/import.c	510	526	remove_module	remove_module(PyThreadState *tstate, PyObject *name)	modelled	impmod-remove	
-Python/import.c	534	537	_PyImport_GetNextModuleIndex	_PyImport_GetNextModuleIndex(void)	todo		
-Python/import.c	546	554	_get_module_index_from_def	_get_module_index_from_def(PyModuleDef *def)	todo		
-Python/import.c	557	575	_set_module_index	_set_module_index(PyModuleDef *def, Py_ssize_t index)	todo		
-Python/import.c	578	590	_modules_by_index_check	_modules_by_index_check(PyInterpreterState *interp, Py_ssize_t index)	todo		
-Python/import.c	593	600	_modules_by_index_get	_modules_by_index_get(PyInterpreterState *interp, Py_ssize_t index)	todo		
-Python/import.c	603	622	_modules_by_index_set	_modules_by_index_set(PyInterpreterState *interp, Py_ssize_t index, PyObject *module)	todo		
-Python/import.c	625	633	_modules_by_index_clear_one	_modules_by_index_clear_one(PyInterpreterState *interp, Py_ssize_t index)	todo		
-Python/import.c	637	645	PyState_FindModule	PyState_FindModule(PyModuleDef* module)	todo		
-Python/import.c	652	667	_PyState_AddModule	_PyState_AddModule(PyThreadState *tstate, PyObject* module, PyModuleDef* def)	todo		
-Python/import.c	670	697	PyState_AddModule	PyState_AddModule(PyObject* module, PyModuleDef* def)	todo		
-Python/import.c	700	711	PyState_RemoveModule	PyState_RemoveModule(PyModuleDef* def)	todo		
-Python/import.c	716	744	_PyImport_ClearModulesByIndex	_PyImport_ClearModulesByIndex(PyInterpreterState *interp)	todo		
+Python/import.c	534	537	_PyImport_GetNextModuleIndex	_PyImport_GetNextModuleIndex(void)	todo	modindex-list	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	546	554	_get_module_index_from_def	_get_module_index_from_def(PyModuleDef *def)	todo	modindex-list	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	557	575	_set_module_index	_set_module_index(PyModuleDef *def, Py_ssize_t index)	todo	modindex-list	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	578	590	_modules_by_index_check	_modules_by_index_check(PyInterpreterState *interp, Py_ssize_t index)	todo	modindex-list	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	593	600	_modules_by_index_get	_modules_by_index_get(PyInterpreterState *interp, Py_ssize_t index)	todo	modindex-list	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	603	622	_modules_by_index_set	_modules_by_index_set(PyInterpreterState *interp, Py_ssize_t index, PyObject *module)	todo	modindex-list	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	625	633	_modules_by_index_clear_one	_modules_by_index_clear_one(PyInterpreterState *interp, Py_ssize_t index)	todo	modindex-list	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	637	645	PyState_FindModule	PyState_FindModule(PyModuleDef* module)	todo	modindex-state	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	652	667	_PyState_AddModule	_PyState_AddModule(PyThreadState *tstate, PyObject* module, PyModuleDef* def)	todo	modindex-state	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	670	697	PyState_AddModule	PyState_AddModule(PyObject* module, PyModuleDef* def)	todo	modindex-state	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	700	711	PyState_RemoveModule	PyState_RemoveModule(PyModuleDef* def)	todo	modindex-state	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	716	744	_PyImport_ClearModulesByIndex	_PyImport_ClearModulesByIndex(PyInterpreterState *interp)	todo	modindex-list	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	914	924	_PyImport_ResolveNameWithPackageContext	_PyImport_ResolveNameWithPackageContext(const char *name)	todo		changed-in-3.15:
 Python/import.c	927	932	_PyImport_SwapPackageContext	_PyImport_SwapPackageContext(const char *newcontext)	todo		changed-in-3.15:
 Python/import.c	936	939	_PyImport_GetDLOpenFlags	_PyImport_GetDLOpenFlags(PyInterpreterState *interp)	modelled	impstate-default	

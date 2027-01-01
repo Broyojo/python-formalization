@@ -95,6 +95,7 @@ import PyLean.CoreLibs.Imf
 import PyLean.CoreLibs.Ime
 import PyLean.CoreLibs.Imr
 import PyLean.CoreLibs.Iml
+import PyLean.CoreLibs.Imx
 import PyLean.CoreLibs.SubprocMod
 import PyLean.CoreLibs.PstatsMod
 import PyLean.CoreLibs.ProfMod
@@ -179,6 +180,6 @@ def entries : List Entry :=
   EmailMod.entries ++
   EmailRest.entries ++
   SubprocMod.entries ++ PstatsMod.entries ++ ProfMod.entries ++ TraceMod.entries ++ SymMod.entries ++ LsprofMod.entries ++ SelectMod.entries ++ SockServMod.entries ++ ThreadMod.entries ++ FutMod.entries ++ NetMod.entries ++ ValMod.entries ++
-  Easy.entries ++ Blt.entries ++ Mobj.entries ++ Dsc.entries ++ Fnc.entries ++ Hamt.entries ++ Cvar.entries ++ Wkr.entries ++ Uni.entries ++ Gal.entries ++ Sml.entries ++ Cll.entries ++ Tva.entries ++ Tal.entries ++ Osv.entries ++ Oat.entries ++ Exs.entries ++ Exm.entries ++ Unr.entries ++ Syn.entries ++ Tbo.entries ++ Tbp.entries ++ Tbd.entries ++ Gta.entries ++ Gkw.entries ++ Smb.entries ++ Msp.entries ++ Bvl.entries ++ Flp.entries ++ Frm.entries ++ Mdf.entries ++ Gcl.entries ++ Slt.entries ++ Mnw.entries ++ Lct.entries ++ Ckc.entries ++ Cwx.entries ++ Cln.entries ++ Ccd.entries ++ Cst.entries ++ Cin.entries ++ Cmk.entries ++ Cnw.entries ++ Cdl.entries ++ Sya.entries ++ Syh.entries ++ Syg.entries ++ Syw.entries ++ Syo.entries ++ Sau.entries ++ Stf.entries ++ Sfr.entries ++ Sqa.entries ++ Sag.entries ++ Sin.entries ++ Imd.entries ++ Imw.entries ++ Imf.entries ++ Ime.entries ++ Imr.entries ++ Iml.entries
+  Easy.entries ++ Blt.entries ++ Mobj.entries ++ Dsc.entries ++ Fnc.entries ++ Hamt.entries ++ Cvar.entries ++ Wkr.entries ++ Uni.entries ++ Gal.entries ++ Sml.entries ++ Cll.entries ++ Tva.entries ++ Tal.entries ++ Osv.entries ++ Oat.entries ++ Exs.entries ++ Exm.entries ++ Unr.entries ++ Syn.entries ++ Tbo.entries ++ Tbp.entries ++ Tbd.entries ++ Gta.entries ++ Gkw.entries ++ Smb.entries ++ Msp.entries ++ Bvl.entries ++ Flp.entries ++ Frm.entries ++ Mdf.entries ++ Gcl.entries ++ Slt.entries ++ Mnw.entries ++ Lct.entries ++ Ckc.entries ++ Cwx.entries ++ Cln.entries ++ Ccd.entries ++ Cst.entries ++ Cin.entries ++ Cmk.entries ++ Cnw.entries ++ Cdl.entries ++ Sya.entries ++ Syh.entries ++ Syg.entries ++ Syw.entries ++ Syo.entries ++ Sau.entries ++ Stf.entries ++ Sfr.entries ++ Sqa.entries ++ Sag.entries ++ Sin.entries ++ Imd.entries ++ Imw.entries ++ Imf.entries ++ Ime.entries ++ Imr.entries ++ Iml.entries ++ Imx.entries
 
 end PyLean.CoreLibs
