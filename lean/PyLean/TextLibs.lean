@@ -274,6 +274,7 @@ import PyLean.TextLibs.Aio.ToolsEntries
 import PyLean.TextLibs.Aio.ProEntries
 import PyLean.TextLibs.Tls.SockEntries
 import PyLean.TextLibs.Cma.Entries
+import PyLean.TextLibs.Pty.Entries
 import PyLean.TextLibs.Aio.SmallEntries
 import PyLean.TextLibs.Aio.GraphEntries
 
@@ -1909,7 +1910,7 @@ def laterEntries : List Entry :=
   gpEntries ++ ckEntries ++ zgEntries ++ emEntries ++ emHvEntries ++ emAddrEntries ++ emUtilEntries ++ hpEntries ++ ppEntries ++ domBuilderEntries ++ domPullEntries ++ reTplEntries ++ plGlobEntries ++ xbEntries ++ bdEntries ++ pdbEntries ++ dtEntries ++ pydEntries ++ EtC.etcEntries ++ utEntries ++ pydEntriesB ++ osEntries ++ utUtilEntries ++ utRestEntries ++ xrEntries ++ utRunnerEntries ++ utMainEntries ++ utAsyncEntries ++ utMockEntries ++ utKallEntries ++ xrWireEntries ++ xsEntries ++ utSetupEntries ++ utChecksEntries ++ utCallsEntries ++ utAwaitsEntries ++ utDictPatchEntries ++ utMagicEntries ++ utThreadingEntries ++ imEntries ++ utNcEntries ++ utPatchEntries ++ utAutoEntries ++ utOpenEntries ++ slEntries ++ hsEntries ++ poEntries ++ ftEntries ++ svEntries ++ tmEntries ++ fiEntries ++ sxEntries ++ pmEntries ++ skEntries ++ whEntries
 /-- The third part, for the same reason; it stands at the end of the chain of `entries`, and new lists go to the end of this one. -/
 def lastEntries : List Entry :=
-  aioScopesEntries ++ aioSmallEntries ++ aioGraphEntries ++ aioBaseEntries ++ aioServeEntries ++ aioConnEntries ++ aioDialEntries ++ aioStagEntries ++ aioTrSockEntries ++ aioSubprocEntries ++ aioBaseSubEntries ++ aioSelectEntries ++ aioWireEntries ++ aioUnixEntries ++ aioSslEntries ++ aioReplEntries ++ aioToolsEntries ++ aioProEntries ++ tlsEntries ++ tlsSockEntries ++ dbmDumbEntries ++ dbmLiteEntries ++ dbmWhichEntries ++ cmaEntries
+  aioScopesEntries ++ aioSmallEntries ++ aioGraphEntries ++ aioBaseEntries ++ aioServeEntries ++ aioConnEntries ++ aioDialEntries ++ aioStagEntries ++ aioTrSockEntries ++ aioSubprocEntries ++ aioBaseSubEntries ++ aioSelectEntries ++ aioWireEntries ++ aioUnixEntries ++ aioSslEntries ++ aioReplEntries ++ aioToolsEntries ++ aioProEntries ++ tlsEntries ++ tlsSockEntries ++ dbmDumbEntries ++ dbmLiteEntries ++ dbmWhichEntries ++ cmaEntries ++ ptyEntries
 
 def entries : List Entry := [
   { id := "textlibs-struct-int-round-trip", pyFile := "Modules/_struct.c", pyFns := structIntFns
