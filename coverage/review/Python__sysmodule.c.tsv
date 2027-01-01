@@ -1,7 +1,7 @@
 file	line	name	verdict	mirror	property	settled	reason
-Python/sysmodule.c	80	PySys_GetAttr	HOLLOW	yes	no	yes	The frame says that %T is the name of a type with its module, which is false for the usual wrong names: for 1, None and b'x' the text has 'int', 'NoneType', 'bytes' (module left out for builtins and __main__); the law itself is right.
+Python/sysmodule.c	80	PySys_GetAttr	FAITHFUL	yes	yes	yes	Type check before the dict, missing name, raising search and NULL dict are in the law; the sentence on %T is right for builtins, main, nested, local and static types (run).
 Python/sysmodule.c	102	PySys_GetAttrString	FAITHFUL	yes	yes	yes	NULL dict, error of the str, error of the search, missing name with its text, and the value agree with the source.
-Python/sysmodule.c	118	PySys_GetOptionalAttr	HOLLOW	yes	no	yes	The same false sentence on %T as for PySys_GetAttr: the TypeError for 1 or None names 'int' or 'NoneType' without a module; the law itself is right.
+Python/sysmodule.c	118	PySys_GetOptionalAttr	FAITHFUL	yes	yes	yes	1, 0 and -1 with the value and the exception are fixed, TypeError also without a dict; the sentence on %T is corrected and right.
 Python/sysmodule.c	137	PySys_GetOptionalAttrString	FAITHFUL	yes	yes	yes	Return value, stored value and exception agree with the source in each case.
 Python/sysmodule.c	149	PySys_GetObject	FAITHFUL	yes	yes	yes	The exception of before is put aside and restored, and one of the search goes to the unraisable hook with the right text.
 Python/sysmodule.c	170	sys_set_object	FAITHFUL	yes	yes	yes	NULL key, NULL dict, removal and storing agree with the source, in this order.
@@ -9,7 +9,7 @@ Python/sysmodule.c	192	_PySys_SetAttr	FAITHFUL	yes	yes	yes	Has its own clause wi
 Python/sysmodule.c	199	sys_set_object_str	FAITHFUL	yes	yes	yes	Interning only with a value, the error of the str and the cases of sys_set_object() agree with the source.
 Python/sysmodule.c	209	PySys_SetObject	FAITHFUL	yes	yes	yes	Has its own clause with all cases of sys_set_object_str(), and the body is that call.
 Python/sysmodule.c	216	_PySys_ClearAttrString	FAITHFUL	yes	yes	yes	The line comes before, None is stored under an interned str, errors give -1, and the missing dict is named as having no answer.
-Python/sysmodule.c	586	sys_breakpointhook	HOLLOW	yes	no	yes	Py_GETENV() gives NULL under -E and -I, so with PYTHONBREAKPOINT=0 and python -E the hook still calls pdb.set_trace, while model, law and statement say that '0' gives None; the case is left out silently.
+Python/sysmodule.c	586	sys_breakpointhook	FAITHFUL	yes	yes	yes	The law reads the variable through Py_GETENV() with the ignore flag; -E, -I, unset, empty, 0, 00, dotted, leading dot, missing module or attribute and warnings as errors agree (run).
 Python/sysmodule.c	685	sys_displayhook_unencodable	FAITHFUL	yes	yes	yes	Order of encoding, repr, encode, buffer, write or decode with their errors agrees, and the NULL after a failed decode is named.
 Python/sysmodule.c	752	sys_displayhook	FAITHFUL	yes	yes	yes	None, builtins missing, both settings of _, stdout missing or None, the writes and the fallback agree with the source in this order.
 Python/sysmodule.c	827	sys_excepthook_impl	FAITHFUL	yes	yes	yes	The body is one call, whose arguments and the answer None are fixed by the law.
@@ -24,8 +24,8 @@ Python/sysmodule.c	978	sys_getfilesystemencodeerrors_impl	FAITHFUL	yes	yes	yes	A
 Python/sysmodule.c	1005	sys_intern_impl	FAITHFUL	yes	yes	yes	Exact str handed to InternMortal and its answer returned; a subclass (StrEnum too) gives the TypeError with the name cut after 400 bytes; confirmed by runs.
 Python/sysmodule.c	1032	sys__is_interned_impl	FAITHFUL	yes	yes	yes	One field of the str, 0 is false; confirmed for a new, an interned and a subclass str.
 Python/sysmodule.c	1050	sys__is_immortal_impl	FAITHFUL	yes	yes	yes	One call, its answer handed on.
-Python/sysmodule.c	1315	sys_setswitchinterval_impl	FAITHFUL	yes	yes	yes	Check for <= 0.0, product in binary64 and cut to microseconds are exact; NaN, infinity and 2^64 or more are undefined conversions in C and named.
-Python/sysmodule.c	1335	sys_getswitchinterval_impl	FAITHFUL	yes	yes	yes	1e-6 * n in binary64 is exact; 0.1 reads back as 0.09999999999999999, as the entry allows.
+Python/sysmodule.c	1315	sys_setswitchinterval_impl	FAITHFUL	yes	yes	yes	Check, binary64 product, cut and store are fixed; NO ANSWER covers only the conversions that C leaves undefined, and the new sentence on Windows is right.
+Python/sysmodule.c	1335	sys_getswitchinterval_impl	FAITHFUL	yes	yes	yes	The product 1e-6 * n in binary64 with the exact constant is fixed; easy body.
 Python/sysmodule.c	1355	sys_setrecursionlimit_impl	FAITHFUL	yes	yes	yes	Both refusals with texts and order, and the new limit with the kept depth of each thread, are fixed.
 Python/sysmodule.c	1395	sys_set_coroutine_origin_tracking_depth_impl	FAITHFUL	yes	yes	yes	Negative depth refused with its text and no change, else stored; confirmed.
 Python/sysmodule.c	1411	sys_get_coroutine_origin_tracking_depth_impl	FAITHFUL	yes	yes	yes	One field of the thread.
@@ -34,28 +34,54 @@ Python/sysmodule.c	1845	sys_setdlopenflags_impl	FAITHFUL	yes	yes	yes	Stores any 
 Python/sysmodule.c	1863	sys_getdlopenflags_impl	FAITHFUL	yes	yes	yes	One field.
 Python/sysmodule.c	1903	sys_get_int_max_str_digits_impl	FAITHFUL	yes	yes	yes	The limit for ints, not the one of the configuration.
 Python/sysmodule.c	1922	sys_set_int_max_str_digits_impl	FAITHFUL	yes	yes	yes	Hands on the failure or gives None; confirmed for 0, 639, 640, INT_MAX, negative and a lost sys.flags.
-Python/sysmodule.c	1932	_PySys_GetSizeOf	FAITHFUL	yes	yes	yes	Each step with its failure, the negative size, the missing method and the pre-header condition are fixed; what the pre-header measures is left to its callee (note).
-Python/sysmodule.c	1983	sys_getsizeof	HOLLOW	yes	no	yes	The body begins with PyArg_ParseTupleAndKeywords("O|O:getsizeof", {"object", "default"}), which the mirror leaves out: a function that calls its keyword dflt passes the law though getsizeof(x, default=0) is ordinary, and the TypeErrors of getsizeof() and getsizeof(1, dflt=3) are not stated.
+Python/sysmodule.c	1932	_PySys_GetSizeOf	FAITHFUL	yes	yes	yes	Every step and its failure is in the law, static types included; the sentence on the pre-header agrees with runs for list, int, slots, dict and weakref classes.
+Python/sysmodule.c	1983	sys_getsizeof	FAITHFUL	yes	yes	yes	Format and both keywords are now arguments of the parse step in the law; the refusals, the short call, both ways to give a default and what it swallows agree with the runs.
 Python/sysmodule.c	2029	sys_getrefcount_impl	FAITHFUL	yes	yes	yes	One field of the object, handed on.
 Python/sysmodule.c	3158	get_warnoptions	FAITHFUL	yes	yes	yes	Same list, or a new one stored in the place of nothing or another object, with each failure in order.
-Python/sysmodule.c	3188	PySys_ResetWarnOptions	FAITHFUL	yes	yes	yes	Both states of the thread, the dropped exception of the lookup and the emptied same list are fixed; confirmed for a list and a tuple.
+Python/sysmodule.c	3188	PySys_ResetWarnOptions	FAITHFUL	yes	yes	yes	All branches are fixed; the added sentence that PyList_SetSlice() can fail for lack of memory is wrong, as emptying a list never fails, but touches no ordinary input (note).
 Python/sysmodule.c	3209	_PySys_AddWarnOptionWithError	FAITHFUL	yes	yes	yes	The list of get_warnoptions(), then the append, with -1 for either failure.
 Python/sysmodule.c	3225	PySys_AddWarnOptionUnicode	FAITHFUL	yes	yes	yes	Same effect, and each exception is dropped.
 Python/sysmodule.c	3238	PySys_AddWarnOption	FAITHFUL	yes	yes	yes	Kept text without a thread state, the exception of the str stays set, else handed on; confirmed with the number 0x110000.
-Python/sysmodule.c	3258	PySys_HasWarnOptions	FAITHFUL	yes	yes	yes	1 only for a list with an item, 0 for a tuple, None or nothing, and no list is made; confirmed.
+Python/sysmodule.c	3258	PySys_HasWarnOptions	FAITHFUL	yes	yes	yes	1 only for a list with an item, 0 else, and the exception of the lookup is dropped; no list is made.
 Python/sysmodule.c	3273	get_xoptions	FAITHFUL	yes	yes	yes	Same dict, or a new one stored in the place of nothing or another object, with each failure in order.
 Python/sysmodule.c	3304	_PySys_AddXOptionWithError	FAITHFUL	yes	yes	yes	First = divides, True without one, empty name and value, order of the failures; confirmed for a, a=1, b=, =x, =, the empty text and c=d=e.
 Python/sysmodule.c	3348	PySys_AddXOption	FAITHFUL	yes	yes	yes	Kept text without a thread state; all exceptions dropped; confirmed with the number 0x110000.
 Python/sysmodule.c	3363	PySys_GetXOptions	FAITHFUL	yes	yes	yes	get_xoptions() itself; the borrowed reference is named.
-Python/sysmodule.c	3521	sys_set_flag	FAITHFUL	yes	yes	yes	Exactly one place of one object changes.
-Python/sysmodule.c	3532	_PySys_SetFlagObj	FAITHFUL	yes	yes	yes	New object with all fields copied but one, stored in sys, the old one untouched; too few items are named as undefined.
-Python/sysmodule.c	3571	_PySys_SetFlagInt	FAITHFUL	yes	yes	yes	The int is made first, then _PySys_SetFlagObj() with the same place.
-Python/sysmodule.c	4583	sys_pyfile_write_unicode	FAITHFUL	yes	yes	yes	NULL file, failure and success of write() are fixed with the exception.
-Python/sysmodule.c	4597	sys_pyfile_write	FAITHFUL	yes	yes	yes	NULL file before the bytes are looked at, UnicodeDecodeError without a write(), then write().
-Python/sysmodule.c	4643	sys_write	HOLLOW	yes	no	yes	The law admits the body without the _PyErr_Clear() of line 4654: the operations of World do not get the exception that is set, so calling write("... truncated") with the first failure still set passes, though CPython would then turn that call into a SystemError and send the mark to the stream of C too; "is not set in between" has no conjunct.
-Python/sysmodule.c	4667	PySys_WriteStdout	FAITHFUL	yes	yes	yes	One call of sys_write() with stdout twice; the law names both the key and the stream.
-Python/sysmodule.c	4677	PySys_WriteStderr	FAITHFUL	yes	yes	yes	One call of sys_write() with stderr twice; the law names both the key and the stream.
-Python/sysmodule.c	4687	sys_format	FAITHFUL	yes	yes	yes	Dropped formatting failure, the whole str, the fallback with its own failure and the restored exception are fixed; "is not set in between" has no conjunct (note).
-Python/sysmodule.c	4710	PySys_FormatStdout	FAITHFUL	yes	yes	yes	One call of sys_format() with stdout twice; the law names both the key and the stream.
-Python/sysmodule.c	4720	PySys_FormatStderr	FAITHFUL	yes	yes	yes	One call of sys_format() with stderr twice; the law names both the key and the stream.
+Python/sysmodule.c	3521	sys_set_flag	FAITHFUL	yes	yes	yes	The item at pos is replaced and nothing else changes; easy body.
+Python/sysmodule.c	3532	_PySys_SetFlagObj	FAITHFUL	yes	yes	yes	The new object has all 22 items with one changed, the old one stays (run), and each failure comes out; NO ANSWER names short objects and objects that are no tuple.
+Python/sysmodule.c	3571	_PySys_SetFlagInt	FAITHFUL	yes	yes	yes	The int is made, its failure comes out, and the call with this int is fixed.
+Python/sysmodule.c	4583	sys_pyfile_write_unicode	FAITHFUL	yes	yes	yes	NULL, success and failure are fixed, with the exception that is set handed to write().
+Python/sysmodule.c	4597	sys_pyfile_write	FAITHFUL	yes	yes	yes	NULL before the bytes are looked at, decoding failure, then write(), each with the exception that is set.
+Python/sysmodule.c	4643	sys_write	FAITHFUL	yes	yes	yes	write() for the mark is asked with no exception set, so a body without _PyErr_Clear() is refused (sysWrite_wrong5); 999 to 1001 bytes and a failing first, second or both writes agree (run).
+Python/sysmodule.c	4667	PySys_WriteStdout	FAITHFUL	yes	yes	yes	sys_write() with the key stdout and the C stream stdout for all arguments; easy body.
+Python/sysmodule.c	4677	PySys_WriteStderr	FAITHFUL	yes	yes	yes	sys_write() with the key stderr and the C stream stderr for all arguments; easy body.
+Python/sysmodule.c	4687	sys_format	FAITHFUL	yes	yes	yes	Formatting failure, missing file, failing write and text without UTF-8 are fixed, and PyUnicode_AsUTF8() is asked with no exception set, so the clear is in the law.
+Python/sysmodule.c	4710	PySys_FormatStdout	FAITHFUL	yes	yes	yes	sys_format() with the key stdout and the C stream stdout for all arguments; easy body.
+Python/sysmodule.c	4720	PySys_FormatStderr	FAITHFUL	yes	yes	yes	sys_format() with the key stderr and the C stream stderr for all arguments; easy body.
 Python/sysmodule.c	4731	_PySys_SetIntMaxStrDigits	FAITHFUL	yes	yes	yes	Refusal below 640 except 0 with its text, sys.flags first at place 17, and both limits only after that succeeded.
+Python/sysmodule.c	231	should_audit	FAITHFUL	yes	yes	yes	Law fixes the result by both kinds of hooks and for NULL; DTrace is excluded by name.
+Python/sysmodule.c	245	sys_audit_tstate	FAITHFUL	yes	yes	yes	Result/Ends/CRun/PRun fix order, arguments, tracing, __cantrace__, the exception put aside and every exit; the run-time sentences agree with 3.15.2.
+Python/sysmodule.c	372	_PySys_Audit	FAITHFUL	yes	yes	yes	Thin wrapper with its own full law over the given thread state; lost exception, lost arguments and a missing NULL check are refuted.
+Python/sysmodule.c	383	PySys_Audit	FAITHFUL	yes	yes	yes	Thin wrapper with its own full law over the current thread state; three wrong versions are refuted.
+Python/sysmodule.c	394	PySys_AuditTuple	FAITHFUL	yes	yes	yes	NULL, a tuple or subclass, and a non-tuple with the uncut TypeError text are each fixed.
+Python/sysmodule.c	414	_PySys_ClearAuditHooks	FAITHFUL	yes	yes	yes	Both guards, the -v line, the event, the dropped exception and the emptied chain are fixed in order.
+Python/sysmodule.c	453	add_audit_hook_entry_unlocked	FAITHFUL	yes	yes	yes	The walk to the last item is mirrored and proved to append, also to an empty chain.
+Python/sysmodule.c	469	PySys_AddAuditHook	FAITHFUL	yes	yes	yes	Uninitialized and threadless calls, RuntimeError swallowed as 0, other refusals, no memory and the append are all fixed.
+Python/sysmodule.c	523	sys_addaudithook_impl	FAITHFUL	yes	yes	yes	Event first, any Exception swallowed, other BaseException out, list made for the first hook, append at the end; agrees with runs.
+Python/sysmodule.c	566	sys_audit_impl	FAITHFUL	yes	yes	yes	Early None, the tuple passed on unwrapped, a raising hook and None otherwise are fixed; argument parsing is named as outside.
+Python/sysmodule.c	1073	call_trampoline	FAITHFUL	yes	yes	yes	The callee, the three arguments, all eight event names and None for NULL are fixed.
+Python/sysmodule.c	1087	profile_trampoline	FAITHFUL	yes	yes	yes	Success gives 0, a raising callback resets the profile function and gives -1, with the state handed through the setter.
+Python/sysmodule.c	1102	trace_trampoline	FAITHFUL	yes	yes	yes	Choice of callback, NULL f_trace, None or another answer, and the reset of both on an error are fixed; a refusing audit hook was confirmed by a run.
+Python/sysmodule.c	1146	sys_settrace	FAITHFUL	yes	yes	yes	None gives NULL and NULL, another object the trace trampoline; None or the setter's exception is returned.
+Python/sysmodule.c	1177	sys__settraceallthreads	FAITHFUL	yes	yes	yes	Same law with the setter for all threads and the trace trampoline.
+Python/sysmodule.c	1204	sys_gettrace_impl	FAITHFUL	yes	yes	yes	Easy body: the stored object itself or None, with no state change.
+Python/sysmodule.c	1228	sys_setprofile	FAITHFUL	yes	yes	yes	None gives NULL and NULL, another object the profile trampoline; None or the setter's exception is returned.
+Python/sysmodule.c	1259	sys__setprofileallthreads	FAITHFUL	yes	yes	yes	Same law with the setter for all threads and the profile trampoline.
+Python/sysmodule.c	1286	sys_getprofile_impl	FAITHFUL	yes	yes	yes	Easy body: the stored object itself or None, with no state change.
+Python/sysmodule.c	1439	sys_set_asyncgen_hooks	FAITHFUL	yes	yes	yes	Parsing with format and names, check order and both texts, absent/None/callable, set order and restoration of the finalizer are fixed and agree with runs.
+Python/sysmodule.c	1511	sys_get_asyncgen_hooks_impl	FAITHFUL	yes	yes	yes	A new object with firstiter as item 0 and finalizer as item 1, None for NULL, and the failure of its making are fixed.
+Python/sysmodule.c	2105	sys__getframe_impl	FAITHFUL	yes	yes	yes	Frame chosen by its number among complete frames, error text without an event, the event with the frame, a refusal and the same object returned are fixed.
+Python/sysmodule.c	2144	sys__current_frames_impl	FAITHFUL	yes	yes	yes	One-call body: the answer, exception and state of _PyThread_CurrentFrames() are handed on; three wrong versions are refuted.
+Python/sysmodule.c	2160	sys__current_exceptions_impl	FAITHFUL	yes	yes	yes	One-call body: the answer, exception and state of _PyThread_CurrentExceptions() are handed on; one English sentence on threads without a frame is only noted.
+Python/sysmodule.c	2181	sys_call_tracing_impl	FAITHFUL	yes	yes	yes	One-call body: func and args in this order, with answer, exception and state handed on.
+Python/sysmodule.c	2609	sys__getframemodulename_impl	FAITHFUL	yes	yes	yes	Event with depth first, complete frames only, None for each missing thing and the dropped exception are fixed; agrees with runs.
