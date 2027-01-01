@@ -101,8 +101,8 @@ Python/sysmodule.c	3015	3036	list_stdlib_module_names	list_stdlib_module_names(v
 Python/sysmodule.c	3065	3082	_alloc_preinit_entry	_alloc_preinit_entry(const wchar_t *value)	modelled	sysargv-preinit	
 Python/sysmodule.c	3085	3104	_append_preinit_entry	_append_preinit_entry(_Py_PreInitEntry *optionlist, const wchar_t *value)	modelled	sysargv-preinit	
 Python/sysmodule.c	3107	3118	_clear_preinit_entries	_clear_preinit_entries(_Py_PreInitEntry *optionlist)	modelled	sysargv-preinit	
-Python/sysmodule.c	3122	3136	_PySys_ReadPreinitWarnOptions	_PySys_ReadPreinitWarnOptions(PyWideStringList *options)	todo	sysargv-read	awaiting re-review: both static lists are in the state now; the law says which one is read and emptied and that the other is unchanged
-Python/sysmodule.c	3140	3154	_PySys_ReadPreinitXOptions	_PySys_ReadPreinitXOptions(PyConfig *config)	todo	sysargv-read	awaiting re-review: both static lists are in the state now; the law says which one is read and emptied and that the other is unchanged
+Python/sysmodule.c	3122	3136	_PySys_ReadPreinitWarnOptions	_PySys_ReadPreinitWarnOptions(PyWideStringList *options)	modelled	sysargv-read	
+Python/sysmodule.c	3140	3154	_PySys_ReadPreinitXOptions	_PySys_ReadPreinitXOptions(PyConfig *config)	modelled	sysargv-read	
 Python/sysmodule.c	3158	3186	get_warnoptions	get_warnoptions(PyThreadState *tstate)	modelled	sysoptions-get	
 Python/sysmodule.c	3188	3206	PySys_ResetWarnOptions	PyAPI_FUNC(void) PySys_ResetWarnOptions(void)	modelled	sysoptions-reset	
 Python/sysmodule.c	3209	3222	_PySys_AddWarnOptionWithError	_PySys_AddWarnOptionWithError(PyThreadState *tstate, PyObject *option)	modelled	sysoptions-warn	

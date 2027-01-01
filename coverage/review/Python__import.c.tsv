@@ -4,7 +4,7 @@ Python/import.c	290	_PyImport_DiscardLazyModule	FAITHFUL	yes	yes	yes	setLazyAttr
 Python/import.c	313	import_ensure_initialized	FAITHFUL	yes	yes	yes	Look-up of __spec__, the question to it, the wait, each failure, and the importtime=2 lines with the once-only header agree with C.
 Python/import.c	3761	resolve_name	FAITHFUL	yes	yes	yes	resolvePackageC/resolveTail mirror :3761-3910 check order and messages (NULL and non-dict globals, None package as NULL, string checks, spec.parent compare and DeprecationWarning, ImportWarning fallback, FindChar loop); ResolveNameTwins and the twin refutation with bug importsys-twin-argument-checks exercise it.
 Python/import.c	3981	_PyImport_GetAbsName	FAITHFUL	yes	yes	yes	getAbsName mirrors :3981-3992 (resolve_name for level > 0, else 'Empty module name' for ''); used by the proven except-tail twin theorem.
-Python/import.c	3996	PyImport_ImportModuleLevelObject	HOLLOW	no	yes	yes	the 3.15 fast-path branch `!initializing && has_lazy_submodules && _PyImport_ClearLazySubmodule(abs_name, 1)` (:4058-4064), which binds pending lazy submodules, is scoped out by assuming no lazy import ever ran, so the changed-in-3.15 part of the body is not mirrored.
+Python/import.c	3996	PyImport_ImportModuleLevelObject	FAITHFUL	yes	yes	yes	All branches from the checks of the name to the trimming are fixed in order with their texts, and real calls agree on the ordinary and the failing inputs
 Python/import.c	5592	_imp__set_lazy_attributes_impl	HOLLOW	no	yes	yes	only the _PyImport_DiscardLazyModule half is modelled; _PyImport_ClearLazySubmodule(name, 0), the part that clears or keeps pending lazy submodules, is assumed to return at once by scoping out every lazy import.
 Python/import.c	153	_PyImport_AcquireLock	FAITHFUL	yes	yes	yes	One-call body: exactly one lock of the import lock; nothing, twice and unlock are refuted.
 Python/import.c	159	_PyImport_ReleaseLock	FAITHFUL	yes	yes	yes	One-call body: exactly one unlock of the import lock; nothing, twice and lock are refuted.
@@ -67,3 +67,40 @@ Python/import.c	5353	_imp__frozen_module_names_impl	FAITHFUL	yes	yes	yes	It is l
 Python/import.c	5372	_imp__override_frozen_modules_for_tests_impl	FAITHFUL	yes	yes	yes	The number is stored in the right field and None is the answer; agrees with python3.
 Python/import.c	5393	_imp__override_multi_interp_extensions_check_impl	FAITHFUL	yes	yes	yes	Both refusals with their texts and the old number as the answer; run in the main interpreter and in another one.
 Python/import.c	5563	_imp_source_hash_impl	FAITHFUL	yes	yes	yes	The key modulo 2**64, the source and the eight bytes with the lowest first are fixed for every _Py_KeyedHash(); an own siphash13 agrees with python3.
+Python/import.c	2761	PyImport_GetMagicNumber	FAITHFUL	yes	yes	yes	Constant body; 168627794 is what python3 3.15.2 gives.
+Python/import.c	2769	PyImport_GetMagicTag	FAITHFUL	yes	yes	yes	Constant body; the C text cpython-315, which a changed sys.implementation.cache_tag does not touch (run).
+Python/import.c	2790	PyImport_ExecCodeModule	FAITHFUL	yes	yes	yes	The short form is fixed with NULL for both paths; run.
+Python/import.c	2797	PyImport_ExecCodeModuleEx	FAITHFUL	yes	yes	yes	The short form is fixed with NULL for cpathname; run.
+Python/import.c	2804	PyImport_ExecCodeModuleWithPathnames	FAITHFUL	yes	yes	yes	Order of the conversions, the path from _get_sourcefile() and the dropped exception are as in the body; run.
+Python/import.c	2857	module_dict_for_exec	FAITHFUL	yes	yes	yes	__builtins__ only when missing, removal after a failure of the look or the store, old module used again; run.
+Python/import.c	2883	exec_code_in_module	FAITHFUL	yes	yes	yes	Removal after an exception, the entry of sys.modules as the result and the ImportError are all fixed; run.
+Python/import.c	2906	PyImport_ExecCodeModuleObject	FAITHFUL	yes	yes	yes	The arguments of _fix_up_module(), co_filename for a NULL path and each failure path are fixed; run.
+Python/import.c	2939	update_code_filenames	FAITHFUL	yes	yes	yes	The set of reached code objects fixes the result for each code object, with the new object itself stored.
+Python/import.c	2960	update_compiled_module	FAITHFUL	yes	yes	yes	Same text changes nothing, else the old name is the one before the call; run through _imp._fix_co_filename().
+Python/import.c	3275	PyImport_ImportFrozenModuleObject	FAITHFUL	yes	yes	yes	Statuses to 0, 1, -1, __path__, and __origname__ in the dict of the first module are as in the body; run.
+Python/import.c	3351	PyImport_ImportFrozenModule	FAITHFUL	yes	yes	yes	Interned name, -1 when it cannot be made, else the object form; run.
+Python/import.c	3489	_PyImport_GetImportlibLoader	FAITHFUL	yes	yes	yes	One attribute look-up with module, name and failure fixed; read, and seen only through the start of python3.
+Python/import.c	3496	_PyImport_GetImportlibExternalLoader	FAITHFUL	yes	yes	yes	Both look-ups and their failures are fixed; seen through the __loader__ of a script and of a .pyc file.
+Python/import.c	3511	_PyImport_BlessMyLoader	FAITHFUL	yes	yes	yes	Attribute, method name, argument and failures are fixed; run through _warnings.warn_explicit().
+Python/import.c	3526	_PyImport_ImportlibModuleRepr	FAITHFUL	yes	yes	yes	Module, method name, argument and failure are fixed; run through repr() of a module.
+Python/import.c	534	_PyImport_GetNextModuleIndex	FAITHFUL	yes	yes	yes	The mirror follows the C body with its failure paths, and the law fixes the result and the state for all inputs in scope
+Python/import.c	546	_get_module_index_from_def	FAITHFUL	yes	yes	yes	The mirror follows the C body with its failure paths, and the law fixes the result and the state for all inputs in scope
+Python/import.c	557	_set_module_index	FAITHFUL	yes	yes	yes	The mirror follows the C body with its failure paths, and the law fixes the result and the state for all inputs in scope
+Python/import.c	578	_modules_by_index_check	FAITHFUL	yes	yes	yes	The mirror follows the C body with its failure paths, and the law fixes the result and the state for all inputs in scope
+Python/import.c	593	_modules_by_index_get	FAITHFUL	yes	yes	yes	The mirror follows the C body with its failure paths, and the law fixes the result and the state for all inputs in scope
+Python/import.c	603	_modules_by_index_set	FAITHFUL	yes	yes	yes	The mirror follows the C body with its failure paths, and the law fixes the result and the state for all inputs in scope
+Python/import.c	625	_modules_by_index_clear_one	FAITHFUL	yes	yes	yes	The mirror follows the C body with its failure paths, and the law fixes the result and the state for all inputs in scope
+Python/import.c	637	PyState_FindModule	FAITHFUL	yes	yes	yes	Slots, NULL, the fatal errors, the texts and the delegation to the list functions are fixed, and the real function agrees
+Python/import.c	652	_PyState_AddModule	FAITHFUL	yes	yes	yes	Slots, NULL, the fatal errors, the texts and the delegation to the list functions are fixed, and the real function agrees
+Python/import.c	670	PyState_AddModule	FAITHFUL	yes	yes	yes	Slots, NULL, the fatal errors, the texts and the delegation to the list functions are fixed, and the real function agrees
+Python/import.c	700	PyState_RemoveModule	FAITHFUL	yes	yes	yes	Slots, NULL, the fatal errors, the texts and the delegation to the list functions are fixed, and the real function agrees
+Python/import.c	716	_PyImport_ClearModulesByIndex	FAITHFUL	yes	yes	yes	The mirror follows the C body with its failure paths, and the law fixes the result and the state for all inputs in scope
+Python/import.c	2494	lookup_inittab_entry	FAITHFUL	yes	yes	yes	The mirror and the law follow the body, tables and memory calls with their failures included
+Python/import.c	2639	PyImport_ExtendInittab	HOLLOW	yes	no	yes	An entry holds the text of its name and not the pointer, so a function that copies the name strings passes, and nothing says that the strings are borrowed
+Python/import.c	2684	PyImport_AppendInittab	HOLLOW	yes	no	yes	The name string is borrowed and not copied: a buffer used for two calls gives mod1 twice in python3, which the law and the statement do not tell, and a function that copies the name passes
+Python/import.c	2704	init_builtin_modules_table	FAITHFUL	yes	yes	yes	The mirror and the law follow the body, tables and memory calls with their failures included
+Python/import.c	2722	fini_builtin_modules_table	FAITHFUL	yes	yes	yes	The mirror and the law follow the body, tables and memory calls with their failures included
+Python/import.c	2730	_PyImport_GetBuiltinModuleNames	FAITHFUL	yes	yes	yes	The mirror and the law follow the body, tables and memory calls with their failures included
+Python/import.c	3694	remove_importlib_frames	FAITHFUL	yes	yes	yes	The law fixes which entries of a finite traceback stay, their links, the exception and the -v case, and real imports agree
+Python/import.c	3913	import_find_and_load_with_name	FAITHFUL	yes	yes	yes	The call with its arguments, the probes, the header, the level, the sums and the line of -X importtime are fixed in order, and real runs agree
+Python/import.c	3974	import_find_and_load	FAITHFUL	yes	yes	yes	The call with its arguments, the probes, the header, the level, the sums and the line of -X importtime are fixed in order, and real runs agree

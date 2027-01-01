@@ -103,8 +103,8 @@ Python/sysmodule.c	2898	sys_get_lazy_imports_impl	FAITHFUL	yes	yes	yes	both mode
 Python/sysmodule.c	3065	_alloc_preinit_entry	FAITHFUL	yes	yes	yes	runtime, entry, copy in order, and the entry is freed when the copy fails
 Python/sysmodule.c	3085	_append_preinit_entry	FAITHFUL	yes	yes	yes	the walk is mirrored and proven to put the entry at the end; -1 leaves the list
 Python/sysmodule.c	3107	_clear_preinit_entries	FAITHFUL	yes	yes	yes	list emptied, text then entry freed for each in order
-Python/sysmodule.c	3122	_PySys_ReadPreinitWarnOptions	HOLLOW	yes	no	yes	the law and mirror get one unnamed list and have no second one, so they do not say which of _preinit_warnoptions and _preinit_xoptions is read and cleared; the same body over the other static (copy-paste of its twin) has the same mirror and passes
-Python/sysmodule.c	3140	_PySys_ReadPreinitXOptions	HOLLOW	yes	no	yes	the law and mirror get one unnamed list and have no second one, so they do not say which of _preinit_warnoptions and _preinit_xoptions is read and cleared; the same body over the other static (copy-paste of its twin) has the same mirror and passes
+Python/sysmodule.c	3122	_PySys_ReadPreinitWarnOptions	FAITHFUL	yes	yes	yes	Both static lists are in the state now; the law reads and empties only _preinit_warnoptions, leaves _preinit_xoptions, and keeps both after a failed append.
+Python/sysmodule.c	3140	_PySys_ReadPreinitXOptions	FAITHFUL	yes	yes	yes	Both static lists are in the state now; the law reads and empties only _preinit_xoptions, so the copy-paste of the twin is refuted.
 Python/sysmodule.c	4295	_jit_is_available_impl	FAITHFUL	yes	yes	yes	1 or 0 by the macro alone
 Python/sysmodule.c	4313	_jit_is_enabled_impl	FAITHFUL	yes	yes	yes	gives the bool field interp->jit alone
 Python/sysmodule.c	4327	_jit_is_active_impl	FAITHFUL	yes	yes	yes	1 or 0 by the current executor alone
