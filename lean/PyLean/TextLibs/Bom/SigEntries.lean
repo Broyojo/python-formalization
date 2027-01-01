@@ -1,0 +1,53 @@
+import PyLean.TextLibs.Bom.WrongBom
+import PyLean.TextLibs.Lzb.ZstdEntries
+import PyLean.TextLibs.Bom.WrongBom1
+import PyLean.TextLibs.Bom.WrongBom2
+import PyLean.TextLibs.Bom.WrongBom3
+import PyLean.TextLibs.Bom.WrongBom4
+import PyLean.TextLibs.Bom.WrongBom5
+
+/-! Lib/encodings/utf_8_sig.py: the entries -/
+
+namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
+
+open PyLean PyLean.CoreLibs.Cli
+def Bom8Functions : Prop := Law BomEncode bomEncode ∧ Law BomDecode bomDecode
+theorem bom8Functions : Bom8Functions := ⟨law bomEncode_iff, law bomDecode_iff⟩
+def Bom8Encoder : Prop := Law (BomInit "codecs.IncrementalEncoder" "first" (.int 1)) (bomInit "codecs.IncrementalEncoder" "first" (.int 1)) ∧ Law BomIncEnc bomIncEnc ∧ Law (BomReset "codecs.IncrementalEncoder" "first" (.int 1)) (bomReset "codecs.IncrementalEncoder" "first" (.int 1)) ∧ Law BomState bomState ∧ Law BomPut bomPut
+theorem bom8Encoder : Bom8Encoder := ⟨law bomInit_iff, law bomIncEnc_iff, law bomReset_iff, law bomState_iff, law bomPut_iff⟩
+def Bom8Decoder : Prop := Law (BomInit "codecs.BufferedIncrementalDecoder" "first" (.int 1)) (bomInit "codecs.BufferedIncrementalDecoder" "first" (.int 1)) ∧ Law BomBuffer bomBuffer ∧ Law (BomReset "codecs.BufferedIncrementalDecoder" "first" (.int 1)) (bomReset "codecs.BufferedIncrementalDecoder" "first" (.int 1)) ∧ Law BomDecState bomDecState ∧ Law BomDecPut bomDecPut
+theorem bom8Decoder : Bom8Decoder := ⟨law bomInit_iff, law bomBuffer_iff, law bomReset_iff, law bomDecState_iff, law bomDecPut_iff⟩
+def Bom8Streams : Prop := Law (BomClear "codecs.StreamWriter" "encode") (bomClear "codecs.StreamWriter" "encode") ∧ Law BomWrite bomWrite ∧ Law (BomClear "codecs.StreamReader" "decode") (bomClear "codecs.StreamReader" "decode") ∧ Law BomRead bomRead
+theorem bom8Streams : Bom8Streams := ⟨law bomClear_iff, law bomWrite_iff, law bomClear_iff, law bomRead_iff⟩
+def Bom8Entry : Prop := Law (BomEntry "utf-8-sig") (bomEntry "utf-8-sig")
+theorem bom8Entry : Bom8Entry := law bomEntry_iff
+
+def bom8Frame : String := " Limits that all entries of this file share: the functions of codecs that encode and decode, the base classes of codecs and codecs.CodecInfo are calls of the outside with their arguments, whose answers may be anything; so these laws say what is asked of them and what is made of the answers, and not how a text becomes bytes. self is an object of the outside: an attribute of it that is read may give anything or raise, and its truth is asked of it. An input is bytes, a bytearray, a text, another value, or an object of the outside, which is asked for its length, its slices and its ==, and which is no buffer where a UnicodeDecodeError is made of it. An exception of any step goes on, and what would come after it is not done, unless the entry says otherwise. An exception is known by its class names and its text; its __context__, and the fields of a UnicodeDecodeError besides its text, are not modelled. `None.` at the end of a sentence says what the method gives. "
+def bom8Tried : String := " Difftest: difftest/textlibs_bomcodecs.py: the real function runs with self as an object that writes down what is asked of it, and with stand-ins for the functions and classes of codecs and for sys, which give or raise something made at random. The model gets the same answers and must make the same calls, give the same outcome and leave the same attributes."
+end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
+namespace PyLean.TextLibs
+open PyLean.Registry Pdb.Out.Dt.Ut Pdb.Out.Dt.Ut.Sl.Sk Pdb.Out.Dt.Ut.Sl.Sk.Wh Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
+
+def bom8Entries : List Entry := [
+  { id := "bomcodec8-functions", pyFile := "Lib/encodings/utf_8_sig.py", pyFns := ["encode", "decode"]
+    statement := "B is b'\\xef\\xbb\\xbf', codecs.BOM_UTF8. encode(input, errors='strict'): the tuple (B + codecs.utf_8_encode(input, errors)[0], len(input)), so that the number is that of the characters. decode(input, errors='strict'): when input[:3] == B, (output, N) = codecs.utf_8_decode(input[3:], errors, True), and the answer is (output, N + 3), with the mark counted; else (output, N) = codecs.utf_8_decode(input, errors, True), and the answer is (output, N + 0). One mark is taken away, and a second one is a part of the text. An answer that is no pair has the TypeError or ValueError of unpacking."
+    source := "Lib/encodings/utf_8_sig.py:14-24", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.Bom8Functions, thm := some ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.bom8Functions
+    notes := "Bom/Model.lean. None and an int as input of decode() have the TypeError of the slice, and a dict its KeyError; a text, a tuple and a list are no B, and go to utf_8_decode(). Wrong functions refuted (Bom/WrongBom1.lean, Bom/WrongBom2.lean): bomEncode_wrong1 to 4, bomDecode_wrong1 to 5." ++ utFrame ++ whFrame ++ bom8Frame ++ bom8Tried },
+  { id := "bomcodec8-encoder", pyFile := "Lib/encodings/utf_8_sig.py", pyFns := ["IncrementalEncoder.__init__", "IncrementalEncoder.encode", "IncrementalEncoder.reset", "IncrementalEncoder.getstate", "IncrementalEncoder.setstate"]
+    statement := "IncrementalEncoder(errors='strict'): codecs.IncrementalEncoder.__init__(self, errors), and then first = 1. encode(input, final=False): when self.first is true, first = 0, and the answer is b'\\xef\\xbb\\xbf' + codecs.utf_8_encode(input, self.errors)[0]; else codecs.utf_8_encode(input, self.errors)[0]. So the mark comes before the first piece, also when that is empty; first stays 0 when utf_8_encode() raises. final is not looked at. reset(): codecs.IncrementalEncoder.reset(self), and then first = 1. None. getstate(): self.first. setstate(state): first = state, whatever it is. None."
+    source := "Lib/encodings/utf_8_sig.py:26-47", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.Bom8Encoder, thm := some ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.bom8Encoder
+    notes := "Bom/Model.lean. Wrong functions refuted (Bom/WrongBom1.lean, Bom/WrongBom2.lean): bomInit_wrong1 to 4, bomIncEnc_wrong1 to 5, bomReset_wrong1 to 4, bomState_wrong1 to 4, bomPut_wrong1 to 3." ++ utFrame ++ whFrame ++ bom8Frame ++ bom8Tried },
+  { id := "bomcodec8-decoder", pyFile := "Lib/encodings/utf_8_sig.py", pyFns := ["IncrementalDecoder.__init__", "IncrementalDecoder._buffer_decode", "IncrementalDecoder.reset", "IncrementalDecoder.getstate", "IncrementalDecoder.setstate"]
+    statement := "B is b'\\xef\\xbb\\xbf'. IncrementalDecoder(errors='strict'): codecs.BufferedIncrementalDecoder.__init__(self, errors), and then first = 1. _buffer_decode(input, errors, final): when self.first is true and len(input) < 3: ('', 0) when B.startswith(input), also for an empty input and also when final is true, so that a begin of a mark at the end of all data is no error; else first = 0. When self.first is true and len(input) is 3 or more: first = 0, and when input[:3] == B, (output, N) = codecs.utf_8_decode(input[3:], errors, final), and the answer is (output, N + 3). In each other case the answer is that of codecs.utf_8_decode(input, errors, final), as it is. reset(): codecs.BufferedIncrementalDecoder.reset(self), and then first = 1. None. getstate(): (S[0], self.first), with S = codecs.BufferedIncrementalDecoder.getstate(self). setstate(state): codecs.BufferedIncrementalDecoder.setstate(self, state), and then first = state[1]. None."
+    source := "Lib/encodings/utf_8_sig.py:49-83", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.Bom8Decoder, thm := some ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.bom8Decoder
+    notes := "Bom/Model.lean. Not covered (NOT THE SHAPE): an input that is a tuple with an object of the outside in it, of which startswith() asks whether it is a buffer. An input that is a text of less than 3 characters has the TypeError of startswith(). Wrong functions refuted (Bom/WrongBom1.lean, Bom/WrongBom2.lean, Bom/WrongBom3.lean): bomInit_wrong1 to 4, bomBuffer_wrong1 to 8, bomReset_wrong1 to 4, bomDecState_wrong1 to 3, bomDecPut_wrong1 to 4." ++ utFrame ++ whFrame ++ bom8Frame ++ bom8Tried },
+  { id := "bomcodec8-streams", pyFile := "Lib/encodings/utf_8_sig.py", pyFns := ["StreamWriter.reset", "StreamWriter.encode", "StreamReader.reset", "StreamReader.decode"]
+    statement := "B is b'\\xef\\xbb\\xbf'. StreamWriter.reset(): codecs.StreamWriter.reset(self), and then the encode() that was put into self is taken away; that there is none, an AttributeError, is passed over. None. StreamWriter.encode(input, errors='strict'): self.encode = codecs.utf_8_encode, so that the next call of it goes there, and the answer is that of encode(input, errors) of this file, with the mark. StreamReader.reset(): codecs.StreamReader.reset(self), and then the decode() that was put into self is taken away; that there is none, an AttributeError, is passed over. None. StreamReader.decode(input, errors='strict'): ('', 0) when len(input) < 3 and B.startswith(input), with no attribute set, so that the next call looks again. Else self.decode = codecs.utf_8_decode; when len(input) is 3 or more and input[:3] == B, (output, N) = codecs.utf_8_decode(input[3:], errors), and the answer is (output, N + 3); else the answer is that of codecs.utf_8_decode(input, errors). No final is given in both."
+    source := "Lib/encodings/utf_8_sig.py:85-117", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.Bom8Streams, thm := some ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.bom8Streams
+    notes := "Bom/Model.lean. Not covered (NOT THE SHAPE): an input that is a tuple with an object of the outside in it. encode() is the law bomEncode of bomcodec8-functions, called with both arguments. Wrong functions refuted (Bom/WrongBom1.lean, Bom/WrongBom3.lean): bomClear_wrong1 to 5, bomWrite_wrong1 to 4, bomRead_wrong1 to 6." ++ utFrame ++ whFrame ++ bom8Frame ++ bom8Tried },
+  { id := "bomcodec8-entry", pyFile := "Lib/encodings/utf_8_sig.py", pyFns := ["getregentry"]
+    statement := "getregentry(): codecs.CodecInfo(name='utf-8-sig', encode=encode, decode=decode, incrementalencoder=IncrementalEncoder, incrementaldecoder=IncrementalDecoder, streamreader=StreamReader, streamwriter=StreamWriter), with the functions and classes of this file."
+    source := "Lib/encodings/utf_8_sig.py:121-130", status := .proven, prop := ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.Bom8Entry, thm := some ``Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.bom8Entry
+    notes := "Bom/Model.lean. Wrong functions refuted (Bom/WrongBom1.lean): bomEntry_wrong1 to 4." ++ utFrame ++ whFrame ++ bom8Frame ++ bom8Tried }
+]
+end PyLean.TextLibs
