@@ -20,7 +20,7 @@ structure World (O S : Type) where
   isDict : O → Bool
   newList : S → Except Err O × S
   newDict : S → Except Err O × S
-  /-- PyList_Append(list, item), PyList_GET_SIZE(), PyList_SetSlice(list, 0, size, NULL), which empties the list -/
+  /-- PyList_Append(list, item), PyList_GET_SIZE(), PyList_SetSlice(list, 0, size, NULL), which empties the list and, as it is the whole list, gives 0 (Objects/listobject.c:1010-1017) -/
   append : O → O → S → Except Err Unit × S
   size : O → S → Nat
   empty : O → S → S
