@@ -1,0 +1,79 @@
+id: textlibs-asyncio-sendfile-enotconn-swapped
+title: "asyncio: sock_sendfile() raises a ConnectionError whose errno and strerror are swapped"
+priority: P4
+kind: wrong-exception
+status: new
+module: textlibs
+files: [Lib/asyncio/unix_events.py]
+functions: ["_UnixSelectorEventLoop._sock_sendfile_native_impl"]
+summary: |
+  When os.sendfile() fails with ENOTCONN after the first call, _sock_sendfile_native_impl() puts a ConnectionError in
+  the place of the OSError, "to make it consistent across all Posix systems". It is made as
+  ConnectionError("socket is not connected", errno.ENOTCONN), but the arguments of an OSError are errno and then
+  strerror. So exc.errno is the text "socket is not connected", exc.strerror is the number, and str(exc) is
+  "[Errno socket is not connected] 107". A program that tests exc.errno == errno.ENOTCONN, as it could for the OSError
+  that is replaced, gets False.
+likelihood: |
+  Low. Some data must have gone out and the connection must end in the middle, on a system whose sendfile() then gives
+  ENOTCONN (the comment in the source is about macOS; Linux gives EPIPE or ECONNRESET for TCP). The reproducer puts a
+  stand-in in the place of os.sendfile() for this reason.
+maybe_intended: |
+  No. The order is that of a message followed by a detail, which no class of OSError takes.
+reproducer: |
+  import asyncio, errno, os, socket, tempfile
+  from unittest import mock
+
+  calls = []
+
+  def sendfile(out, file, offset, count):
+      calls.append(offset)
+      if len(calls) == 1:
+          return 10                          # the first part is sent
+      raise OSError(errno.ENOTCONN, os.strerror(errno.ENOTCONN))
+
+  async def main():
+      loop = asyncio.get_running_loop()
+      a, b = socket.socketpair()
+      with a, b, tempfile.TemporaryFile() as file:
+          a.setblocking(False)
+          file.write(b"x" * 1000)
+          file.seek(0)
+          try:
+              await loop.sock_sendfile(a, file, fallback=False)
+          except ConnectionError as exc:
+              return exc
+
+  with mock.patch.object(os, "sendfile", sendfile):
+      exc = asyncio.run(main())
+  print(repr(exc.errno), repr(exc.strerror), str(exc))
+  if exc.errno != errno.ENOTCONN and exc.strerror == errno.ENOTCONN:
+      print("REPRODUCED textlibs-asyncio-sendfile-enotconn-swapped")
+  else:
+      print("NOT REPRODUCED")
+expected: |
+  A ConnectionError with errno 107 (ENOTCONN) and the strerror "socket is not connected".
+observed: |
+  errno is "socket is not connected", strerror is 107, str() is "[Errno socket is not connected] 107".
+  Twice each on 3.15.2, main (3.16.0a2+dev) and 3.14.4, once each on 3.13.13, 3.12.13 and 3.10.22: reproduced.
+promised_by: |
+  The library reference gives OSError(errno, strerror[, filename[, winerror[, filename2]]]), and oserror_parse_args() in
+  Objects/exceptions.c takes the first of two arguments as errno and the second as strerror.
+cause: |
+  Lib/asyncio/unix_events.py:416-417: ConnectionError("socket is not connected", errno.ENOTCONN).
+possible_fix: |
+  ConnectionError(errno.ENOTCONN, "socket is not connected")
+duplicates:
+  issues:
+    - "None found. python/cpython#76803 (closed) is the issue that added loop.sendfile()."
+  queries:
+    - "gh search issues --include-prs sendfile ConnectionError socket is not connected ENOTCONN: nothing"
+    - "gh search issues --include-prs sendfile ENOTCONN errno asyncio: nothing"
+    - "gh search issues --include-prs _sock_sendfile_native_impl ConnectionError: nothing"
+    - "gh search issues --include-prs Errno socket is not connected: 12 results, none on asyncio or sendfile but 81517 (os.sendfile for AIX)"
+    - "gh search issues --include-prs asyncio sendfile ENOTCONN: 76803"
+    - "gh search issues --include-prs asyncio sendfile ConnectionError errno strerror: nothing"
+    - "gh search issues --include-prs asyncio ConnectionError arguments swapped errno: nothing"
+    - "gh search issues --include-prs sendfile connection closed errno wrong order: 12 results, none on asyncio"
+    - "gh search issues --include-prs _sock_sendfile_native_impl: 107056, 79360 (the size of a part)"
+  main: |
+    Lib/asyncio/unix_events.py of main, read on 2027-01-01: the two lines are the same.
