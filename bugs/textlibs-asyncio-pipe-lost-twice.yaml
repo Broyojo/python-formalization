@@ -1,0 +1,91 @@
+id: textlibs-asyncio-pipe-lost-twice
+title: "asyncio: _UnixWritePipeTransport tears down twice when resume_writing() closes the transport"
+priority: P3
+kind: wrong-exception
+status: new
+module: textlibs
+files: [Lib/asyncio/unix_events.py]
+functions: ["_UnixWritePipeTransport._write_ready"]
+summary: |
+  When the buffer of a write pipe transport becomes empty, _write_ready() tells the protocol so with resume_writing(). A
+  protocol that calls transport.close() or transport.abort() there plans _call_connection_lost(), and then _write_ready()
+  calls _call_connection_lost() itself, because the transport is closing. The planned call is the second one and finds
+  _protocol and _pipe gone: an AttributeError goes to the exception handler of the loop.
+  python/cpython#156512 has the same fault of the selector transports and was mended for streams; it does not name pipes.
+  textlibs-asyncio-datagram-lost-twice is the same fault of datagrams.
+likelihood: |
+  Low: a protocol with flow control on a pipe (connect_write_pipe(), or the stdin of a child process) that closes it when
+  all is written, and more data than the pipe takes at once. The result is one line in the log for each such transport;
+  connection_lost() is called once.
+maybe_intended: |
+  No. The same double call was mended for stream transports.
+reproducer: |
+  import asyncio, os
+
+  async def main():
+      loop = asyncio.get_running_loop()
+      lost, errors = [], []
+      loop.set_exception_handler(lambda loop, context: errors.append(context["exception"]))
+      done = loop.create_future()
+
+      class Sender(asyncio.BaseProtocol):
+          def connection_made(self, transport):
+              self.transport = transport
+
+          def pause_writing(self):
+              pass
+
+          def resume_writing(self):          # everything was written: the work is done
+              self.transport.close()
+
+          def connection_lost(self, exc):
+              lost.append(exc)
+              loop.call_later(0.1, lambda: done.done() or done.set_result(None))
+
+      r, w = os.pipe()
+      os.set_blocking(r, False)
+      transport, sender = await loop.connect_write_pipe(Sender, os.fdopen(w, "wb", 0))
+      transport.set_write_buffer_limits(high=0)
+      transport.write(b"x" * 200000)         # more than a pipe holds
+      while not done.done():
+          try:
+              os.read(r, 65536)
+          except BlockingIOError:
+              pass
+          await asyncio.sleep(0)
+      os.close(r)
+      print("connection_lost:", lost, "errors:", errors)
+      if lost == [None] and len(errors) == 1 and isinstance(errors[0], AttributeError):
+          print("REPRODUCED textlibs-asyncio-pipe-lost-twice")
+
+  asyncio.run(asyncio.wait_for(main(), 20))
+expected: |
+  connection_lost(None) is called once and the exception handler of the loop is not called.
+observed: |
+  connection_lost(None) is called once, and the handler gets AttributeError "'NoneType' object has no attribute 'close'".
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev of 2026-12-06) and python3.14
+  3.14.4, twice each: REPRODUCED. 3.13.13, 3.12.13 and 3.10.22, once each: REPRODUCED. No regression of these versions.
+promised_by: |
+  Doc/library/asyncio-protocol.rst, "Flow Control Callbacks": nothing there forbids close() in resume_writing(). For
+  stream transports the maintainers took the double call as a fault (python/cpython#156512).
+cause: |
+  Lib/asyncio/unix_events.py:773-776: after self._maybe_resume_protocol(), `if self._closing:` calls
+  self._call_connection_lost(None), also when it was the protocol that has just closed the transport: write_eof() (:788-791)
+  and _close() (:830-835) have set _closing and planned the same call with call_soon(), because the buffer is empty.
+possible_fix: |
+  To look at _closing before self._maybe_resume_protocol() and to call _call_connection_lost() only when it was true then,
+  or to let _call_connection_lost() do nothing for a transport whose _pipe is None, as the proactor's transports do with
+  _called_connection_lost (Lib/asyncio/proactor_events.py:156-158), which do not have this fault.
+duplicates:
+  issues:
+    - "python/cpython#156512 (closed as completed 2026-09-07): the same double call of the selector transports; pipes are not named."
+  queries:
+    - "gh search issues --include-prs unix write pipe transport connection_lost twice: nothing"
+    - "gh search issues --include-prs _UnixWritePipeTransport resume_writing close: nothing"
+    - "gh search issues --include-prs _UnixWritePipeTransport _write_ready: 104340 (a BrokenPipeError in streams)"
+    - "gh search issues --include-prs _call_connection_lost pipe AttributeError: 113538, 87694, 68025, 83093, 1067, none on this"
+    - "gh search issues --include-prs connect_write_pipe close NoneType: nothing"
+    - "gh search issues --include-prs asyncio subprocess stdin resume_writing: nothing"
+  main: |
+    Lib/asyncio/unix_events.py of main, read on 2027-01-01 (last change 6cb085117b): _write_ready() has the same lines
+    (:806-813), so the fault is still there.
