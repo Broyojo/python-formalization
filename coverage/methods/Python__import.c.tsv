@@ -49,7 +49,7 @@ Python/import.c	1143	1146	free_extensions_cache_value	free_extensions_cache_valu
 Python/import.c	1149	1153	_get_cached_module_index	_get_cached_module_index(struct extensions_cache_value *cached)	modelled	extcache-value	
 Python/import.c	1156	1189	fixup_cached_def	fixup_cached_def(struct extensions_cache_value *value)	modelled	extcache-value	
 Python/import.c	1192	1195	restore_old_cached_def	restore_old_cached_def(PyModuleDef *def, PyModuleDef_Base *oldbase)	modelled	extcache-value	
-Python/import.c	1198	1201	cleanup_old_cached_def	cleanup_old_cached_def(PyModuleDef_Base *oldbase)	excluded		no-behaviour: the body is Py_XDECREF() of the old m_copy, a dict of the runtime, and nothing else
+Python/import.c	1198	1201	cleanup_old_cached_def	cleanup_old_cached_def(PyModuleDef_Base *oldbase)	excluded		no-behaviour: the body is Py_XDECREF() of the old m_copy, a dict that belongs to an interpreter, and nothing else
 Python/import.c	1204	1214	del_cached_def	del_cached_def(struct extensions_cache_value *value)	modelled	extcache-value	
 Python/import.c	1217	1259	init_cached_m_dict	init_cached_m_dict(struct extensions_cache_value *value, PyObject *m_dict)	modelled	extcache-value	
 Python/import.c	1262	1272	del_cached_m_dict	del_cached_m_dict(struct extensions_cache_value *value)	modelled	extcache-value	
@@ -66,7 +66,7 @@ Python/import.c	1410	1429	_extensions_cache_find_unlocked	_extensions_cache_find
 Python/import.c	1433	1449	_extensions_cache_get	_extensions_cache_get(PyObject *path, PyObject *name)	modelled	extcache-table	
 Python/import.c	1453	1568	_extensions_cache_set	_extensions_cache_set(PyObject *path, PyObject *name, PyModuleDef *def, PyModInitFunction m_init, Py_ssize_t m_index, PyObject *m_dict, _Py_ext_module_origin origin, bool requires_gil)	modelled	extcache-table	
 Python/import.c	1571	1597	_extensions_cache_delete	_extensions_cache_delete(PyObject *path, PyObject *name)	modelled	extcache-table	
-Python/import.c	1600	1606	_extensions_cache_clear_all	_extensions_cache_clear_all(void)	todo		withdrawn: The statement says that the others, this function among them, hold the mutex while they work, but import.c:1600-1606 never takes it (the comment there says so); the Lean law is right.; entries were extcache-table
+Python/import.c	1600	1606	_extensions_cache_clear_all	_extensions_cache_clear_all(void)	todo	extcache-table	awaiting re-review: the statement says now that this function neither locks nor unlocks the mutex
 Python/import.c	1612	1626	check_multi_interp_extensions	check_multi_interp_extensions(PyInterpreterState *interp)	modelled	extmod-context	
 Python/import.c	1629	1640	_PyImport_CheckSubinterpIncompatibleExtensionAllowed	_PyImport_CheckSubinterpIncompatibleExtensionAllowed(const char *name)	modelled	extmod-context	
 Python/import.c	1644	1667	_PyImport_CheckGILForModule	_PyImport_CheckGILForModule(PyObject* module, PyObject *module_name)	excluded		platform: stands under `#ifdef Py_GIL_DISABLED` (Python/import.c:1642-1690), which the ordinary build of 3.15.2 does not define, so the function is not compiled

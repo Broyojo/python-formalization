@@ -63,7 +63,7 @@ def release_ (s : St O S) : St O S := { s with locked := false }
 def alloc_ (s : St O S) : Option (Val O) × St O S := if W.memory .value s.out = true then (some ⟨0, none, 0, none, 0⟩, s) else (none, W.noMemory s)
 /-- _get_cached_module_index() (:1148-1153) -/
 def index_ (v : Val O) : Int := v.mIndex
-/-- fixup_cached_def() (:1155-1189) -/
+/-- fixup_cached_def() (:1155-1189), with _set_module_index() (:561-586): m_index is the new one after each branch of it -/
 def fixup_ (v : Val O) (s : St O S) : St O S :=
   setBase v.definition ⟨v.mInit, v.mIndex, match v.mDict with | some (c, _) => some c | none => (s.base v.definition).mCopy⟩ s
 /-- restore_old_cached_def() (:1191-1195) -/

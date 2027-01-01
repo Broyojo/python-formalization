@@ -46,7 +46,8 @@ theorem acquire_wrong1 : ¬Law { fns with acquire := fun s => s } := fun q => ab
 theorem acquire_wrong2 : ¬Law { fns with acquire := fun s => { s with locked := !s.locked } } := fun q => absurd (congrArg sees (acquire_det q se)) (by decide +kernel)
 theorem acquire_wrong3 : ¬Law { fns with acquire := fun s => { s with locked := true, exc := none } } := fun q => absurd (congrArg sees (acquire_det q se)) (by decide +kernel)
 theorem release_wrong1 : ¬Law { fns with release := fun s => s } := fun q => absurd (congrArg sees (release_det q se)) (by decide +kernel)
-theorem release_wrong2 : ¬Law { fns with release := fun s => { s with locked := !s.locked } } := fun q => absurd (congrArg sees (release_det q s0)) (by decide +kernel)
+/-- the table goes too; on a mutex that is held, as all three -/
+theorem release_wrong2 : ¬Law { fns with release := fun s => { s with locked := false, table := none } } := fun q => absurd (congrArg sees (release_det q se)) (by decide +kernel)
 theorem release_wrong3 : ¬Law { fns with release := fun s => { s with locked := false, exc := none } } := fun q => absurd (congrArg sees (release_det q se)) (by decide +kernel)
 theorem alloc_wrong1 : ¬Law { fns with alloc := fun W s => if W.memory .value s.out = true then (some ⟨0, none, -1, none, 0⟩, s) else (none, W.noMemory s) } := fun q => absurd (congrArg see (alloc_det q (W0) s0)) (by decide +kernel)
 theorem alloc_wrong2 : ¬Law { fns with alloc := fun W s => if W.memory .value s.out = true then (some ⟨0, none, 0, none, 0⟩, s) else (none, s) } := fun q => absurd (congrArg see (alloc_det q (W0 [.value]) s0)) (by decide +kernel)
@@ -126,6 +127,8 @@ theorem find_wrong3 : ¬Law { fns with find := fun W wants path name s => match 
 theorem get_wrong1 : ¬Law { fns with get := fun W path name s => get_ W name path s } := fun q => absurd (congrArg see (get_det q (W0) 4 3 s0)) (by decide +kernel)
 theorem get_wrong2 : ¬Law { fns with get := fun W path name s => let r := get_ W path name s; (r.1, { r.2 with locked := true }) } := fun q => absurd (congrArg see (get_det q (W0) 4 3 s0)) (by decide +kernel)
 theorem get_wrong3 : ¬Law { fns with get := fun W path name s => let r := get_ W path name s; (r.1, { r.2 with exc := none }) } := fun q => absurd (congrArg see (get_det q (W0) 9 3 s0)) (by decide +kernel)
+/-- A name without UTF-8: with memory for the entry the key that is NULL is read from, and without it the call fails; the exception is the one of the memory then. -/
+theorem set_nullkey : (set_ (W0) 4 9 4 (some 1) 8 none 3 s0).isNone = true ∧ (set_ (W0 [.entry]) 4 9 4 (some 1) 8 none 3 s0).map see = some (none, sees { s0 with exc := some 90, base := fun n => if n = 4 then ⟨some 81, 9, none⟩ else base0 n }) := by decide +kernel
 abbrev sset (x : Option (Option (Val Nat) × St Nat Nat)) := x.map see
 /-- a value that is there is replaced -/
 theorem set_wrong1 : ¬Law { fns with set := fun W p n d i x m o s => set_ W p n d i x m o (match s.table with | none => s | some t => match key_ W p n 58 s with | (some k, _) => { s with table := some (store none t k) } | _ => s) } := fun q => absurd (congrArg sset (set_det q (W0) 4 3 4 (some 1) 8 none 3 s0)) (by decide +kernel)
