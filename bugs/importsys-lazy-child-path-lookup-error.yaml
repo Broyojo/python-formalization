@@ -1,0 +1,76 @@
+id: importsys-lazy-child-path-lookup-error
+title: "lazy import: an error in the look for __path__ in a loaded submodule becomes a SystemError"
+priority: P3
+kind: wrong-exception
+status: new
+module: importsys
+files: [Objects/lazyimportobject.c]
+functions: ["_PyLazyImport_LoadChild"]
+summary: |
+  After `lazy import q.s.u`, the use of q.s loads q.s, and _PyLazyImport_LoadChild() asks whether the module that it got
+  has `__path__` in its dict, with !PyDict_Contains(...). PyDict_Contains() gives -1 when it fails, and -1 counts as
+  "is there" here: the function returns the module while the exception is still set. The program gets
+  SystemError: <built-in function exec> returned a result with an exception set.
+  lazy_import_resolve_impl() in the same file has the same question and looks at a number below 0.
+likelihood: |
+  Very low. The keys of the dict of a module are str, and then the look cannot fail. It fails when the module itself put a
+  key of another type with the same hash as "__path__" and with an __eq__() that raises into its globals(), and has no
+  `__path__` of its own.
+maybe_intended: |
+  No. A value together with an exception is never allowed.
+reproducer: |
+  import os, sys, tempfile
+
+  with tempfile.TemporaryDirectory() as d:
+      def write(name, text):
+          p = os.path.join(d, name); os.makedirs(os.path.dirname(p), exist_ok=True)
+          with open(p, "w") as f: f.write(text)
+      write("q/__init__.py", "")
+      write("q/s/u.py", "")
+      write("q/s/__init__.py", '''
+  class Key:
+      armed = False
+      def __hash__(self): return hash("__path__")
+      def __eq__(self, other):
+          if Key.armed: raise ValueError("from __eq__")
+          return self is other
+  del __path__
+  globals()[Key()] = 1
+  Key.armed = True
+  ''')
+      sys.path.insert(0, d)
+      try:
+          exec(compile("lazy import q.s.u\nq.s", "user.py", "exec"), {"__name__": "user"})
+      except SyntaxError:
+          print("no lazy imports in this version")
+      except Exception as e:
+          print(type(e).__name__, e)
+          if type(e) is SystemError:
+              print("REPRODUCED importsys-lazy-child-path-lookup-error")
+expected: |
+  ValueError: from __eq__
+observed: |
+  SystemError <built-in function exec> returned a result with an exception set
+  REPRODUCED importsys-lazy-child-path-lookup-error
+  (the same on 3.15.2 and main, twice each; 3.14 and older have no lazy imports, the statement is a SyntaxError there, so
+  it is no regression of something that worked)
+promised_by: |
+  The rule of the C API that a function that returns a value has no exception set (Python/call.c, _Py_CheckFunctionResult()).
+cause: |
+  Objects/lazyimportobject.c:606, `!PyDict_Contains(_PyModule_GetDict(result), &_Py_ID(__path__))`: -1 is not told from 1.
+possible_fix: |
+  Keep the answer in an int; for a number below 0 drop the result and return NULL, as lazy_import_resolve_impl() does at :501-505.
+duplicates:
+  issues:
+    - "python/cpython#158597 (open) and #159476 (closed pull request): the traceback of a lazy submodule names another declaration; not this"
+  queries:
+    - "gh search issues --repo python/cpython --include-prs lazy import SystemError exception set: nothing"
+    - "gh search issues --repo python/cpython --include-prs lazy import __path__ PyDict_Contains: nothing"
+    - "gh search issues --repo python/cpython --include-prs _PyLazyImport_LoadChild: 158597, 159476"
+    - "gh search issues --repo python/cpython --include-prs lazy import submodule returned a result with an exception set: nothing"
+    - "gh search issues --repo python/cpython --include-prs lazy import attribute __path__ error lookup: nothing"
+  main: |
+    Objects/lazyimportobject.c of main, read on 2027-01-01, is the same file as in 3.15.2.
+lean:
+  property: PyLean.CoreLibs.Lzo.ChildClean
+  theorem: PyLean.CoreLibs.Lzo.childClean_refuted

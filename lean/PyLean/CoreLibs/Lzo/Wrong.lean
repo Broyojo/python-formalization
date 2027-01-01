@@ -230,4 +230,12 @@ theorem reify_wrong2 : ¬Law { fns with reify := fun W => reify_ { W with num :=
 theorem reify_wrong3 : ¬Law { fns with reify := fun W => reify_ { W with num := fun c s => match c with | .replaceIf .. => (1, (W.num c s).2) | c => W.num c s } } := fun q => absurd (congrArg see (reify_det q (W0 { fails := [22] }) (ld {}) zab (u "a") 4 (s0))) (by decide +kernel)
 theorem reify_wrong4 : ¬Law { fns with reify := fun W l z n d => reify_ { W with get := fun c s => match c with | .item e k => if e = d ∧ k = n then (.found (.lazy z), (W.get c s).2) else W.get c s | c => W.get c s } l z n d } := fun q => absurd (congrArg see (reify_det q (W0 { space := .mapping }) (ld {}) zab (u "a") 4 (s0 none none [(u "a", .other 7)]))) (by decide +kernel)
 theorem reify_wrong5 : ¬Law { fns with reify := fun W => reify_ { W with space := fun _ => .readOnly } } := fun q => absurd (congrArg see (reify_det q (W0) (ld {}) zab (u "a") 4 (s0 none none [(u "a", .lazy zab)]))) (by decide +kernel)
+/-- A value comes without an exception: when no exception is set at first, and the calls that _PyLazyImport_LoadChild() makes set none where they work, it gives no value with an exception that is set. This is the rule of the C API, and it fails for the look for `__path__`. -/
+def ChildClean : Prop := ∀ {O S : Type} [DecidableEq O] (W : World O S) (load : Load O S) b src c f n s,
+  (∀ t s, (W.try_ t s).1 = true → (W.try_ t s).2.exc = s.exc) → (∀ s, (W.new s).1 ≠ none → (W.new s).2.exc = s.exc) → (∀ k s, 0 ≤ (W.num k s).1 → (W.num k s).2.exc = s.exc) → (∀ z s, (load z s).1 ≠ none → (load z s).2.exc = s.exc) →
+  s.exc = none → (child_ W load b src c f n s).1 ≠ none → (child_ W load b src c f n s).2.exc = none
+/-- A world where every call works, but each look into a dict fails with the exception 90 -/
+def Wp : World Nat Sm := { W0 with try_ := fun _ s => (true, s), new := fun s => (some 70, s), num := fun _ s => (-1, { s with exc := some 90 }) }
+theorem childClean_refuted : ¬ChildClean := fun h => absurd
+  (h Wp (fun _ s => (some (.other 50), s)) 2 (u "a.b") none (-1) (u "a") s0 (fun _ _ _ => rfl) (fun _ _ => rfl) (fun _ _ h => absurd h (show ¬(0 : Int) ≤ -1 by decide)) (fun _ _ _ => rfl) rfl (by decide +kernel)) (by decide +kernel)
 end PyLean.CoreLibs.Lzo
