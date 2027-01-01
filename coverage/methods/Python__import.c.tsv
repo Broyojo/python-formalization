@@ -41,7 +41,7 @@ Python/import.c	927	932	_PyImport_SwapPackageContext	_PyImport_SwapPackageContex
 Python/import.c	936	939	_PyImport_GetDLOpenFlags	_PyImport_GetDLOpenFlags(PyInterpreterState *interp)	modelled	impstate-default	
 Python/import.c	942	945	_PyImport_SetDLOpenFlags	_PyImport_SetDLOpenFlags(PyInterpreterState *interp, int new_val)	modelled	impstate-default	
 Python/import.c	951	965	exec_builtin_or_dynamic	exec_builtin_or_dynamic(PyObject *mod) {	modelled	extmod-exec	
-Python/import.c	976	989	_PyImport_ClearExtension	_PyImport_ClearExtension(PyObject *name, PyObject *filename)	todo	extrun-clear	awaiting re-review: claimed in next44
+Python/import.c	976	989	_PyImport_ClearExtension	_PyImport_ClearExtension(PyObject *name, PyObject *filename)	modelled	extrun-clear	
 Python/import.c	1062	1065	extensions_lock_acquire	extensions_lock_acquire(void)	modelled	extcache-table	
 Python/import.c	1068	1071	extensions_lock_release	extensions_lock_release(void)	modelled	extcache-table	
 Python/import.c	1130	1140	alloc_extensions_cache_value	alloc_extensions_cache_value(void)	modelled	extcache-value	
@@ -66,24 +66,24 @@ Python/import.c	1410	1429	_extensions_cache_find_unlocked	_extensions_cache_find
 Python/import.c	1433	1449	_extensions_cache_get	_extensions_cache_get(PyObject *path, PyObject *name)	modelled	extcache-table	
 Python/import.c	1453	1568	_extensions_cache_set	_extensions_cache_set(PyObject *path, PyObject *name, PyModuleDef *def, PyModInitFunction m_init, Py_ssize_t m_index, PyObject *m_dict, _Py_ext_module_origin origin, bool requires_gil)	modelled	extcache-table	
 Python/import.c	1571	1597	_extensions_cache_delete	_extensions_cache_delete(PyObject *path, PyObject *name)	modelled	extcache-table	
-Python/import.c	1600	1606	_extensions_cache_clear_all	_extensions_cache_clear_all(void)	todo	extcache-table	awaiting re-review: the statement says now that this function neither locks nor unlocks the mutex
+Python/import.c	1600	1606	_extensions_cache_clear_all	_extensions_cache_clear_all(void)	modelled	extcache-table	
 Python/import.c	1612	1626	check_multi_interp_extensions	check_multi_interp_extensions(PyInterpreterState *interp)	modelled	extmod-context	
 Python/import.c	1629	1640	_PyImport_CheckSubinterpIncompatibleExtensionAllowed	_PyImport_CheckSubinterpIncompatibleExtensionAllowed(const char *name)	modelled	extmod-context	
 Python/import.c	1644	1667	_PyImport_CheckGILForModule	_PyImport_CheckGILForModule(PyObject* module, PyObject *module_name)	excluded		platform: stands under `#ifdef Py_GIL_DISABLED` (Python/import.c:1642-1690), which the ordinary build of 3.15.2 does not define, so the function is not compiled
 Python/import.c	1670	1689	_PyImport_EnableGILAndWarn	_PyImport_EnableGILAndWarn(PyThreadState *tstate, PyObject *module_name)	excluded		platform: stands under `#ifdef Py_GIL_DISABLED` (Python/import.c:1642-1690), which the ordinary build of 3.15.2 does not define, so the function is not compiled
-Python/import.c	1693	1710	switch_to_main_interpreter	switch_to_main_interpreter(PyThreadState *tstate)	todo	extrun-switch	awaiting re-review: claimed in next44
-Python/import.c	1713	1739	switch_back_from_main_interpreter	switch_back_from_main_interpreter(PyThreadState *tstate, PyThreadState *main_tstate, PyObject *tempobj)	todo	extrun-switch	awaiting re-review: claimed in next44
+Python/import.c	1693	1710	switch_to_main_interpreter	switch_to_main_interpreter(PyThreadState *tstate)	modelled	extrun-switch	
+Python/import.c	1713	1739	switch_back_from_main_interpreter	switch_back_from_main_interpreter(PyThreadState *tstate, PyThreadState *main_tstate, PyObject *tempobj)	modelled	extrun-switch	
 Python/import.c	1742	1758	get_core_module_dict	get_core_module_dict(PyInterpreterState *interp, PyObject *name, PyObject *path)	modelled	extcache-value	
 Python/import.c	1762	1775	is_core_module	is_core_module(PyInterpreterState *interp, PyObject *name, PyObject *path)	modelled	extcache-value	
 Python/import.c	1779	1802	_get_extension_kind	_get_extension_kind(PyModuleDef *def, bool check_size)	modelled	extcache-value	
-Python/import.c	1844	1908	update_global_state_for_extension	update_global_state_for_extension(PyThreadState *tstate, PyObject *path, PyObject *name, PyModuleDef *def, struct singlephase_global_update *singlephase)	todo	extrun-cache	awaiting re-review: claimed in next44
-Python/import.c	1913	1932	finish_singlephase_extension	finish_singlephase_extension(PyThreadState *tstate, PyObject *mod, struct extensions_cache_value *cached, PyObject *name, PyObject *modules)	todo	extrun-cache	awaiting re-review: claimed in next44
-Python/import.c	1936	2044	reload_singlephase_extension	reload_singlephase_extension(PyThreadState *tstate, struct extensions_cache_value *cached, struct _Py_ext_module_loader_info *info)	todo	extrun-cache	awaiting re-review: claimed in next44
-Python/import.c	2047	2082	import_find_extension	import_find_extension(PyThreadState *tstate, struct _Py_ext_module_loader_info *info, struct extensions_cache_value **p_cached)	todo	extrun-cache	awaiting re-review: claimed in next44
-Python/import.c	2085	2119	import_run_modexport	import_run_modexport(PyThreadState *tstate, PyModExportFunction ex0, struct _Py_ext_module_loader_info *info, PyObject *spec)	todo	extrun-run	awaiting re-review: claimed in next44
-Python/import.c	2122	2357	import_run_extension	import_run_extension(PyThreadState *tstate, PyModInitFunction p0, struct _Py_ext_module_loader_info *info, PyObject *spec, PyObject *modules)	todo	extrun-run	awaiting re-review: claimed in next44
-Python/import.c	2362	2403	clear_singlephase_extension	clear_singlephase_extension(PyInterpreterState *interp, PyObject *name, PyObject *path)	todo	extrun-clear	awaiting re-review: claimed in next44
-Python/import.c	2411	2473	_PyImport_FixupBuiltin	_PyImport_FixupBuiltin(PyThreadState *tstate, PyObject *mod, const char *name, PyObject *modules)	todo	extrun-core	awaiting re-review: claimed in next44
+Python/import.c	1844	1908	update_global_state_for_extension	update_global_state_for_extension(PyThreadState *tstate, PyObject *path, PyObject *name, PyModuleDef *def, struct singlephase_global_update *singlephase)	modelled	extrun-cache	
+Python/import.c	1913	1932	finish_singlephase_extension	finish_singlephase_extension(PyThreadState *tstate, PyObject *mod, struct extensions_cache_value *cached, PyObject *name, PyObject *modules)	modelled	extrun-cache	
+Python/import.c	1936	2044	reload_singlephase_extension	reload_singlephase_extension(PyThreadState *tstate, struct extensions_cache_value *cached, struct _Py_ext_module_loader_info *info)	modelled	extrun-cache	
+Python/import.c	2047	2082	import_find_extension	import_find_extension(PyThreadState *tstate, struct _Py_ext_module_loader_info *info, struct extensions_cache_value **p_cached)	modelled	extrun-cache	
+Python/import.c	2085	2119	import_run_modexport	import_run_modexport(PyThreadState *tstate, PyModExportFunction ex0, struct _Py_ext_module_loader_info *info, PyObject *spec)	modelled	extrun-run	
+Python/import.c	2122	2357	import_run_extension	import_run_extension(PyThreadState *tstate, PyModInitFunction p0, struct _Py_ext_module_loader_info *info, PyObject *spec, PyObject *modules)	modelled	extrun-run	
+Python/import.c	2362	2403	clear_singlephase_extension	clear_singlephase_extension(PyInterpreterState *interp, PyObject *name, PyObject *path)	modelled	extrun-clear	
+Python/import.c	2411	2473	_PyImport_FixupBuiltin	_PyImport_FixupBuiltin(PyThreadState *tstate, PyObject *mod, const char *name, PyObject *modules)	modelled	extrun-core	
 Python/import.c	2478	2491	is_builtin	is_builtin(PyObject *name)	modelled	impfrozen-names	
 Python/import.c	2494	2503	lookup_inittab_entry	lookup_inittab_entry(const struct _Py_ext_module_loader_info* info)	modelled	inittab-table	
 Python/import.c	2506	2597	create_builtin	create_builtin( PyThreadState *tstate, PyObject *name, PyObject *spec, PyModInitFunction initfunc)	modelled	extmod-create	
@@ -112,9 +112,9 @@ Python/import.c	3199	3245	find_frozen	find_frozen(PyObject *nameobj, struct froz
 Python/import.c	3248	3266	unmarshal_frozen_code	unmarshal_frozen_code(PyInterpreterState *interp, struct frozen_info *info)	modelled	impfrozen-find	
 Python/import.c	3275	3348	PyImport_ImportFrozenModuleObject	PyImport_ImportFrozenModuleObject(PyObject *name)	modelled	impexec-frozen	
 Python/import.c	3351	3361	PyImport_ImportFrozenModule	PyImport_ImportFrozenModule(const char *name)	modelled	impexec-frozen	
-Python/import.c	3373	3413	bootstrap_imp	bootstrap_imp(PyThreadState *tstate)	todo	implife-core	awaiting re-review: claimed in next44
-Python/import.c	3427	3472	init_importlib	init_importlib(PyThreadState *tstate, PyObject *sysmod)	todo	implife-core	awaiting re-review: claimed in next44
-Python/import.c	3476	3486	init_importlib_external	init_importlib_external(PyInterpreterState *interp)	todo	implife-external	awaiting re-review: claimed in next44
+Python/import.c	3373	3413	bootstrap_imp	bootstrap_imp(PyThreadState *tstate)	modelled	implife-core	
+Python/import.c	3427	3472	init_importlib	init_importlib(PyThreadState *tstate, PyObject *sysmod)	modelled	implife-core	
+Python/import.c	3476	3486	init_importlib_external	init_importlib_external(PyInterpreterState *interp)	modelled	implife-external	
 Python/import.c	3489	3493	_PyImport_GetImportlibLoader	_PyImport_GetImportlibLoader(PyInterpreterState *interp, const char *loader_name)	modelled	impexec-importlib	
 Python/import.c	3496	3508	_PyImport_GetImportlibExternalLoader	_PyImport_GetImportlibExternalLoader(PyInterpreterState *interp, const char *loader_name)	modelled	impexec-importlib	
 Python/import.c	3511	3523	_PyImport_BlessMyLoader	_PyImport_BlessMyLoader(PyInterpreterState *interp, PyObject *module_globals)	modelled	impexec-importlib	
@@ -143,16 +143,16 @@ Python/import.c	4462	4583	_PyImport_LazyImportModuleLevelObject	_PyImport_LazyIm
 Python/import.c	4586	4597	PyImport_ImportModuleLevel	PyImport_ImportModuleLevel(const char *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	modelled	impcall-import	
 Python/import.c	4604	4622	PyImport_ReloadModule	PyImport_ReloadModule(PyObject *m)	modelled	impcall-attr	
 Python/import.c	4635	4706	PyImport_Import	PyImport_Import(PyObject *module_name)	modelled	impcall-import	
-Python/import.c	4714	4723	_PyImport_Init	_PyImport_Init(void)	todo	implife-runtime	awaiting re-review: claimed in next44
-Python/import.c	4726	4735	_PyImport_Fini	_PyImport_Fini(void)	todo	implife-runtime	awaiting re-review: claimed in next44
-Python/import.c	4738	4746	_PyImport_Fini2	_PyImport_Fini2(void)	todo	implife-runtime	awaiting re-review: claimed in next44
-Python/import.c	4754	4767	_PyImport_InitCore	_PyImport_InitCore(PyThreadState *tstate, PyObject *sysmod, int importlib)	todo	implife-core	awaiting re-review: claimed in next44
-Python/import.c	4774	4779	_PyImport_IsInitialized	_PyImport_IsInitialized(PyInterpreterState *interp)	todo	implife-end	awaiting re-review: claimed in next44
-Python/import.c	4783	4795	_PyImport_ClearCore	_PyImport_ClearCore(PyInterpreterState *interp)	todo	implife-end	awaiting re-review: claimed in next44
-Python/import.c	4798	4815	_PyImport_FiniCore	_PyImport_FiniCore(PyInterpreterState *interp)	todo	implife-end	awaiting re-review: claimed in next44
-Python/import.c	4823	4856	init_zipimport	init_zipimport(PyThreadState *tstate, int verbose)	todo	implife-external	awaiting re-review: claimed in next44
-Python/import.c	4859	4876	_PyImport_InitExternal	_PyImport_InitExternal(PyThreadState *tstate)	todo	implife-external	awaiting re-review: claimed in next44
-Python/import.c	4879	4893	_PyImport_FiniExternal	_PyImport_FiniExternal(PyInterpreterState *interp)	todo	implife-end	awaiting re-review: claimed in next44
+Python/import.c	4714	4723	_PyImport_Init	_PyImport_Init(void)	modelled	implife-runtime	
+Python/import.c	4726	4735	_PyImport_Fini	_PyImport_Fini(void)	modelled	implife-runtime	
+Python/import.c	4738	4746	_PyImport_Fini2	_PyImport_Fini2(void)	modelled	implife-runtime	
+Python/import.c	4754	4767	_PyImport_InitCore	_PyImport_InitCore(PyThreadState *tstate, PyObject *sysmod, int importlib)	modelled	implife-core	
+Python/import.c	4774	4779	_PyImport_IsInitialized	_PyImport_IsInitialized(PyInterpreterState *interp)	modelled	implife-end	
+Python/import.c	4783	4795	_PyImport_ClearCore	_PyImport_ClearCore(PyInterpreterState *interp)	modelled	implife-end	
+Python/import.c	4798	4815	_PyImport_FiniCore	_PyImport_FiniCore(PyInterpreterState *interp)	modelled	implife-end	
+Python/import.c	4823	4856	init_zipimport	init_zipimport(PyThreadState *tstate, int verbose)	modelled	implife-external	
+Python/import.c	4859	4876	_PyImport_InitExternal	_PyImport_InitExternal(PyThreadState *tstate)	modelled	implife-external	
+Python/import.c	4879	4893	_PyImport_FiniExternal	_PyImport_FiniExternal(PyInterpreterState *interp)	modelled	implife-end	
 Python/import.c	4901	4910	PyImport_ImportModuleAttr	PyImport_ImportModuleAttr(PyObject *modname, PyObject *attrname)	modelled	impcall-attr	
 Python/import.c	4913	4928	PyImport_ImportModuleAttrString	PyImport_ImportModuleAttrString(const char *modname, const char *attrname)	modelled	impcall-attr	
 Python/import.c	4931	4951	PyImport_SetLazyImportsFilter	PyImport_SetLazyImportsFilter(PyObject *filter)	modelled	impstate-lazy	

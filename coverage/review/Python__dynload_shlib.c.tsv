@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/dynload_shlib.c	64	_PyImport_FindSharedFuncptr	FAITHFUL	yes	yes	yes	The './', the cuts at 255, 20 and 200 bytes, fstat, dlopen, dlsym, and the ImportError with its three failures are fixed on actual bytes.

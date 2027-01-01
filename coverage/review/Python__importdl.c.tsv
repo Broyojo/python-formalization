@@ -1,0 +1,13 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/importdl.c	29	get_encoded_name	HOLLOW	yes	no	yes	The registered law fixes only which outside calls are made; that the result is the part after the last dot in ASCII or Punycode with '_' for '-' is proved in encoded_real (Idl/Wrong.lean), which is not in the registered prop Holding, and its 'for every str' leaves out str with surrogates.
+Python/importdl.c	85	_Py_ext_module_loader_info_clear	FAITHFUL	yes	yes	yes	Four fields become NULL, their references go in the order of the source, and path, origin, hook_prefixes and newcontext stay.
+Python/importdl.c	96	_Py_ext_module_loader_info_init	FAITHFUL	yes	yes	yes	Each step, both TypeErrors, all eight fields, and for each failure the references that go and the untouched *p_info are fixed.
+Python/importdl.c	154	_Py_ext_module_loader_info_init_for_builtin	FAITHFUL	yes	yes	yes	The whole name in ASCII, every field, and a failure that leaves *info alone are fixed.
+Python/importdl.c	179	_Py_ext_module_loader_info_init_for_core	FAITHFUL	yes	yes	yes	Same as the built-in variant with origin 1, failure included.
+Python/importdl.c	192	_Py_ext_module_loader_info_init_from_spec	FAITHFUL	yes	yes	yes	name before origin, both failures, and the call with origin 3 are fixed; agrees with runs on 3.15.2.
+Python/importdl.c	220	_Py_ext_module_loader_result_clear	FAITHFUL	yes	yes	yes	Easy body: def, module and err NULL and kind 0, for every result.
+Python/importdl.c	229	_Py_ext_module_loader_result_set_error	FAITHFUL	yes	yes	yes	Kind and exception of err, the exception taken from the thread state, and the kind of the result changed only for kind 3.
+Python/importdl.c	280	_Py_ext_module_loader_result_apply_error	FAITHFUL	yes	yes	yes	Every kind with its text, with and without an exception, the unknown kind, the cleared result and the two reads from NULL are fixed.
+Python/importdl.c	361	findfuncptr	FAITHFUL	yes	yes	yes	Easy body: one call with its four arguments; the NULL filename_encoded is named.
+Python/importdl.c	376	_PyImport_GetModuleExportHooks	FAITHFUL	yes	yes	yes	Export symbol first, then init symbol, both prefixes, both exits with an exception, and the ImportError with text, name and path are fixed.
+Python/importdl.c	424	_PyImport_RunModInitFunc	FAITHFUL	yes	yes	yes	Order of the checks, context put back, seven errors with their kinds, both successes, and which object is given back are fixed.
