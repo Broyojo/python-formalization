@@ -37,7 +37,7 @@ def text? (t : String) : Option Str := match t.toList with
 def hexed (t : Str) : String := "s" ++ ",".intercalate (t.map toString)
 def attrOf (t : String) : Option (Attr String) := match text? t with
   | some x => some (.str x)
-  | none => [("t0", 0), ("t1", 1), ("t2", 2), ("t3", 1)].lookup t |>.map fun n => .tuple t n
+  | none => [("t0", 0), ("t1", 1), ("t2", 2), ("t3", 1), ("t4", 1)].lookup t |>.map fun n => .tuple t n
 def showAttr : Option (Attr String) → String | none => "NULL" | some (.str t) => hexed t | some (.tuple o _) => o
 def showZ (z : Lz String) : String := s!"z{z.id}"
 def showO : Obj String → String | .str t => hexed t | .lazy z => showZ z | .other o => o
@@ -183,7 +183,7 @@ def handler : Handler := fun fn j => some do
   let int (r : Int × D) : Option (String × String × D) := some ("NULL", toString r.1, r.2)
   let a0 := objOf (arg 0)
   let r : Option (String × String × D) ← match fn with
-    | "new" => pure ((new_ W frame (opt (arg 0)) ((opt (arg 1)).map objOf) (if arg 2 = "NULL" ∨ arg 2 = "None" then .null else match attrOf (arg 2) with | some a => .attr a | none => .other) s).bind fun r => obj (r.1.map .lazy, r.2))
+    | "new" => pure ((new_ W frame (opt (arg 0)) ((opt (arg 1)).map objOf) (if arg 2 = "NULL" ∨ arg 2 = "None" then .null else match attrOf (arg 2) with | some a => .attr a | none => .other (objOf (arg 2))) s).bind fun r => obj (r.1.map .lazy, r.2))
     | "loaded" => pure (obj (loaded_ W (t 0) (t 1) s))
     | "lazyfrom" => pure ((lazyFrom_ W frame z (t 0) s).bind obj)
     | "path" => pure (text (path_ W z s))

@@ -122,12 +122,12 @@ theorem foreach_flat (t : List (List (Ent K V))) (f : K → V → S → Int × S
   induction t generalizing s with
   | nil => rfl
   | cons l t ih => simp only [foreachIn_, List.flatten_cons, each_append, ih]
-theorem each_iff {f : K → V → S → Int × S} {l : List (Ent K V)} {s : S} {r} : Each f r l s ↔ r = each_ f l s := by
+theorem each_iff {U : Type} {f : Tab K V S → K → V → Option U → S → Int × S} {t : Tab K V S} {u : Option U} {l : List (Ent K V)} {s : S} {r} : Each f t u r l s ↔ r = each_ (fun k v => f t k v u) l s := by
   induction l generalizing s with
   | nil => rfl
   | cons e l ih =>
     simp only [Each, each_, ih]
-    by_cases h : (f e.key e.val s).1 = 0 <;> simp [h]
+    by_cases h : (f t e.key e.val u s).1 = 0 <;> simp [h]
 theorem new_iff {W : World K V S} {h c dk dv a s r} : NewSays W h c dk dv a s r ↔ r = newFull_ W h c dk dv a s := by
   have red : ∀ P : Alloc K V S → Prop, (∀ m, (a = none → m = W.mem) → (∀ x, a = some x → m = x) → P m) ↔ P (a.getD W.mem) := by
     intro P; rcases a with _ | a <;> simp
@@ -276,7 +276,7 @@ theorem law : Law fns where
   rehash t s := (rehash_iff fun _ => round_pos).2 rfl
   steal W t k s := steal_iff.2 rfl
   set W t k v s := set_iff.2 rfl
-  foreach t f s := each_iff.2 (foreach_flat _ f s)
+  foreach t f u s := each_iff.2 (foreach_flat _ (fun k v => f t k v u) s)
   newFull W h c dk dv a s := new_iff.2 rfl
   new _ _ _ _ := rfl
   destroyEntry := destroyEntry_says
@@ -324,7 +324,7 @@ theorem rehash_det (t : Tab K V S) (s : S) : F.rehash t s = rehash_ t s := by
   have h := q.rehash t s
   rw [roundSize_det q] at h
   exact (rehash_iff fun _ => round_pos).1 h
-theorem foreach_det (t : Tab K V S) (f : K → V → S → Int × S) (s : S) : F.foreach t f s = foreach_ t f s := (each_iff.1 (q.foreach t f s)).trans (foreach_flat _ f s).symm
+theorem foreach_det {U : Type} (t : Tab K V S) (f : Tab K V S → K → V → Option U → S → Int × S) (u : Option U) (s : S) : F.foreach t f u s = foreach_ t f u s := (each_iff.1 (q.foreach t f u s)).trans (foreach_flat _ (fun k v => f t k v u) s).symm
 theorem newFull_det (W : World K V S) (h c dk dv a s) : F.newFull W h c dk dv a s = newFull_ W h c dk dv a s := new_iff.1 (q.newFull W h c dk dv a s)
 theorem new_det (W : World K V S) (h c s) : F.new W h c s = new_ W h c s := by rw [q.new, newFull_det q]; rfl
 theorem destroyEntry_det (t : Tab K V S) (e : Ent K V) (s : S) : F.destroyEntry t e s = destroyEntry_ t e s := by

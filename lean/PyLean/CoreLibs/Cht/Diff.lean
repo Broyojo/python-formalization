@@ -74,7 +74,8 @@ def handler : Handler := fun fn j => some do
         | "steal" => pure ((steal_ W t k s).map fun r => (value r.1.1, r.1.2, r.2))
         | "foreach" => do
           let c ← op[2]!.getInt?
-          pure (let r := foreach_ t (fun a v s => (if a = k then c else 0, say s!"each {a} {v}" s)) s; some (toString r.1, t, r.2))
+          let u ← op[3]!.getNat?
+          pure (let r := foreach_ t (fun (t : T) a v (u : Option Nat) s => (if a = k then c else 0, say s!"each {t.nentries}/{t.nbuckets} {a} {v} {value u}" s)) (if u = 0 then none else some u) s; some (toString r.1, t, r.2))
         | "size" => pure (some (toString (size_ t), t, s))
         | "len" => pure (some (toString (len_ t), t, s))
         | "rehash" => pure ((rehash_ t s).map fun r => (toString r.1.1, r.1.2, r.2))

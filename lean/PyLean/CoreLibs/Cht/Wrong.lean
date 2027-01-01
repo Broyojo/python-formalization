@@ -4,7 +4,7 @@ import PyLean.CoreLibs.Cht.Proofs
 
 namespace PyLean.CoreLibs.Cht
 
-inductive Say | hash (k : Nat) | cmp (a b : Nat) | key (k : Nat) | val (v : Nat) | malloc (n : Nat) | free (b : Blk Nat Nat) | each (k v : Nat)
+inductive Say | hash (k : Nat) | cmp (a b : Nat) | key (k : Nat) | val (v : Nat) | malloc (n : Nat) | free (b : Blk Nat Nat) | each (n k v u : Nat)
   deriving DecidableEq
 abbrev Log := List Say
 /-- malloc() gives NULL for these sizes -/
@@ -37,7 +37,8 @@ def seeC (x : Option (Tab Nat Nat Log × Log)) : Option (Seen × Log) := x.map f
 def t3 (bad : List Nat := []) : Tab Nat Nat Log := tab 16 [(1, [e 21, e 11, e 1]), (3, [e 3])] bad
 def t8 (bad : List Nat := []) : Tab Nat Nat Log := tab 16 [(1, [e 21, e 11, e 1]), (3, [e 3]), (4, [e 14, e 4]), (5, [e 5, e 15])] bad
 def big (bad : List Nat := []) : Tab Nat Nat Log := tab 64 [(1, [e 21, e 11, e 1])] bad
-def each : Nat → Nat → Log → Int × Log := fun k v s => (if k = 11 then 7 else 0, s ++ [.each k v])
+/-- A function for foreach(): it notes the number of entries of the table that it gets, the key, the value and user_data -/
+def each : Tab Nat Nat Log → Nat → Nat → Option Nat → Log → Int × Log := fun t k v u s => (if k = 11 then 7 else 0, s ++ [.each t.nentries k v (u.getD 0)])
 
 /-- Use of a table: a new one with the functions for addresses, into which keys are put. The last one is the first of its bucket. The ninth key makes the table grow from 16 to 32 buckets, and the order of the others in a bucket changes at this. A key that is there gives its value, another one NULL; steal() takes one out. A table with 64 buckets has 16 after this, when it has two entries. foreach() ends at the key 11, where its function gives 7. -/
 def fill (l : List Nat) (t : Tab Nat Nat Log) : Option (Tab Nat Nat Log) := l.foldl (fun t k => t.bind fun t => (set_ (W0) t k (100 + k) []).map fun r => r.1.2) (some t)
@@ -50,7 +51,7 @@ theorem table_use :
     (start.bind (fill [1, 17, 33])).map (fun t => ((get_ (W0) t 17 []).1, (get_ (W0) t 49 []).1)) = some (some 117, none) ∧
     keys ((start.bind (fill [1, 17, 33])).bind fun t => (steal_ (W0) t 17 []).map fun r => r.1.2) = some (2, 16, [(1, [33, 1])]) ∧
     keys ((steal_ (W0) (big) 21 []).map fun r => r.1.2) = some (2, 16, [(1, [1, 11])]) ∧
-    (foreach_ (t3) each []) = (7, [.each 21 121, .each 11 111]) := by
+    (foreach_ (t3) each (some 777) []) = (7, [.each 4 21 121 777, .each 4 11 111 777]) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel
 
 /-! ### _Py_slist_init(): the list stays; its head goes; its head stays -/
@@ -115,10 +116,12 @@ theorem set_wrong2 : ¬Law { fns with set := fun W t k v s => (set_ W t k v s).m
 theorem set_wrong3 : ¬Law { fns with set := fun W t k v s => (set_ W { t with alloc := ⟨t.alloc.malloc, fun b s => match b with | .entry _ => s | b => t.alloc.free b s⟩ } k v s).map fun r => ((r.1.1, { r.1.2 with alloc := t.alloc }), r.2) } := fun q => absurd (congrArg see2 (set_det q (W0) (ok []) (t8 [256]) 6 9 [])) (by decide +kernel)
 theorem set_wrong4 : ¬Law { fns with set := fun W t k v s => let h := callHash W t.hash k (t.alloc.malloc 32 s).2; if (t.alloc.malloc 32 s).1 then some ((0, { t with nentries := t.nentries + 1, buckets := t.buckets.modify (place t h.1) (⟨h.1, k, v⟩ :: ·) }), h.2) else some ((-1, t), (t.alloc.malloc 32 s).2) } := fun q => absurd (congrArg see2 (set_det q (W0) (ok []) (t8) 6 9 [])) (by decide +kernel)
 theorem set_wrong5 : ¬Law { fns with set := fun W t k v s => if (t.alloc.malloc 32 s).1 then set_ W t k v s else some ((-1, t), (t.alloc.malloc 32 (callHash W t.hash k s).2).2) } := fun q => absurd (congrArg see2 (set_det q (W0) (ok []) (t3 [32]) 6 9 [])) (by decide +kernel)
-/-! ### _Py_hashtable_foreach(): it goes on after a number that is not 0; the last bucket first; the result is always 0 -/
-theorem foreach_wrong1 : ¬Law { fns with foreach := fun t f s => foreach_ t (fun k v s => (0, (f k v s).2)) s } := fun q => absurd (foreach_det q (t3) each []) (by decide +kernel)
-theorem foreach_wrong2 : ¬Law { fns with foreach := fun t => foreach_ { t with buckets := t.buckets.reverse } } := fun q => absurd (foreach_det q (t3) each []) (by decide +kernel)
-theorem foreach_wrong3 : ¬Law { fns with foreach := fun t f s => (0, (foreach_ t f s).2) } := fun q => absurd (foreach_det q (t3) each []) (by decide +kernel)
+/-! ### _Py_hashtable_foreach(): it goes on after a number that is not 0; the last bucket first; the result is always 0; user_data is NULL in each call; func gets a table that has no entries -/
+theorem foreach_wrong1 : ¬Law { fns with foreach := fun t f => foreach_ t (fun t k v u s => (0, (f t k v u s).2)) } := fun q => absurd (foreach_det q (t3) each (some 777) []) (by decide +kernel)
+theorem foreach_wrong2 : ¬Law { fns with foreach := fun t f => foreach_ { t with buckets := t.buckets.reverse } fun _ => f t } := fun q => absurd (foreach_det q (t3) each (some 777) []) (by decide +kernel)
+theorem foreach_wrong3 : ¬Law { fns with foreach := fun t f u s => (0, (foreach_ t f u s).2) } := fun q => absurd (foreach_det q (t3) each (some 777) []) (by decide +kernel)
+theorem foreach_wrong4 : ¬Law { fns with foreach := fun t f _ => foreach_ t f none } := fun q => absurd (foreach_det q (t3) each (some 777) []) (by decide +kernel)
+theorem foreach_wrong5 : ¬Law { fns with foreach := fun t f => foreach_ t fun t => f { t with nentries := 0 } } := fun q => absurd (foreach_det q (t3) each (some 777) []) (by decide +kernel)
 /-! ### _Py_hashtable_new_full(): the destroy functions are lost; the function for addresses whatever compares; the table is not given back after the second failure; the allocator is not taken -/
 theorem newFull_wrong1 : ¬Law { fns with newFull := fun W h c _ _ => newFull_ W h c none none } := fun q => absurd (congrArg see1 (newFull_det q (W0) digit less (some fun _ s => s) none none [])) (by decide +kernel)
 theorem newFull_wrong2 : ¬Law { fns with newFull := fun W h c dk dv a s => let r := newFull_ W h c dk dv a s; (r.1.map fun t => { t with ptr := (match h with | .ptr => true | _ => false) }, r.2) } := fun q => absurd (congrArg see1 (newFull_det q (W0) .ptr less none none none [])) (by decide +kernel)

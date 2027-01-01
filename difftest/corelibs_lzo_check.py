@@ -172,6 +172,18 @@ def main(where):
     finally:
         sys.set_lazy_imports_filter(None)
         sys.set_lazy_imports(old)
+    # a name and a fromlist of a subclass of str are names like others; another object is refused, the name first
+    class P(str):
+        pass
+    log.clear()
+    sys.modules.pop("pack", None), sys.modules.pop("pack.sub", None), sys.modules.pop("plain", None)
+    g = run("z = __lazy_import__(N, globals())\nw = __lazy_import__(M, globals(), globals(), (W,))\nv = __lazy_import__('pack.sub', globals(), globals(), W)", N=P("plain"), M=P("pack.sub"), W=P("w"))
+    z, w, v = g["z"], g["w"], g["v"]
+    same((type(z), repr(z), repr(w), repr(v), log), (LAZY, "<lazy_import 'plain'>", "<lazy_import 'pack.sub...'>", "<lazy_import 'pack.sub...'>", []))
+    same((z.resolve() is sys.modules["plain"], log), (True, ["plain"]))
+    same((w.resolve().w, v.resolve().w), (7, 7))
+    for a in ("5", "['b']"):
+        same(str(raised(lambda: run("__lazy_import__('a', globals(), globals(), %s)" % a), TypeError)), "lazy_import: fromlist must be None, a string, or a tuple")
     # the type
     raised(lambda: LAZY("plain"), TypeError)
     print("the lazy imports have run")

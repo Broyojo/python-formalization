@@ -25,21 +25,42 @@ theorem ends_iff {a : Option (Obj O)} {s : St O S} {r} : Ends W r a s ↔ r = (a
 theorem fresh_iff {z : Nat → Lz O} {s : St O S} {r} : Fresh W z s r ↔ r = (match W.new s with | (none, s) => some (none, s) | (some i, s) => some (some (z i), { s with active := fun j => if j = i then false else s.active j })) := by
   unfold Fresh
   rcases W.new s with ⟨_ | i, s⟩ <;> simp
+theorem listed_iff {l : FromArg O} {a : Option (Attr O)} : Listed W l a ↔ listed W l = some a := by
+  unfold Listed listed
+  rcases l with _ | x | x
+  · simp [eq_comm]
+  · simp [eq_comm]
+  · rcases h : strOf W x with _ | t
+    · simp [h]
+    · simp [h, eq_comm]
 theorem new_says {frame builtins name fromlist} {s : St O S} : NewSays W frame builtins name fromlist s (new_ W frame builtins name fromlist s) := by
   refine ⟨?_, ?_, ?_⟩
-  · rintro (rfl | ⟨o, rfl⟩) <;> simp [new_]
-  · rintro (⟨t, rfl⟩ | ⟨t, rfl⟩) rfl <;> simp [new_]
-  · intro c f h1 h2
+  · rintro (rfl | ⟨o, rfl, h⟩)
+    · simp [new_]
+    · simp [new_, h]
+  · rintro h ⟨x, rfl, hx⟩
+    have hl : listed W (.other x) = none := by simp [listed, hx]
+    rcases h with ⟨y, t, rfl, h⟩ | ⟨z, rfl⟩
+    · rcases y with t | z | o
+      · simp [new_, hl]
+      · simp [strOf] at h
+      · simp only [strOf] at h; simp [new_, hl, h]
+    · simp [new_, hl]
+  · intro c f a h1 h2 hl
+    rw [listed_iff] at hl
     have hc : frame.map (·.1) = c := by rcases frame with _ | x; · simp [(h1 rfl).1]
                                         · simp [(h2 x rfl).1]
     have hf : (frame.map (·.2)).getD (-1) = f := by rcases frame with _ | x; · simp [(h1 rfl).2]
                                                     · simp [(h2 x rfl).2]
     refine ⟨?_, ?_⟩
-    · rintro n b rfl rfl
-      refine ⟨?_, ?_⟩
-      · rintro rfl; rw [fresh_iff, new_]; simp only [hc, hf]; rcases W.new s with ⟨_ | _, _⟩ <;> rfl
-      · rintro a rfl; rw [fresh_iff, new_]; simp only [hc, hf]; rcases W.new s with ⟨_ | _, _⟩ <;> rfl
-    · rintro z a rfl rfl rfl; rw [fresh_iff, new_]; simp only [hc, hf, ite_true]; rcases W.new s with ⟨_ | _, _⟩ <;> rfl
+    · rintro x n b rfl hx rfl
+      rcases x with t | z | o
+      · simp only [strOf, Option.some.injEq] at hx; subst hx
+        rw [fresh_iff, new_]; simp only [hc, hf, hl]; rcases W.new s with ⟨_ | _, _⟩ <;> rfl
+      · simp [strOf] at hx
+      · simp only [strOf] at hx
+        rw [fresh_iff, new_]; simp only [hc, hf, hl, hx]; rcases W.new s with ⟨_ | _, _⟩ <;> rfl
+    · rintro z t rfl rfl rfl; rw [fresh_iff, new_]; simp only [hc, hf, hl, ite_true]; rcases W.new s with ⟨_ | _, _⟩ <;> rfl
 theorem loaded_iff {name attr : Str} {s : St O S} {r} : LoadedSays W name attr s r ↔ r = loaded_ W name attr s := by
   unfold LoadedSays loaded_
   rcases h0 : W.modules s.out with _ | ms
@@ -508,30 +529,49 @@ variable {F : Fns} (q : Law F) {O S : Type} [DecidableEq O] (W : World O S)
 include q
 /-- For the arguments that the assertions allow -/
 theorem new_det (frame : Option (O × Int)) (builtins : Option O) (name : Option (Obj O)) (fromlist : FromArg O) (s : St O S) (h : new_ W frame builtins name fromlist s ≠ none) : F.new W frame builtins name fromlist s = new_ W frame builtins name fromlist s := by
-  obtain ⟨a, b, c⟩ := q.new W frame builtins name fromlist s
-  obtain ⟨d, e⟩ := c (frame.map (·.1)) ((frame.map (·.2)).getD (-1)) (by rintro rfl; exact ⟨rfl, rfl⟩) (by rintro x rfl; exact ⟨rfl, rfl⟩)
+  have p := q.new W frame builtins name fromlist s
+  have p' : NewSays W frame builtins name fromlist s (new_ W frame builtins name fromlist s) := new_says
+  obtain ⟨a, b, c⟩ := p
+  obtain ⟨a', b', c'⟩ := p'
+  have hn : ∀ l, listed W fromlist = none → (∃ x t, name = some x ∧ strOf W x = some t) ∨ (∃ z, name = some (.lazy z)) → l = new_ W frame builtins name fromlist s → F.new W frame builtins name fromlist s = l := by
+    intro l h1 h2 h3
+    have h4 : ∃ x, fromlist = .other x ∧ strOf W x = none := by
+      rcases fromlist with _ | x | x
+      · simp [listed] at h1
+      · simp [listed] at h1
+      · exact ⟨x, rfl, by simpa [listed] using h1⟩
+    rw [h3, b h2 h4, b' h2 h4]
+  have hy : ∀ l, listed W fromlist = some l → _ := fun l h1 => c (frame.map (·.1)) ((frame.map (·.2)).getD (-1)) l (by rintro rfl; exact ⟨rfl, rfl⟩) (by rintro x rfl; exact ⟨rfl, rfl⟩) (listed_iff.2 h1)
+  have hy' : ∀ l, listed W fromlist = some l → _ := fun l h1 => c' (frame.map (·.1)) ((frame.map (·.2)).getD (-1)) l (by rintro rfl; exact ⟨rfl, rfl⟩) (by rintro x rfl; exact ⟨rfl, rfl⟩) (listed_iff.2 h1)
+  have str : ∀ x t, name = some x → strOf W x = some t → F.new W frame builtins name fromlist s = new_ W frame builtins name fromlist s := by
+    intro x t h1 h2
+    rcases hl : listed W fromlist with _ | l
+    · exact hn _ hl (.inl ⟨x, t, h1, h2⟩) rfl
+    · rcases hb : builtins with _ | y
+      · subst h1 hb
+        exfalso; apply h
+        rcases x with t' | z | o
+        · simp [new_, hl]
+        · simp [strOf] at h2
+        · simp only [strOf] at h2; simp [new_, hl, h2]
+      · rw [← hb, fresh_iff.1 ((hy l hl).1 x t y h1 h2 hb), fresh_iff.1 ((hy' l hl).1 x t y h1 h2 hb)]
   rcases name with _ | (t | z | o)
-  · rw [a (.inl rfl)]; rfl
-  · rcases fromlist with _ | x | _
-    · rcases builtins with _ | y
-      · exact absurd rfl h
-      · rw [fresh_iff.1 ((d t y rfl rfl).1 rfl)]; unfold new_; rcases W.new s with ⟨_ | _, _⟩ <;> rfl
-    · rcases builtins with _ | y
-      · exact absurd rfl h
-      · rw [fresh_iff.1 ((d t y rfl rfl).2 x rfl)]; unfold new_; rcases W.new s with ⟨_ | _, _⟩ <;> rfl
-    · rw [b (.inl ⟨t, rfl⟩) rfl]; rfl
-  · rcases fromlist with _ | (x | x) | _
-    · exact absurd rfl h
-    · rcases builtins with _ | y
-      · rw [fresh_iff.1 (e z x rfl rfl rfl)]; unfold new_; rcases W.new s with ⟨_ | _, _⟩ <;> rfl
-      · exact absurd (by simp [new_]) h
-    · exact absurd rfl h
-    · rw [b (.inr ⟨z, rfl⟩) rfl]; rfl
-  · rw [a (.inr ⟨o, rfl⟩)]; rfl
+  · rw [a (.inl rfl), a' (.inl rfl)]
+  · exact str _ t rfl rfl
+  · rcases hl : listed W fromlist with _ | (_ | (t | _))
+    · exact hn _ hl (.inr ⟨z, rfl⟩) rfl
+    · exact absurd (by simp [new_, hl]) h
+    · rcases hb : builtins with _ | y
+      · rw [← hb, fresh_iff.1 ((hy _ hl).2 z t rfl hb rfl), fresh_iff.1 ((hy' _ hl).2 z t rfl hb rfl)]
+      · exact absurd (by simp [new_, hl, hb]) h
+    · exact absurd (by simp [new_, hl]) h
+  · rcases ho : W.textOf o with _ | t
+    · rw [a (.inr ⟨o, rfl, ho⟩), a' (.inr ⟨o, rfl, ho⟩)]
+    · exact str _ t rfl ho
 theorem new_proj (frame : Option (O × Int)) (z : Lz O) (a : Str) (s : St O S) : F.new W frame none (some (.lazy z)) (.attr (.str a)) s = new_ W frame none (some (.lazy z)) (.attr (.str a)) s := by
-  apply new_det q; unfold new_; rcases W.new s with ⟨_ | _, _⟩ <;> simp
+  apply new_det q; unfold new_; rcases W.new s with ⟨_ | _, _⟩ <;> simp [listed]
 theorem new_root (b : O) (n : Str) (s : St O S) : F.new W none (some b) (some (.str n)) .null s = new_ W none (some b) (some (.str n)) .null s := by
-  apply new_det q; unfold new_; rcases W.new s with ⟨_ | _, _⟩ <;> simp
+  apply new_det q; unfold new_; rcases W.new s with ⟨_ | _, _⟩ <;> simp [listed]
 theorem loaded_det (name attr : Str) (s : St O S) : F.loaded W name attr s = loaded_ W name attr s := loaded_iff.1 (q.loaded W name attr s)
 theorem lazyFrom_det (frame : Option (O × Int)) (z : Lz O) (name : Str) (s : St O S) : F.lazyFrom W frame z name s = lazyFrom_ W frame z name s := by
   have h := q.lazyFrom W frame z name s

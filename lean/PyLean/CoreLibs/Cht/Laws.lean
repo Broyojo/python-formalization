@@ -19,7 +19,7 @@ structure Fns where
   rehash : ∀ {K V S : Type}, Tab K V S → S → Option ((Int × Tab K V S) × S)
   steal : ∀ {K V S : Type} [DecidableEq K], World K V S → Tab K V S → K → S → Option ((Option V × Tab K V S) × S)
   set : ∀ {K V S : Type}, World K V S → Tab K V S → K → V → S → Option ((Int × Tab K V S) × S)
-  foreach : ∀ {K V S : Type}, Tab K V S → (K → V → S → Int × S) → S → Int × S
+  foreach : ∀ {K V S U : Type}, Tab K V S → (Tab K V S → K → V → Option U → S → Int × S) → Option U → S → Int × S
   newFull : ∀ {K V S : Type}, World K V S → HashFn K S → CmpFn K S → Option (K → S → S) → Option (V → S → S) → Option (Alloc K V S) → S → Option (Tab K V S) × S
   new : ∀ {K V S : Type}, World K V S → HashFn K S → CmpFn K S → S → Option (Tab K V S) × S
   destroyEntry : ∀ {K V S : Type}, Tab K V S → Ent K V → S → S
@@ -59,10 +59,10 @@ def SetSays (t : Tab K V S) (k : K) (v : V) (s : S) (r : Option ((Int × Tab K V
     let put (t : Tab K V S) (s : S) : Prop := r = some ((0, { t with buckets := t.buckets.modify (place t h) (⟨h, k, v⟩ :: ·) }), s)
     (high (t.nentries + 1) t.nbuckets = false → put more s) ∧ (high (t.nentries + 1) t.nbuckets = true → (F.rehash more s = none → r = none) ∧ ∀ i t' s', F.rehash more s = some ((i, t'), s') →
       (i < 0 → r = some ((-1, { t' with nentries := t'.nentries - 1 }), t'.alloc.free (.entry ⟨h, k, v⟩) s')) ∧ (0 ≤ i → put t' s')))
-/-- f for one entry after the other, until it gives another number than 0 -/
-def Each (f : K → V → S → Int × S) (r : Int × S) : List (Ent K V) → S → Prop
+/-- f for the table t, one entry after the other, and u, until it gives another number than 0 -/
+def Each {U : Type} (f : Tab K V S → K → V → Option U → S → Int × S) (t : Tab K V S) (u : Option U) (r : Int × S) : List (Ent K V) → S → Prop
   | [], s => r = (0, s)
-  | e :: l, s => ((f e.key e.val s).1 ≠ 0 → r = f e.key e.val s) ∧ ((f e.key e.val s).1 = 0 → Each f r l (f e.key e.val s).2)
+  | e :: l, s => ((f t e.key e.val u s).1 ≠ 0 → r = f t e.key e.val u s) ∧ ((f t e.key e.val u s).1 = 0 → Each f t u r l (f t e.key e.val u s).2)
 def NewSays (h : HashFn K S) (c : CmpFn K S) (dk : Option (K → S → S)) (dv : Option (V → S → S)) (a : Option (Alloc K V S)) (s : S) (r : Option (Tab K V S) × S) : Prop :=
   ∀ m, (a = none → m = W.mem) → (∀ x, a = some x → m = x) → ((m.malloc 80 s).1 = false → r = (none, (m.malloc 80 s).2)) ∧ ((m.malloc 80 s).1 = true → ∀ s', s' = (m.malloc 80 s).2 →
     ((m.malloc 128 s').1 = false → r = (none, m.free .table (m.malloc 128 s').2)) ∧ ((m.malloc 128 s').1 = true → ∃ p, (p = true ↔ h = .ptr ∧ c = .direct) ∧ r = (some ⟨0, 16, List.replicate 16 [], p, h, c, dk, dv, m⟩, (m.malloc 128 s').2)))
@@ -88,7 +88,7 @@ structure Law (F : Fns) : Prop where
   steal : ∀ {K V S : Type} [DecidableEq K] (W : World K V S) t k s, StealSays F W t k s (F.steal W t k s)
   set : ∀ {K V S : Type} (W : World K V S) t k v s, SetSays F W t k v s (F.set W t k v s)
   /-- The entries in the order of the buckets, and in a bucket from its head on -/
-  foreach : ∀ {K V S : Type} (t : Tab K V S) f s, Each f (F.foreach t f s) t.buckets.flatten s
+  foreach : ∀ {K V S U : Type} (t : Tab K V S) (f : Tab K V S → K → V → Option U → S → Int × S) u s, Each f t u (F.foreach t f u s) t.buckets.flatten s
   newFull : ∀ {K V S : Type} (W : World K V S) h c dk dv a s, NewSays W h c dk dv a s (F.newFull W h c dk dv a s)
   new : ∀ {K V S : Type} (W : World K V S) h c s, F.new W h c s = F.newFull W h c none none none s
   destroyEntry : ∀ {K V S : Type} (t : Tab K V S) e s, ∀ s1 s2, (t.dropKey = none → s1 = s) → (∀ f, t.dropKey = some f → s1 = f e.key s) → (t.dropVal = none → s2 = s1) → (∀ f, t.dropVal = some f → s2 = f e.val s1) → F.destroyEntry t e s = t.alloc.free (.entry e) s2

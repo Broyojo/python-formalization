@@ -15,7 +15,7 @@ from corelibs_cln import build
 shim = build("corelibs_lzo_shim")
 NULL = shim.NULL
 FNS = ["new", "loaded", "lazyfrom", "path", "name", "repr", "getattro", "isresolving", "isactive", "result", "replay", "cause", "resolve", "load", "method", "child", "replace", "reify"]
-COUNT, WAYS, RESULT, LOG, ANSWERS, NOW, NAMED, INFO = {}, {}, {}, [], [], {}, {}, {}
+COUNT, WAYS, FAILED, RESULT, LOG, ANSWERS, NOW, NAMED, INFO = {}, {}, {}, {}, [], [], {}, {}, {}
 KEEP = []
 
 
@@ -60,7 +60,7 @@ ERROR, CAUSE = named("ERROR", TypeError("set by the function")), named("CAUSE", 
 SYSMODULES, BUILTINS, BUILTINS2, GLOBALS, IMPORT, HOOK = named("sys.modules", {}), named("builtins", {}), named("builtins2", {}), named("globals", {}), named("import", object()), named("hook", object())
 NOTES = named("notes", [])
 SPACES = [GLOBALS, named("proxy", types.MappingProxyType({})), named("custom", Space()), named("noSpace", object()), MODULES[1].__dict__]
-TUPLES = [named("t0", ()), named("t1", ("b",)), named("t2", ("b", "c")), named("t3", ("*",))]
+TUPLES = [named("t0", ()), named("t1", ("b",)), named("t2", ("b", "c")), named("t3", ("*",)), named("t4", (Str("b"),))]
 SPEC = named("spec", types.SimpleNamespace())
 
 
@@ -77,8 +77,8 @@ ATTRS = ["b", "c", "mod", "x", "__path__", "\u03b2", "\udc80", "a b", "d", ""]
 def label(o):
     if id(o) in NAMED:
         return NAMED[id(o)]
-    if type(o) is str:
-        return hexed(o)
+    if isinstance(o, str):
+        return hexed(str.__str__(o))
     if type(o) is tuple and len(o) == 1:
         return "one:" + hexed(o[0])
     k = shim.number(o)
@@ -90,7 +90,9 @@ def whole(o):
     f = shim.fields(o)
     if f is None:
         return label(o)
-    return "(%d %s %s %s %s %d %d)" % (f[0], label(f[1]), whole(f[2]), label(f[3]), label(f[4]), f[5], f[6])
+    # the model tells a str by its characters, a str of a subclass too
+    text = lambda x: hexed(str.__str__(x)) if isinstance(x, str) else label(x)
+    return "(%d %s %s %s %s %d %d)" % (f[0], label(f[1]), text(f[2]) if isinstance(f[2], str) else whole(f[2]), text(f[3]), label(f[4]), f[5], f[6])
 
 
 def put(b, f, a, c, i):
@@ -161,6 +163,8 @@ def told(name, args, exc):
             fail = EXCS[0]
     if fail is not None:
         o, k, exc = NULL, 0 if name in ONE else -1, fail
+        w = NOW["fn"], name
+        FAILED[w] = FAILED.get(w, 0) + 1
     elif name in ("error", "cycle"):
         exc = ERROR
     ANSWERS.append([name, label(o), k, label(exc)])
@@ -181,6 +185,10 @@ OUTSIDE["reify"] = OUTSIDE["load"] + ["replaceif", "replaceif", "setitem", "tail
 OUTSIDE["result"] = ["enter", "import"]
 
 
+# Calls that fail seldom by themselves: in these functions the cases lead to them.
+SELDOM = {"method": ["importerror", "notes"], "load": ["contains", "dictitem", "notes"], "reify": ["dictitem", "tail", "notes", "contains", "importerror"], "child": ["attr", "notes", "contains", "dictitem"], "resolve": ["contains", "attr", "notes"]}
+
+
 def gen_case(rng):
     return real(rng) if rng.random() < 0.33 else cut(rng)
 
@@ -190,33 +198,48 @@ def cut(rng):
     fn = rng.choices(FNS, [3, 5, 3, 2, 2, 2, 3, 1, 1, 1, 3, 5, 14, 2, 1, 8, 5, 10])[0]
     shim.reset()
     NOW.clear()
-    NOW.update(nth={}, fails={}, lazy=[], seen={}, rng=rng, last="")
+    NOW.update(nth={}, fails={}, lazy=[], seen={}, rng=rng, last="", fn=fn)
     LOG.clear()
     ANSWERS.clear()
     name = some(NAMES) if odds() < 0.7 else ".".join(some(["a", "b", "mod", "M1"]) for _ in range(rng.randrange(1, 5)))
     plain = odds() < 0.5
-    attr = some([NULL, NULL, TUPLES[0]]) if plain else some(TUPLES + ["b"])
-    b = BUILTINS if odds() < 0.8 else BUILTINS2
-    code, off = (some(CODES[:3] if odds() < 0.9 else CODES), some([0, 1, 7])) if odds() < 0.8 else some([(NULL, -1), (CODES[0], -1), (NULL, 3)])
+    attr = some([NULL, NULL, TUPLES[0]]) if plain else some(TUPLES + ["b", Str("b")])
+    # a failure that needs a special way to it
+    seldom = some(SELDOM[fn]) if fn in SELDOM and odds() < 0.15 else None
+    if seldom in ("contains", "dictitem", "attr"):
+        name, plain, attr = some(["a.b", "a.b.c", "pkg.mod", "M1.b"]), True, some([NULL, NULL, TUPLES[0]])
+    if seldom == "tail":
+        name, plain, attr = some(["a.b", "a.b.c", "M1.b", "pkg.mod"]), False, some([TUPLES[1], TUPLES[2], "b"])
+    if seldom == "notes":
+        name, plain = some(["a", "b"]), True
+    if odds() < 0.08:
+        name = Str(name)
+    b = BUILTINS if odds() < 0.8 or seldom else BUILTINS2
+    code, off = (some(CODES[:3] if odds() < 0.9 else CODES), some([0, 1, 7])) if odds() < 0.8 or seldom in ("importerror", "notes") else some([(NULL, -1), (CODES[0], -1), (NULL, 3)])
     root = put(b, name, attr, code, off)
     NOW["spare"] = put(b, some(NAMES[:4]), some([NULL, TUPLES[1]]), NULL, -1)
     z = root
-    for _ in range(0 if plain and odds() < 0.8 else some([1, 1, 1, 2, 3])):
+    for _ in range(0 if plain and (seldom or odds() < 0.8) else some([1, 1, 1, 2, 3])):
         if fn == "child":
             break
-        z = put(NULL, z, some(ATTRS), *((code, off) if odds() < 0.7 else (NULL, -1)))
-    NOW["f"] = some([IMPORT, IMPORT, HOOK])
+        k = some(ATTRS)
+        z = put(NULL, z, Str(k) if odds() < 0.05 else k, *((code, off) if odds() < 0.7 else (NULL, -1)))
+    NOW["f"] = IMPORT if seldom else some([IMPORT, IMPORT, HOOK])
     here = z if odds() < 0.8 else some([OTHERS[0], root])
     NOW["current"] = here
     if fn in OUTSIDE and odds() < (0.15 if fn == "loaded" else 0.45):
         for _ in range(some([1, 1, 2])):
             NOW["fails"][some(OUTSIDE[fn]), some([0, 0, 0, 1, 2])] = some(EXCS)
+    if seldom:
+        NOW["fails"] = {("attr" if seldom == "notes" else seldom, 0): some([EXCS[0], EXCS[3], EXCS[3]]) if seldom in ("dictitem", "attr") else some(EXCS)}
+        if seldom in ("importerror", "notes"):
+            NOW["fails"]["import", 0] = some(EXCS[:4] if seldom == "importerror" else EXCS[4:])
     a = bb = c = d = NULL
     n = 0
     frame = some([NULL, CODES[0], CODES[1]])
     if fn == "new":
-        bb = some([name, name, name, z, NULL, OTHERS[0]])
-        c = some(ATTRS) if bb is z else some([NULL, None, "b"] + TUPLES + [OTHERS[0]])
+        bb = some([name, name, name, z, NULL, OTHERS[0], OTHERS[1]])
+        c = some(ATTRS + [OTHERS[1]]) if bb is z else some([NULL, None, "b"] + TUPLES + [OTHERS[0], OTHERS[1], NOW["spare"]])
         if bb is z and odds() < 0.1:
             c = OTHERS[0]
         a = NULL if bb is z else b
@@ -243,10 +266,10 @@ def cut(rng):
         bb, c, d = m.__dict__ if odds() < 0.8 else some(SPACES), MODULES[0], some([OTHERS[0], "v"])
         NAMED.setdefault(id(bb), label(bb))
     elif fn == "reify":
-        a, bb = (name.rsplit(".")[-1] if odds() < 0.5 else some(ATTRS)), some([GLOBALS, GLOBALS] + SPACES)
+        a, bb = (name.rsplit(".")[-1] if odds() < 0.5 or seldom == "tail" else some(ATTRS)), GLOBALS if seldom == "tail" else some([GLOBALS, GLOBALS] + SPACES)
     elif fn in ("resolve", "isactive"):
         n = some([0, 1])
-    held = NULL if odds() < 0.5 else tuple(x for x in (root, NOW["spare"], z) if odds() < (0.5 if fn == "isresolving" else 0.08))
+    held = NULL if odds() < 0.5 or seldom else tuple(x for x in (root, NOW["spare"], z) if odds() < (0.5 if fn == "isresolving" else 0.08))
     exc = some(EXCS) if fn == "cause" and odds() < 0.93 or odds() < 0.02 else NULL
     env = (SYSMODULES if odds() < 0.97 else NULL, GLOBALS if odds() < 0.9 else NULL, IMPORT, BUILTINS, frame, some([0, 4]))
     case = {"mod": "corelibs", "fn": "lzo." + fn, "z": label(z), "args": [label(x) for x in (a, bb, c, d)], "n": n, "env": [label(x) for x in env[:5]] + [env[5]], "held": None if held is NULL else sorted({shim.number(x) for x in held}), "exc": label(exc), "lazy": NOW["lazy"]}
@@ -307,7 +330,7 @@ def real(rng):
     lazies, zs, made = [], [], []
 
     def say(o):
-        return words[id(o)] if id(o) in words else hexed(o) if type(o) is str else "one:" + hexed(o[0]) if type(o) is tuple and len(o) == 1 and id(o) not in NAMED else NAMED[id(o)]
+        return words[id(o)] if id(o) in words else hexed(str.__str__(o)) if isinstance(o, str) else "one:" + hexed(o[0]) if type(o) is tuple and len(o) == 1 and id(o) not in NAMED else NAMED[id(o)]
 
     def answer(e):
         x = some(things + ["text", zs[1]]) if odds() < 0.9 else zs[1]
@@ -339,7 +362,9 @@ def real(rng):
     space = some([{}, {}, {"__import__": hook}]) if odds() < 0.02 else {"__import__": hook}
     has = bool(space)
     name = some(NAMES) if odds() < 0.6 else ".".join(some(["a", "b", "\xe4"]) for _ in range(rng.randrange(1, 4)))
-    attr = some([None, None, "b"] + TUPLES)
+    attr = some([None, None, "b", Str("b")] + TUPLES)
+    if odds() < 0.15:
+        name = Str(name)
 
     def new(b, f, a, t):
         z = api._PyLazyImport_New(None, b, f, a) if b is not None else projection(None, None, f, a)
@@ -351,7 +376,8 @@ def real(rng):
     new(space, some(["l", "l.m"]), some([None, TUPLES[1]]), None)
     z = root
     for _ in range(some([0, 1, 1, 2, 3, 6])):
-        z = new(None, z, some(ATTRS[:5] + ATTRS[6:]), None)
+        k = some(ATTRS[:5] + ATTRS[6:])
+        z = new(None, z, Str(k) if odds() < 0.08 else k, None)
     fn = some(["repr", "getattro", "load", "load", "global"])
     a = NULL
     n = 0
@@ -402,6 +428,7 @@ if __name__ == "__main__":
     try:
         common.main(gen_case, run_python)
     finally:
-        # the cases and those with a result that is no failure; then how often each end comes after its last call
+        # the cases and those with a result that is no failure; the calls that fail in few of the cases of a function; then how often each end comes after its last call
         print({k: tuple(v) for k, v in sorted(COUNT.items())})
+        print({" ".join(k): "%d of %d" % (v, COUNT[k[0]][0]) for k, v in sorted(FAILED.items()) if v * 1000 < 1.5 * COUNT[k[0]][0]})
         print({" ".join(k): v for k, v in sorted(WAYS.items(), key=lambda x: x[1]) if v < 60})

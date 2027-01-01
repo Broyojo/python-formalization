@@ -52,14 +52,16 @@ def fns : Fns := ⟨new_, loaded_, lazyFrom_, path_, name_, repr_, getattro_, is
 
 section
 variable {O S : Type} [DecidableEq O] (F : Fns) (W : World O S)
-/-- _PyLazyImport_New(). The assertions say that a root gets builtins, and a projection none and a str; for other arguments nothing is said. -/
+/-- lz_attr for a fromlist: NULL for NULL and None, a tuple, and the text of a str, of a subclass too -/
+def Listed (fromlist : FromArg O) (a : Option (Attr O)) : Prop := (fromlist = .null ∧ a = none) ∨ (∃ x, fromlist = .attr x ∧ a = some x) ∨ ∃ x t, fromlist = .other x ∧ strOf W x = some t ∧ a = some (.str t)
+/-- _PyLazyImport_New(). A str of a subclass counts as a str, in name and in fromlist. The assertions say that a root gets builtins, and a projection none and a str; for other arguments nothing is said. -/
 def NewSays (frame : Option (O × Int)) (builtins : Option O) (name : Option (Obj O)) (fromlist : FromArg O) (s : St O S) (r : Option (R O S (Lz O))) : Prop :=
   let refuses (t : Str) : Prop := r = some (none, W.eff (.error .typeError t) s)
-  (name = none ∨ (∃ o, name = some (.other o)) → refuses (u "expected str or lazy_import for name")) ∧
-  ((∃ t, name = some (.str t)) ∨ (∃ z, name = some (.lazy z)) → fromlist = .other → refuses (u "lazy_import: fromlist must be None, a string, or a tuple")) ∧
-  ∀ c f, (frame = none → c = none ∧ f = -1) → (∀ x, frame = some x → c = some x.1 ∧ f = x.2) →
-    (∀ n b, name = some (.str n) → builtins = some b → (fromlist = .null → Fresh W (fun i => .root i b n none c f) s r) ∧ ∀ a, fromlist = .attr a → Fresh W (fun i => .root i b n (some a) c f) s r) ∧
-    ∀ z a, name = some (.lazy z) → builtins = none → fromlist = .attr (.str a) → Fresh W (fun i => .proj i z a c f) s r
+  (name = none ∨ (∃ o, name = some (.other o) ∧ W.textOf o = none) → refuses (u "expected str or lazy_import for name")) ∧
+  ((∃ x t, name = some x ∧ strOf W x = some t) ∨ (∃ z, name = some (.lazy z)) → (∃ x, fromlist = .other x ∧ strOf W x = none) → refuses (u "lazy_import: fromlist must be None, a string, or a tuple")) ∧
+  ∀ c f a, (frame = none → c = none ∧ f = -1) → (∀ x, frame = some x → c = some x.1 ∧ f = x.2) → Listed W fromlist a →
+    (∀ x n b, name = some x → strOf W x = some n → builtins = some b → Fresh W (fun i => .root i b n a c f) s r) ∧
+    ∀ z t, name = some (.lazy z) → builtins = none → a = some (.str t) → Fresh W (fun i => .proj i z t c f) s r
 /-- _PyEval_LazyImportFrom(): an attribute that is there already for `from a import b`, and else a projection -/
 def LazyFromSays (frame : Option (O × Int)) (z : Lz O) (name : Str) (s : St O S) (r : Option (R O S (Obj O))) : Prop :=
   let fresh (s : St O S) : Prop := r = (F.new W frame none (some (.lazy z)) (.attr (.str name)) s).map fun r => (r.1.map .lazy, r.2)

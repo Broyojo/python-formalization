@@ -112,14 +112,18 @@ structure World (O S : Type) where
 section
 variable {O S : Type} [DecidableEq O] (W : World O S)
 abbrev R (O S A : Type) := Option A × St O S
+/-- PyUnicode_Check(), and the text: a str, or an object of a subclass of str -/
+def strOf : Obj O → Option Str | .str t => some t | .lazy _ => none | .other o => W.textOf o
 /-- A str object c, of a subclass of str too, has the text t. -/
-def same (c : Obj O) (t : Str) : Bool := match c with | .str x => decide (x = t) | .lazy _ => false | .other o => decide (W.textOf o = some t)
+def same (c : Obj O) (t : Str) : Bool := decide (strOf W c = some t)
 /-- A str with this text, or NULL -/
 def mk (t : Str) (s : St O S) : R O S Str := match W.try_ (.str t) s with | (true, s) => (some t, s) | (false, s) => (none, s)
-/-- The arguments of _PyLazyImport_New(): name is NULL, a str, a lazy import or something else; fromlist is NULL or None, a str or a tuple, or something else -/
-inductive FromArg (O : Type) | null | attr (a : Attr O) | other
+/-- The argument fromlist of _PyLazyImport_New(): NULL or None, a str or a tuple, or any object, which can be a str of a subclass -/
+inductive FromArg (O : Type) | null | attr (a : Attr O) | other (x : Obj O)
   deriving DecidableEq
-/-- _PyLazyImport_New() (:38-85); frame: its code object and the offset of its instruction. The result `none` of the outer Option is an object that is no root and no projection, which the assertions exclude. -/
+/-- lz_attr for a fromlist (:45-53), or `none` for one that is refused -/
+def listed : FromArg O → Option (Option (Attr O)) | .null => some none | .attr a => some (some a) | .other x => (strOf W x).map fun t => some (.str t)
+/-- _PyLazyImport_New() (:38-85); name is NULL or any object; frame: its code object and the offset of its instruction. The result `none` of the outer Option is an object that is no root and no projection, which the assertions exclude. -/
 def new_ (frame : Option (O × Int)) (builtins : Option O) (name : Option (Obj O)) (fromlist : FromArg O) (s : St O S) : Option (R O S (Lz O)) :=
   let c := frame.map (·.1)
   let f := (frame.map (·.2)).getD (-1)
@@ -128,14 +132,18 @@ def new_ (frame : Option (O × Int)) (builtins : Option O) (name : Option (Obj O
     | (some i, s) => some (some (z i), { s with active := fun j => if j = i then false else s.active j })
   let typeErr := some (none, W.eff (.error .typeError (u "expected str or lazy_import for name")) s)
   let listErr := some (none, W.eff (.error .typeError (u "lazy_import: fromlist must be None, a string, or a tuple")) s)
-  match name, fromlist with
-  | none, _ => typeErr
-  | some (.other _), _ => typeErr
-  | some _, .other => listErr
-  | some (.str n), .null => match builtins with | none => none | some b => made fun i => .root i b n none c f
-  | some (.str n), .attr a => match builtins with | none => none | some b => made fun i => .root i b n (some a) c f
-  | some (.lazy z), .attr (.str a) => if builtins = none then made fun i => .proj i z a c f else none
-  | some (.lazy _), _ => none
+  let root (n : Str) : Option (R O S (Lz O)) := match listed W fromlist, builtins with
+    | none, _ => listErr
+    | some _, none => none
+    | some a, some b => made fun i => .root i b n a c f
+  match name with
+  | none => typeErr
+  | some (.str n) => root n
+  | some (.other o) => (match W.textOf o with | none => typeErr | some n => root n)
+  | some (.lazy z) => match listed W fromlist with
+    | none => listErr
+    | some (some (.str a)) => if builtins = none then made fun i => .proj i z a c f else none
+    | some _ => none
 /-- lazy_import_get_loaded_attr() (:91-130) -/
 def loaded_ (name attr : Str) (s : St O S) : R O S (Obj O) :=
   let done (a : Option (Obj O)) (s : St O S) : R O S (Obj O) := (a, if s.exc.any W.isException then { s with exc := none } else s)
@@ -237,7 +245,7 @@ def cause_ (z : Lz O) (s : St O S) : St O S := match s.exc, z.code with
   | _, _ => s
 /-- The places of '.' in a str, from the first on -/
 def dots (n : Str) : List Nat := (List.range n.length).filter fun i => n[i]? = some 46
-/-- The loop over the packages in front of a name (:445-462): regular and complete -/
+/-- The loop over the packages in front of a name (:456-476): regular and complete -/
 def walk_ (n : Str) : List Nat → St O S → (Bool × Bool) × St O S
   | [], s => ((true, true), s)
   | i :: l, s => match mk W (n.take i) s with
@@ -248,7 +256,7 @@ def walk_ (n : Str) : List Nat → St O S → (Bool × Bool) × St O S
         | (x, s) => if x = none ∨ same W c p = false then ((false, true), (W.try_ (.find n) s).2) else match W.try_ (.find n) s with
           | (false, s) => ((true, true), s)
           | (true, s) => walk_ n l s
-/-- The name for a plain import: the first package, when not all of it is there (:434-478); NULL with an exception -/
+/-- The name for a plain import: the first package, when not all of it is there (:445-493); NULL with an exception -/
 def short_ (n : Str) (s : St O S) : R O S Str := match W.try_ (.find n) s with
   | (false, s) => (none, s)
   | (true, s) => if 46 ∉ n then (some n, s) else match walk_ W n (dots n) s with
@@ -256,7 +264,7 @@ def short_ (n : Str) (s : St O S) : R O S Str := match W.try_ (.find n) s with
       | (x, s) =>
         let r := if s.exc = none ∧ regular = true ∧ (complete = false ∨ x = none) then mk W (top n) s else (some n, s)
         if r.2.exc ≠ none then (none, r.2) else r
-/-- lazy_import_resolve_impl() from `done` on, with the set `resolving` or NULL (:526-561) -/
+/-- lazy_import_resolve_impl() from `done` on, with the set `resolving` or NULL (:533-561) -/
 def done_ (z : Lz O) (held : Bool) (o : Option (Obj O)) (s : St O S) : R O S (Obj O) :=
   let r : R O S (Obj O) := match o with
     | none => (none, cause_ W z s)
@@ -267,7 +275,7 @@ def done_ (z : Lz O) (held : Bool) (o : Option (Obj O)) (s : St O S) : R O S (Ob
     | (false, s) => (none, s)
     | (true, s) => (r.1, { s with resolving := without z.id s.resolving })
   (t.1, W.eff .leave t.2)
-/-- From lazy_import_resolve_result() on (:511-524): the object, and *imported_module -/
+/-- From lazy_import_resolve_result() on (:519-531): the object, and *imported_module -/
 def second_ (load : Load O S) (z : Lz O) (want : Bool) (f : Obj O) (o : Option (Obj O)) (s : St O S) : (Option (Obj O) × Option (Obj O)) × St O S := match result_ load o s with
   | (none, s) => ((none, none), s)
   | (some o, s) =>
@@ -276,7 +284,7 @@ def second_ (load : Load O S) (z : Lz O) (want : Bool) (f : Obj O) (o : Option (
 /-- _PyEval_ImportNameWithImport() for the whole name, and the rest -/
 def again_ (load : Load O S) (z : Lz O) (want : Bool) (f : Obj O) (globals : Option O) (fl : From O) (s : St O S) : (Option (Obj O) × Option (Obj O)) × St O S :=
   second_ W load z want f (W.call (.import_ f globals z.rootName fl) s).1 (W.call (.import_ f globals z.rootName fl) s).2
-/-- From the import on (:484-524) -/
+/-- From the import on (:494-531) -/
 def fetch_ (load : Load O S) (z : Lz O) (want : Bool) (f : Obj O) (globals : Option O) (fl : From O) (n : Str) (s : St O S) : (Option (Obj O) × Option (Obj O)) × St O S :=
   match W.call (.import_ f globals n fl) s with
   | (none, s) => second_ W load z want f none s
@@ -290,7 +298,7 @@ def fetch_ (load : Load O S) (z : Lz O) (want : Bool) (f : Obj O) (globals : Opt
       if c.1 < 0 then second_ W load z want f none c.2 else second_ W load z want f (some o) c.2
 /-- lazy_import_resolve_impl() with an error, from `done` on -/
 def fails_ (z : Lz O) (held : Bool) (s : St O S) : (Option (Obj O) × Option (Obj O)) × St O S := let r := done_ W z held none s; ((r.1, none), r.2)
-/-- lazy_import_resolve_impl() from PyEval_GetGlobals() on (:418-562), with the fromlist -/
+/-- lazy_import_resolve_impl() from PyEval_GetGlobals() on (:431-562), with the fromlist -/
 def import_ (load : Load O S) (z : Lz O) (want : Bool) (fl : From O) (s : St O S) : (Option (Obj O) × Option (Obj O)) × St O S :=
   let g := W.globals s.out
   match W.get (.item z.builtins (u "__import__")) s with
@@ -299,7 +307,7 @@ def import_ (load : Load O S) (z : Lz O) (want : Bool) (fl : From O) (s : St O S
   | (.found f, s) => match (if z.first = none ∧ noNames z.rootAttr = true ∧ W.isDefault f s.out ∧ z.builtins = W.interpBuiltins s.out then short_ W z.rootName s else (some z.rootName, s)) with
     | (none, s) => fails_ W z true s
     | (some n, s) => let r := fetch_ W load z want f g fl n s; let d := done_ W z true r.1.1 r.2; ((d.1, r.1.2), d.2)
-/-- lazy_import_resolve_impl() from PySet_Add() on (:402-562) -/
+/-- lazy_import_resolve_impl() from PySet_Add() on (:414-562) -/
 def run_ (load : Load O S) (z : Lz O) (want : Bool) (s : St O S) : (Option (Obj O) × Option (Obj O)) × St O S := match W.try_ (.setAdd z.id) s with
   | (false, s) => fails_ W z true s
   | (true, s) =>

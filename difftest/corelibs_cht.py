@@ -95,7 +95,8 @@ def dropval(v):
 
 @EACH
 def each(t, k, v, u):
-    log.append("each %d %d" % (k or 0, v or 0))
+    h = Table.from_address(t)
+    log.append("each %d/%d %d %d %s%s" % (h.nentries, h.nbuckets, k or 0, v or 0, value(u), "" if t == now["table"] else " another table"))
     return now["stop"][1] if (k or 0) == now["stop"][0] else 0
 
 
@@ -151,7 +152,7 @@ def gen_case(rng):
         k = todo.pop() if x == "set" and todo and rng.random() < 0.97 else some(have) if x != "set" and have and rng.random() < 0.6 else some(keys)
         if x == "set":
             have.append(k)
-        ops.append([x, k, some([0, 1, r(1000), 2**64 - 1])] if x == "set" else [x, k, some([1, -1, 300])] if x == "foreach" else [x, k] if x in ("get", "steal", "generic", "ptr") else [x])
+        ops.append([x, k, some([0, 1, r(1000), 2**64 - 1])] if x == "set" else [x, k, some([1, -1, 300]), some([0, 1, 777, r(2**64), 2**64 - 1, k])] if x == "foreach" else [x, k] if x in ("get", "steal", "generic", "ptr") else [x])
     if rng.random() < 0.2:
         ops.append(["clear"])
     fails = [] if rng.random() < 0.6 else sorted({some([0, 1, 2, r(3, 12), r(3, 12), r(3, 60)]) if rng.random() < 0.3 else r(2, 60) for _ in range(some([1, 2, 4]))})
@@ -217,8 +218,8 @@ def run_python(c):
             elif op in ("get", "steal"):
                 r = value((GET if op == "get" else STEAL)(t, *a))
             elif op == "foreach":
-                now["stop"] = a
-                r = str(FOREACH(t, each, None))
+                now["stop"], now["table"] = a, t
+                r = str(FOREACH(t, each, a[2] or None))
             elif op in ("size", "len", "rehash"):
                 r = str({"size": SIZE, "len": LEN, "rehash": REHASH}[op](t))
             elif op in ("generic", "ptr"):

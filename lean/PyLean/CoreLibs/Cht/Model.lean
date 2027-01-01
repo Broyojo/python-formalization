@@ -123,7 +123,7 @@ def set_ (t : Tab K V S) (k : K) (v : V) (s : S) : Option ((Int × Tab K V S) ×
       | none => none
       | some ((i, t2), s) => if i < 0 then some ((-1, { t2 with nentries := t2.nentries - 1 }), t2.alloc.free (.entry e) s) else put t2 s
     else put t1 h.2
-/-- The inner loop of _Py_hashtable_foreach() -/
+/-- The inner loop of _Py_hashtable_foreach(), with func for the table and user_data -/
 def each_ (f : K → V → S → Int × S) : List (Ent K V) → S → Int × S
   | [], s => (0, s)
   | e :: l, s => let r := f e.key e.val s; if r.1 ≠ 0 then r else each_ f l r.2
@@ -131,7 +131,7 @@ def each_ (f : K → V → S → Int × S) : List (Ent K V) → S → Int × S
 def foreachIn_ (f : K → V → S → Int × S) : List (List (Ent K V)) → S → Int × S
   | [], s => (0, s)
   | l :: bs, s => let r := each_ f l s; if r.1 ≠ 0 then r else foreachIn_ f bs r.2
-def foreach_ (t : Tab K V S) (f : K → V → S → Int × S) (s : S) : Int × S := foreachIn_ f t.buckets s
+def foreach_ {U : Type} (t : Tab K V S) (f : Tab K V S → K → V → Option U → S → Int × S) (u : Option U) (s : S) : Int × S := foreachIn_ (fun k v => f t k v u) t.buckets s
 /-- _Py_hashtable_new_full() (:323-366); NULL is `none` -/
 def newFull_ (h : HashFn K S) (c : CmpFn K S) (dk : Option (K → S → S)) (dv : Option (V → S → S)) (a : Option (Alloc K V S)) (s : S) : Option (Tab K V S) × S :=
   let a := a.getD W.mem
