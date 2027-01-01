@@ -10426,3 +10426,7 @@ syssettings-sizeof	proven	Python/sysmodule.c	_PySys_GetSizeOf,sys_getsizeof
 syswrite-file	proven	Python/sysmodule.c	sys_pyfile_write_unicode,sys_pyfile_write
 syswrite-printf	proven	Python/sysmodule.c	sys_write,PySys_WriteStdout,PySys_WriteStderr
 syswrite-format	proven	Python/sysmodule.c	sys_format,PySys_FormatStdout,PySys_FormatStderr
+sysoptions-get	proven	Python/sysmodule.c	get_warnoptions,get_xoptions,PySys_GetXOptions
+sysoptions-reset	proven	Python/sysmodule.c	PySys_ResetWarnOptions,PySys_HasWarnOptions
+sysoptions-warn	proven	Python/sysmodule.c	_PySys_AddWarnOptionWithError,PySys_AddWarnOptionUnicode,PySys_AddWarnOption
+sysoptions-x	proven	Python/sysmodule.c	_PySys_AddXOptionWithError,PySys_AddXOption
