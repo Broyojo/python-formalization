@@ -1,0 +1,66 @@
+id: corelibs-code-nonstr-name-leaves-typeerror
+title: "code.replace(): a name that is no str and is compared with a cell leaves a TypeError set, and \"Can't compare int and str\" comes out in the place of the SystemError when the constants have a frozenset"
+priority: P4
+kind: wrong-error
+module: corelibs
+files: [Objects/codeobject.c]
+functions: [PyUnstable_Code_NewWithPosOnlyArgs, code_replace_impl]
+status: new
+summary: |
+  PyUnstable_Code_NewWithPosOnlyArgs() compares each name in cellvars with the names in varnames by
+  PyUnicode_Compare() and does not look whether this fails; there is only an assert(!PyErr_Occurred()).
+  For an item that is no str the TypeError stays set while the function goes on: _PyCode_Validate()
+  does not look at the items, and _PyCode_New() runs with the exception set. As a rule
+  intern_strings() then replaces it by "SystemError: non-string found in code slot". But when the
+  constants have a frozenset, as for `x in {1, 2}`, PySequence_Tuple() in intern_constants() takes the
+  exception for one of its iterator, and "TypeError: Can't compare int and str" comes out. In a debug
+  build the assert ends the process.
+likelihood: |
+  Very low. A program has to hand over names that are no str; an error comes out in each case, only
+  another one. types.CodeType() checks its names and is not affected.
+maybe_intended: |
+  No, the assert says that no exception is expected there. That code.replace() does not check the
+  names as types.CodeType() does may be on purpose.
+reproducer: |
+  def f(x):
+      g = lambda: x
+      return x in {1, 2}
+
+  def h(x):
+      g = lambda: x
+      return x
+
+  seen = []
+  for function in (f, h):
+      try:
+          function.__code__.replace(co_varnames=(1, "g"))
+      except Exception as e:
+          seen.append("%s: %s" % (type(e).__name__, e))
+  print(seen)
+  if seen == ["TypeError: Can't compare int and str", "SystemError: non-string found in code slot"]:
+      print("REPRODUCED corelibs-code-nonstr-name-leaves-typeerror")
+expected: |
+  The same exception for both functions, and best a TypeError about the names as types.CodeType()
+  raises it: "name tuples must contain only strings, not 'int'".
+observed: |
+  python3 3.15.2: ["TypeError: Can't compare int and str", 'SystemError: non-string found in code slot']. REPRODUCED (twice).
+  main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev): the same, twice.
+  python3.14 3.14.4: the same, twice. 3.12.13 and 3.13.13: the same. 3.10.22: the SystemError for both functions, so this
+  came with 3.11 or 3.12.
+  Objects/codeobject.c of main was read on 2027-01-01 (commit d3ff4fd916c0): the comparison is unchanged, at lines 829-836.
+promised_by: |
+  The C API rule that no function is called with an exception set; Objects/codeobject.c:816, assert(!PyErr_Occurred()).
+cause: |
+  Objects/codeobject.c:813-821: the answer -1 of PyUnicode_Compare() is taken for "not the same",
+  and the exception is not looked at. Objects/abstract.c:2032-2035 then finds it.
+possible_fix: |
+  Check in PyUnstable_Code_NewWithPosOnlyArgs() that the items of varnames, cellvars and freevars are
+  str before the loops, or go to the error label when PyErr_Occurred() after the comparison.
+duplicates:
+  issues: []
+  related: ["gh-121954 (open): _PyCode_New() changes tuples of its caller; another matter in the same functions", "gh-68806 (closed): PyCode_New() read names before their type was checked"]
+  queries: ['gh search issues --repo python/cpython --include-prs code replace co_varnames non-string', '... code.replace non-str names SystemError (none)', '... PyUnicode_Compare codeobject', '... PyCode_NewWithPosOnlyArgs names', '... non-string found in code slot', "... Can't compare int and str", '... code.replace crash', '... code constructor assertion PyErr_Occurred', '... codeobject.c PyUnicode_Compare error checking (none)', '... PyUnicode_Compare error ignored', '... co_varnames TypeError SystemError replace (none)']
+  bugforge: "README has no entry for code.replace()"
+lean:
+  property: PyLean.CoreLibs.Cnw.Holding
+  theorem: PyLean.CoreLibs.Cnw.holding

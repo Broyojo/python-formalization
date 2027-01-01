@@ -1,0 +1,63 @@
+id: corelibs-sys-setswitchinterval-out-of-range
+title: "sys.setswitchinterval() accepts nan, inf and values above about 1.8e13 seconds; their conversion to unsigned long is undefined in C, and on x86-64 Linux inf stores an interval of 0"
+priority: P4
+kind: undefined-behaviour
+module: corelibs
+files: [Python/sysmodule.c]
+functions: [sys_setswitchinterval_impl]
+status: new
+summary: |
+  sys_setswitchinterval_impl() refuses interval <= 0.0 only. A NaN is not <= 0.0 and passes. Then
+  (unsigned long)(1e6 * interval) is stored, and for a NaN, an infinity or a product of 2^64 or
+  more (2^32 on Windows) this conversion has undefined behaviour in C. With GCC on x86-64, inf,
+  1e300 and 1e14 store 0 microseconds, so sys.getswitchinterval() gives 0.0 and a waiting thread
+  asks for the GIL after 1 microsecond (Python/ceval_gil.c:330-333): the opposite of what a caller
+  wants who asks for a very long interval. nan stores 2^63 microseconds.
+likelihood: |
+  Low. sys.setswitchinterval(float("inf")) is a natural way to ask for "never switch", but
+  programs mostly use numbers such as 1e-5, 0.005 or 1000, for which the function is right.
+maybe_intended: |
+  Hardly for nan and inf; a maintainer could say that such values are the caller's fault.
+reproducer: |
+  import sys
+  old = sys.getswitchinterval()
+  seen = {}
+  try:
+      for x in (float("inf"), 1e300, 1e14, float("nan")):
+          sys.setswitchinterval(0.005)
+          try:
+              sys.setswitchinterval(x)
+              seen[repr(x)] = sys.getswitchinterval()
+          except (ValueError, OverflowError) as e:
+              seen[repr(x)] = repr(e)
+  finally:
+      sys.setswitchinterval(old)
+  print(seen)
+  if seen["inf"] == 0.0:
+      print("REPRODUCED corelibs-sys-setswitchinterval-out-of-range")
+expected: |
+  A ValueError or OverflowError for a value that cannot be stored, or the longest interval.
+observed: |
+  python3 3.15.2: {'inf': 0.0, '1e+300': 0.0, '100000000000000.0': 0.0, 'nan': 9223372036854.775}. REPRODUCED (twice).
+  main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev): the same, twice.
+  python3.14 3.14.4: the same, twice.
+  3.10.22, 3.12.13 and 3.13.13 as uv installs them: all four values are accepted too, but each stores 2^63 microseconds
+  (9223372036854.775), so the reproducer does not print its line there. What is stored is up to the
+  compiler, so this is no regression of the source.
+  Python/sysmodule.c of main was read on 2027-01-01 (commit d3ff4fd916c0): the function is unchanged, and the conversion is at line 1336.
+promised_by: |
+  Doc/library/sys.rst:1910-1918: "Set the interpreter's thread switch interval (in seconds)". C
+  standard, 6.3.1.4: a real value whose integral part does not fit has undefined behaviour.
+cause: |
+  Python/sysmodule.c:1315-1325: only `interval <= 0.0` is checked before `(unsigned long) (1e6 * interval)`.
+possible_fix: |
+  Write the check as `!(interval > 0.0)`, which refuses a NaN, and raise OverflowError (or take
+  ULONG_MAX) when 1e6 * interval is not below the range of unsigned long.
+duplicates:
+  issues: []
+  related: []
+  queries: ['gh search issues --repo python/cpython --include-prs setswitchinterval', '... setswitchinterval nan', '... setswitchinterval inf', '... setswitchinterval large', '... setswitchinterval overflow', '... switch interval undefined behavior', '... switch interval infinity zero', '... sys.setswitchinterval nan inf ValueError (none)', '... UBSan setswitchinterval (none)', '... double to unsigned long conversion undefined sysmodule']
+  bugforge: "README has no entry for setswitchinterval"
+lean:
+  property: PyLean.CoreLibs.Syg.Holding
+  theorem: PyLean.CoreLibs.Syg.holding
