@@ -20,7 +20,7 @@ def sgInit (a : SgInitBy) : L V := do let t := dflt a.address .none; let aw := d
 def SgInit (a : SgInitBy) (w : World) (s : S) (y : R V) : Prop := ∀ t, Arg a.address .none t → ∀ aw, Arg a.waiter .none aw → ∀ x, Arg a.extra .none x → Behind (StInit (⟨a.self, a.loop, a.sock, a.protocol, some x, none, none⟩ : SelWireBy) w s) y fun _ s => Put a.self "_address" t w s y fun s => Put a.self "_buffer_size" (.int 0) w s y fun s => SwBegin a.self aw w s y
 theorem sgInit_iff {a w s y} : SgInit a w s y ↔ Gives (sgInit a) w s y := by
   unfold SgInit sgInit; exact (one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans (behind_iff (fun _ => stInit_iff) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => swBegin_iff)))
-/-- An OSError is told to the protocol (:1274, :1311, :1341). -/
+/-- An OSError is told to the protocol (:1274, :1310, :1338). -/
 def sgLost (o : V) (e : X) : L V := do let p ← rd o "_protocol"; let _ ← me p "error_received" [excObj e] (handling e); return .none
 def SgLost (o : V) (e : X) (w : World) (s : S) (y : R V) : Prop := ReadP o "_protocol" w s y fun p s => MethK p "error_received" [excObj e] (handling e) w s y fun _ s => y = (.ok (.none), s)
 theorem sgLost_iff {o e w s y} : SgLost o e w s y ↔ Gives (sgLost o e) w s y := by
@@ -45,7 +45,7 @@ def sgGone (o : V) : L Bool := do let c ← flagL o "_conn_lost"; if c = true th
 def SgGone (o : V) (w : World) (s : S) (y : R Bool) : Prop := Behind (FlagL o "_conn_lost" w s) y fun c s => (c = true → Behind (FlagL o "_address" w s) y fun b s => y = (.ok (b), s)) ∧ (¬c = true → y = (.ok (false), s))
 theorem sgGone_iff {o w s y} : SgGone o w s y ↔ Gives (sgGone o) w s y := by
   unfold SgGone sgGone; exact behind_iff (fun _ => flagL_iff) fun _ _ => gives_if (behind_iff (fun _ => flagL_iff) fun _ _ => gives_pure) (gives_pure)
-/-- send() when there is a name of a peer, else sendto() (:1305-1308, :1330-1333) -/
+/-- send() when there is a name of a peer, else sendto() (:1302-1305, :1329-1332) -/
 def sgPut (o d t : V) : L V := do let x ← rd o "_extra"; let p ← lift (itemGet x (st "peername")); let b ← lift (truthM p); let q ← rd o "_sock"; if b = true then do let _ ← me q "send" [d] []; return .none else do let _ ← me q "sendto" [d,t] []; return .none
 def SgPut (o d t : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_extra" w s y fun x s => ItemGet x (st "peername") w s y fun p s => Truth p w s y fun b s => ReadP o "_sock" w s y fun q s => (b = true → MethK q "send" [d] [] w s y fun _ s => y = (.ok (.none), s)) ∧ (¬b = true → MethK q "sendto" [d,t] [] w s y fun _ s => y = (.ok (.none), s))
 theorem sgPut_iff {o d t w s y} : SgPut o d t w s y ↔ Gives (sgPut o d t) w s y := by
@@ -68,7 +68,7 @@ def sgKeep (o d t : V) : L V := do let q ← rd o "_buffer"; let f ← rd q "app
 def SgKeep (o d t : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_buffer" w s y fun q s => ReadP q "append" w s y fun f s => BytesM d w s y fun b s => Called f [V.list [b, t]] [] w s y fun _ s => Behind (SgSize "+=" o d w s) y fun _ s => MethK o "_maybe_pause_protocol" [] [] w s y fun _ s => y = (.ok (.none), s)
 theorem sgKeep_iff {o d t w s y} : SgKeep o d t w s y ↔ Gives (sgKeep o d t) w s y := by
   unfold SgKeep sgKeep; exact step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => bytesM_iff h) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => behind_iff (fun _ => sgSize_iff) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure
-/-- The buffer is empty: the data is sent at once, and it is kept only when that would block (:1302-1322). -/
+/-- The buffer is empty: the data is sent at once, and it is kept only when that would block (:1299-1322). -/
 def sgNow (o d t : V) : L V := do match ← tryL (α := V) (sgPut o d t >>= fun r => return r) ["BaseException"] with | .inl e => (do if blocksX e = true then do let f ← rd o "_add_writer"; let i ← rd o "_sock_fd"; let r ← rd o "_sendto_ready"; let _ ← app f [i,r] (handling e); sgKeep o d t else do if e.is "OSError" = true then sgLost o e else swFatal "Fatal write error on datagram transport" o e) | .inr _v => (return .none)
 def SgNow (o d t : V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => Behind (SgPut o d t w s) z' fun r s => z' = (.ok (r), s)) ["BaseException"] y (fun e s => (blocksX e = true → ReadP o "_add_writer" w s y fun f s => ReadP o "_sock_fd" w s y fun i s => ReadP o "_sendto_ready" w s y fun r s => Called f [i,r] (handling e) w s y fun _ s => SgKeep o d t w s y) ∧ (¬(blocksX e = true) → (e.is "OSError" = true → SgLost o e w s y) ∧ (¬(e.is "OSError" = true) → SwFatal "Fatal write error on datagram transport" o e w s y))) (fun _v s => y = (.ok (.none), s))
 theorem sgNow_iff {o d t w s y} : SgNow o d t w s y ↔ Gives (sgNow o d t) w s y := by

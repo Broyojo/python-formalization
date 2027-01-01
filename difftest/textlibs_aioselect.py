@@ -33,6 +33,7 @@ Me.__name__ = Me.__qualname__ = "AnObject"
 class Mask(X):
     """The events of a key, when they are no int"""
     __and__ = lambda self, o: self.w.call("&", (self, o), {}, r_(0, 1, 2, X), [TypeError])
+    __iand__ = lambda self, o: self.w.call("&=", (self, o), {}, r_(0, 1, 2, X), [TypeError])
     __rand__ = lambda self, o: self.w.call("&", (o, self), {}, r_(0, 1, 2, X), [TypeError])
     __or__ = lambda self, o: self.w.call("|", (self, o), {}, r_(3, X), [TypeError])
 
@@ -60,7 +61,7 @@ for c in (Mask, Count, Number, View):
 mask = r_(1, 2, 3, 3, 1, 2, 0, True, Mask)
 handle = lambda w: X(w, {"cancel": nothing(RuntimeError), "_cancelled": no, "cancelled": meth(no, EXIT)})
 two = lambda w: (maybe(handle, .3)(w), maybe(handle, .3)(w)) if w.rng.random() < .97 else w.rng.choice([(), (1,), None, (1, 2, 3)])
-key = lambda w: X(w, {"events": mask, "data": two, "fileobj": r_(5, X)})
+key = lambda w: X(w, {"events": maybe(mask, .03), "data": two, "fileobj": r_(5, X)})
 mapping = lambda w: X(w, {"get": meth(maybe(key, .3), [TypeError, RuntimeError])})
 selector = lambda w: X(w, {"get_map": meth(mapping, [RuntimeError]), "get_key": meth(key, [KeyError, KeyError, KeyError, ValueError, RuntimeError]), "register": nothing(ValueError, OSError), "modify": nothing(ValueError, OSError), "unregister": nothing(KeyError, OSError), "close": nothing(OSError)}) if w.rng.random() < .98 else None
 transport = lambda w: X(w, {"is_closing": meth(yes, [RuntimeError]), "_sock_fd": r_(5, X), "is_reading": meth(no, [RuntimeError]), "pause_reading": nothing(RuntimeError), "_make_empty_waiter": meth(ans(None, CANCEL, OSError), [RuntimeError]), "_reset_empty_waiter": nothing(RuntimeError), "resume_reading": nothing(RuntimeError), "_sock": sock})

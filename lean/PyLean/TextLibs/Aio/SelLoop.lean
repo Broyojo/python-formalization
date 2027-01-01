@@ -21,9 +21,9 @@ def orI : Int → Int → Int
   | .ofNat a, .negSucc b => .negSucc (b - (b &&& a))
   | .negSucc a, .ofNat b => .negSucc (a - (a &&& b))
   | .negSucc a, .negSucc b => .negSucc (a &&& b)
-def bitB (o : String) (x y : Bool) : Bool := if o = "&" then x && y else x || y
-def bitI (o : String) (x y : Int) : Int := if o = "&" then andI x y else orI x y
-/-- `a o b`, where o is & or |: of two ints, or asked when one of the two is an object -/
+def bitB (o : String) (x y : Bool) : Bool := if o = "&" ∨ o = "&=" then x && y else x || y
+def bitI (o : String) (x y : Int) : Int := if o = "&" ∨ o = "&=" then andI x y else orI x y
+/-- `a o b`, where o is &, &= or |: of two ints, or asked when one of the two is an object -/
 def bitM (o : String) (a b : V) : M V := if isObj a = true ∨ isObj b = true then call o [a, b] else match a, b with
   | .bool x, .bool y => return .bool (bitB o x y)
   | _, _ => match numOf a, numOf b with
@@ -118,8 +118,8 @@ def SlPut (p fd m d : V) (b : Bool) (w : World) (s : S) (y : R V) : Prop := (b =
 theorem slPut_iff {p fd m d b w s y} : SlPut p fd m d b w s y ↔ Gives (slPut p fd m d b) w s y := by
   unfold SlPut slPut; exact gives_if (step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure) (step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure)
 /-- _remove_reader(fd) for r = true and _remove_writer(fd) for false (:296-313, 330-349) -/
-def slRemove (r : Bool) (a : V × V) : L V := do let c ← askB a.1 "is_closed" [] []; if c = true then return .bool false else do let k ← slKey a.1 a.2; if k = .none then return .bool false else do let m ← rd k "events"; let d ← rd k "data"; let l ← lift (unpackS 2 d); let m ← lift (bitM "&" m (.int (-1 - bitOf r))); let b ← lift (truthM m); let p ← rd a.1 "_selector"; let _ ← slPut p a.2 m (pairOf r .none l) b; slCancel (sideOf r l)
-def SlRemove (r : Bool) (a : V × V) (w : World) (s : S) (y : R V) : Prop := Behind (AskB a.1 "is_closed" [] [] w s) y fun c s => (c = true → y = (.ok (.bool false), s)) ∧ (¬c = true → Behind (SlKey a.1 a.2 w s) y fun k s => (k = .none → y = (.ok (.bool false), s)) ∧ (¬k = .none → ReadP k "events" w s y fun m s => ReadP k "data" w s y fun d s => UnpackS 2 d w s y fun l s => BitM "&" m (.int (-1 - bitOf r)) w s y fun m s => Truth m w s y fun b s => ReadP a.1 "_selector" w s y fun p s => Behind (SlPut p a.2 m (pairOf r .none l) b w s) y fun _ s => SlCancel (sideOf r l) w s y))
+def slRemove (r : Bool) (a : V × V) : L V := do let c ← askB a.1 "is_closed" [] []; if c = true then return .bool false else do let k ← slKey a.1 a.2; if k = .none then return .bool false else do let m ← rd k "events"; let d ← rd k "data"; let l ← lift (unpackS 2 d); let m ← lift (bitM "&=" m (.int (-1 - bitOf r))); let b ← lift (truthM m); let p ← rd a.1 "_selector"; let _ ← slPut p a.2 m (pairOf r .none l) b; slCancel (sideOf r l)
+def SlRemove (r : Bool) (a : V × V) (w : World) (s : S) (y : R V) : Prop := Behind (AskB a.1 "is_closed" [] [] w s) y fun c s => (c = true → y = (.ok (.bool false), s)) ∧ (¬c = true → Behind (SlKey a.1 a.2 w s) y fun k s => (k = .none → y = (.ok (.bool false), s)) ∧ (¬k = .none → ReadP k "events" w s y fun m s => ReadP k "data" w s y fun d s => UnpackS 2 d w s y fun l s => BitM "&=" m (.int (-1 - bitOf r)) w s y fun m s => Truth m w s y fun b s => ReadP a.1 "_selector" w s y fun p s => Behind (SlPut p a.2 m (pairOf r .none l) b w s) y fun _ s => SlCancel (sideOf r l) w s y))
 theorem slRemove_iff {r a w s y} : SlRemove r a w s y ↔ Gives (slRemove r a) w s y := by
   unfold SlRemove slRemove; exact behind_iff (fun _ => askB_iff) fun _ _ => gives_if (gives_pure) (behind_iff (fun _ => slKey_iff) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => unpackS_iff h) fun _ _ => step_iff (fun _ h => bitM_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => slPut_iff) fun _ _ => slCancel_iff))
 /-- add_reader(fd, callback, *args) and add_writer() (:351-354, 361-364) -/
