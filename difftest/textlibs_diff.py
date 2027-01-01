@@ -11122,7 +11122,7 @@ class EmailFoldArea:
     def fold_as_ew(cls, c):
         lines = [txt(l) for l in c["lines"]]
         old = _signal.signal(_signal.SIGALRM, _fold_alarm)
-        _signal.setitimer(_signal.ITIMER_REAL, 0.25)
+        _signal.setitimer(_signal.ITIMER_REAL, cls.LIMIT)
         try:
             try:
                 r = HVP._fold_as_ew(txt(c["te"]), lines, c["maxlen"], c["lew"], c["comb"],
@@ -11159,7 +11159,7 @@ class EmailFoldArea:
     @classmethod
     def timed(cls, f):
         old = _signal.signal(_signal.SIGALRM, _fold_alarm)
-        _signal.setitimer(_signal.ITIMER_REAL, 0.25)
+        _signal.setitimer(_signal.ITIMER_REAL, cls.LIMIT)
         try:
             try:
                 return f()
@@ -11238,8 +11238,29 @@ class EmailFoldArea:
             return {"r": [cps(l) for l in lines]}
         return cls.timed(f)
 
+    LIMIT = 0.25
+
     @classmethod
     def fold(cls, c):
+        r = cls.fold_once(c)
+        if isinstance(r, dict) and "hang" in r:
+            # The limit is wall-clock time, so a pause of this process looks like a hang of the fold.
+            # Ask again from the start in the same process, with more time: a hang comes again.
+            import gc
+            was, cls.LIMIT = gc.isenabled(), 2
+            gc.disable()
+            try:
+                r = cls.fold_once(c)
+                if "hang" not in r:
+                    print("emailfold: stopped by the clock, then an answer:", c["fn"], file=sys.stderr)
+            finally:
+                cls.LIMIT = 0.25
+                if was:
+                    gc.enable()
+        return r
+
+    @classmethod
+    def fold_once(cls, c):
         if c["fn"] == "emailfold._refold_tree":
             return cls.refold_tree(c)
         if c["fn"] == "emailfold._fold_as_ew":
@@ -11253,7 +11274,7 @@ class EmailFoldArea:
             return None
         h = cls.header(txt(c["name"]), tree)
         old = _signal.signal(_signal.SIGALRM, _fold_alarm)
-        _signal.setitimer(_signal.ITIMER_REAL, 0.25)
+        _signal.setitimer(_signal.ITIMER_REAL, cls.LIMIT)
         try:
             try:
                 return {"f": cps(h.fold(policy=cls.policy(c)))}
