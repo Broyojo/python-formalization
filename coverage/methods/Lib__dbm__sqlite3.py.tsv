@@ -8,7 +8,7 @@ Lib/dbm/sqlite3.py	100	101	_Database.__setitem__	__setitem__(self, key, value)	m
 Lib/dbm/sqlite3.py	103	106	_Database.__delitem__	__delitem__(self, key)	modelled	dbmlite-items	
 Lib/dbm/sqlite3.py	108	114	_Database.__iter__	__iter__(self)	modelled	dbmlite-items	
 Lib/dbm/sqlite3.py	116	119	_Database.close	close(self)	modelled	dbmlite-make	
-Lib/dbm/sqlite3.py	121	122	_Database.keys	keys(self)	todo	dbmlite-items	awaiting re-review: keys() asks the view for its length
+Lib/dbm/sqlite3.py	121	122	_Database.keys	keys(self)	modelled	dbmlite-items	
 Lib/dbm/sqlite3.py	124	125	_Database.__enter__	__enter__(self)	modelled	dbmlite-make	
 Lib/dbm/sqlite3.py	127	128	_Database.__exit__	__exit__(self, *args)	modelled	dbmlite-make	
 Lib/dbm/sqlite3.py	130	131	_Database.reorganize	reorganize(self)	modelled	dbmlite-items	

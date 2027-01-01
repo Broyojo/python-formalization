@@ -1,0 +1,20 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/lzma.py	49	LZMAFile.__init__	FAITHFUL	yes	yes	yes	Fields set first, order of the mode tests, argument checks and texts, compressor before open(), open() mode, file-like fallback, TypeError, _mode and the reader with its keywords are those of the body.
+Lib/lzma.py	134	LZMAFile.close	FAITHFUL	yes	yes	yes	Early return, both nested finally clauses, the fields reset in each, _closefp and the exception that comes out are those of the body, and a failing write() gave the stated state when run.
+Lib/lzma.py	158	LZMAFile.closed	FAITHFUL	yes	yes	yes	_fp is None, as a bool; easy body.
+Lib/lzma.py	163	LZMAFile.name	FAITHFUL	yes	yes	yes	_check_not_closed(), then _fp.name; easy body.
+Lib/lzma.py	168	LZMAFile.mode	FAITHFUL	yes	yes	yes	'wb' only for _mode == 3, without a check, also when closed; easy body.
+Lib/lzma.py	171	LZMAFile.fileno	FAITHFUL	yes	yes	yes	_check_not_closed(), then _fp.fileno(); easy body.
+Lib/lzma.py	176	LZMAFile.seekable	FAITHFUL	yes	yes	yes	readable() and then _buffer.seekable(), with the value of `and` kept.
+Lib/lzma.py	180	LZMAFile.readable	FAITHFUL	yes	yes	yes	_check_not_closed(), then _mode == 1; easy body.
+Lib/lzma.py	185	LZMAFile.writable	FAITHFUL	yes	yes	yes	_check_not_closed(), then _mode == 3; easy body.
+Lib/lzma.py	190	LZMAFile.peek	FAITHFUL	yes	yes	yes	Check, then _buffer.peek() with the right default and the argument unchanged; easy body.
+Lib/lzma.py	201	LZMAFile.read	FAITHFUL	yes	yes	yes	Check, then _buffer.read(size) with default -1; easy body.
+Lib/lzma.py	210	LZMAFile.read1	FAITHFUL	yes	yes	yes	Check before size is compared, 131072 for a negative size, TypeError for None.
+Lib/lzma.py	222	LZMAFile.readline	FAITHFUL	yes	yes	yes	The handling of size, the check and the forwarded call are in the order of the body, with the default -1.
+Lib/lzma.py	232	LZMAFile.write	FAITHFUL	yes	yes	yes	Check, len against nbytes, compress, write, _pos only after both, and the length as answer are those of the body.
+Lib/lzma.py	253	LZMAFile.seek	FAITHFUL	yes	yes	yes	_check_can_seek(), then _buffer.seek(offset, whence) with default 0; easy body.
+Lib/lzma.py	271	LZMAFile.tell	FAITHFUL	yes	yes	yes	Check, then _buffer.tell() for reading and _pos else.
+Lib/lzma.py	279	open	FAITHFUL	yes	yes	yes	t/b tests, the three texts in order, replace, the constructor with its keywords, text_encoding after it and TextIOWrapper are those of the body, defaults included.
+Lib/lzma.py	327	compress	FAITHFUL	yes	yes	yes	Constructor arguments and defaults, compress() before flush(), and their sum.
+Lib/lzma.py	339	decompress	FAITHFUL	yes	yes	yes	Loop, caught class, first-stream error raised again, truncated stream text, unused_data and join are those of the body; streams, junk, truncated and empty data agreed when run.

@@ -1,23 +1,23 @@
 file	line	endline	name	signature	status	entry	note
-Lib/bz2.py	37	95	BZ2File.__init__	__init__(self, filename, mode='r', *, compresslevel=9)	todo	bz2-file-make	awaiting re-review: new mirror
-Lib/bz2.py	97	118	BZ2File.close	close(self)	todo	bz2-file-close	awaiting re-review: new mirror
-Lib/bz2.py	121	123	BZ2File.closed	closed(self)	todo	bz2-file-close	awaiting re-review: new mirror
-Lib/bz2.py	126	128	BZ2File.name	name(self)	todo	bz2-file-state	awaiting re-review: new mirror
-Lib/bz2.py	131	132	BZ2File.mode	mode(self)	todo	bz2-file-state	awaiting re-review: new mirror
-Lib/bz2.py	134	137	BZ2File.fileno	fileno(self)	todo	bz2-file-state	awaiting re-review: new mirror
-Lib/bz2.py	139	141	BZ2File.seekable	seekable(self)	todo	bz2-file-state	awaiting re-review: new mirror
-Lib/bz2.py	143	146	BZ2File.readable	readable(self)	todo	bz2-file-state	awaiting re-review: new mirror
-Lib/bz2.py	148	151	BZ2File.writable	writable(self)	todo	bz2-file-state	awaiting re-review: new mirror
-Lib/bz2.py	153	163	BZ2File.peek	peek(self, n=0)	todo	bz2-file-read	awaiting re-review: new mirror
-Lib/bz2.py	165	172	BZ2File.read	read(self, size=-1)	todo	bz2-file-read	awaiting re-review: new mirror
-Lib/bz2.py	174	184	BZ2File.read1	read1(self, size=-1)	todo	bz2-file-read	awaiting re-review: new mirror
-Lib/bz2.py	186	192	BZ2File.readinto	readinto(self, b)	todo	bz2-file-read	awaiting re-review: new mirror
-Lib/bz2.py	194	206	BZ2File.readline	readline(self, size=-1)	todo	bz2-file-read	awaiting re-review: new mirror
-Lib/bz2.py	208	220	BZ2File.readlines	readlines(self, size=-1)	todo	bz2-file-read	awaiting re-review: new mirror
-Lib/bz2.py	222	241	BZ2File.write	write(self, data)	todo	bz2-file-write	awaiting re-review: new mirror
-Lib/bz2.py	243	251	BZ2File.writelines	writelines(self, seq)	todo	bz2-file-write	awaiting re-review: new mirror
-Lib/bz2.py	253	269	BZ2File.seek	seek(self, offset, whence=io.SEEK_SET)	todo	bz2-file-read	awaiting re-review: new mirror
-Lib/bz2.py	271	276	BZ2File.tell	tell(self)	todo	bz2-file-state	awaiting re-review: new mirror
-Lib/bz2.py	279	318	open	open(filename, mode='rb', compresslevel=9, encoding=None, errors=None, newline=None)	todo	bz2-open	awaiting re-review: new mirror
-Lib/bz2.py	321	329	compress	compress(data, compresslevel=9)	todo	bz2-once	awaiting re-review: new mirror
-Lib/bz2.py	332	352	decompress	decompress(data)	todo	bz2-once	awaiting re-review: new mirror
+Lib/bz2.py	37	95	BZ2File.__init__	__init__(self, filename, mode='r', *, compresslevel=9)	modelled	bz2-file-make	
+Lib/bz2.py	97	118	BZ2File.close	close(self)	modelled	bz2-file-close	
+Lib/bz2.py	121	123	BZ2File.closed	closed(self)	modelled	bz2-file-close	
+Lib/bz2.py	126	128	BZ2File.name	name(self)	modelled	bz2-file-state	
+Lib/bz2.py	131	132	BZ2File.mode	mode(self)	modelled	bz2-file-state	
+Lib/bz2.py	134	137	BZ2File.fileno	fileno(self)	modelled	bz2-file-state	
+Lib/bz2.py	139	141	BZ2File.seekable	seekable(self)	modelled	bz2-file-state	
+Lib/bz2.py	143	146	BZ2File.readable	readable(self)	modelled	bz2-file-state	
+Lib/bz2.py	148	151	BZ2File.writable	writable(self)	modelled	bz2-file-state	
+Lib/bz2.py	153	163	BZ2File.peek	peek(self, n=0)	modelled	bz2-file-read	
+Lib/bz2.py	165	172	BZ2File.read	read(self, size=-1)	modelled	bz2-file-read	
+Lib/bz2.py	174	184	BZ2File.read1	read1(self, size=-1)	modelled	bz2-file-read	
+Lib/bz2.py	186	192	BZ2File.readinto	readinto(self, b)	modelled	bz2-file-read	
+Lib/bz2.py	194	206	BZ2File.readline	readline(self, size=-1)	modelled	bz2-file-read	
+Lib/bz2.py	208	220	BZ2File.readlines	readlines(self, size=-1)	modelled	bz2-file-read	
+Lib/bz2.py	222	241	BZ2File.write	write(self, data)	modelled	bz2-file-write	
+Lib/bz2.py	243	251	BZ2File.writelines	writelines(self, seq)	modelled	bz2-file-write	
+Lib/bz2.py	253	269	BZ2File.seek	seek(self, offset, whence=io.SEEK_SET)	modelled	bz2-file-read	
+Lib/bz2.py	271	276	BZ2File.tell	tell(self)	modelled	bz2-file-state	
+Lib/bz2.py	279	318	open	open(filename, mode='rb', compresslevel=9, encoding=None, errors=None, newline=None)	modelled	bz2-open	
+Lib/bz2.py	321	329	compress	compress(data, compresslevel=9)	modelled	bz2-once	
+Lib/bz2.py	332	352	decompress	decompress(data)	modelled	bz2-once	

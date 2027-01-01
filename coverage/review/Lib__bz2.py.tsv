@@ -1,0 +1,23 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/bz2.py	37	BZ2File.__init__	FAITHFUL	yes	yes	yes	Fields set first, order of the mode tests, argument checks and texts, compressor before open(), open() mode, file-like fallback, TypeError, _mode and the reader with its keywords are those of the body.
+Lib/bz2.py	97	BZ2File.close	FAITHFUL	yes	yes	yes	Early return, both nested finally clauses, the fields reset in each, _closefp and the exception that comes out are those of the body, and a failing write() gave the stated state when run.
+Lib/bz2.py	121	BZ2File.closed	FAITHFUL	yes	yes	yes	_fp is None, as a bool; easy body.
+Lib/bz2.py	126	BZ2File.name	FAITHFUL	yes	yes	yes	_check_not_closed(), then _fp.name; easy body.
+Lib/bz2.py	131	BZ2File.mode	FAITHFUL	yes	yes	yes	'wb' only for _mode == 3, without a check, also when closed; easy body.
+Lib/bz2.py	134	BZ2File.fileno	FAITHFUL	yes	yes	yes	_check_not_closed(), then _fp.fileno(); easy body.
+Lib/bz2.py	139	BZ2File.seekable	FAITHFUL	yes	yes	yes	readable() and then _buffer.seekable(), with the value of `and` kept.
+Lib/bz2.py	143	BZ2File.readable	FAITHFUL	yes	yes	yes	_check_not_closed(), then _mode == 1; easy body.
+Lib/bz2.py	148	BZ2File.writable	FAITHFUL	yes	yes	yes	_check_not_closed(), then _mode == 3; easy body.
+Lib/bz2.py	153	BZ2File.peek	FAITHFUL	yes	yes	yes	Check, then _buffer.peek() with the right default and the argument unchanged; easy body.
+Lib/bz2.py	165	BZ2File.read	FAITHFUL	yes	yes	yes	Check, then _buffer.read(size) with default -1; easy body.
+Lib/bz2.py	174	BZ2File.read1	FAITHFUL	yes	yes	yes	Check before size is compared, 131072 for a negative size, TypeError for None.
+Lib/bz2.py	186	BZ2File.readinto	FAITHFUL	yes	yes	yes	Check, then _buffer.readinto(b); easy body.
+Lib/bz2.py	194	BZ2File.readline	FAITHFUL	yes	yes	yes	The handling of size, the check and the forwarded call are in the order of the body, with the default -1.
+Lib/bz2.py	208	BZ2File.readlines	FAITHFUL	yes	yes	yes	__index__ handling before the check, its TypeError text and the forwarded call are those of the body.
+Lib/bz2.py	222	BZ2File.write	FAITHFUL	yes	yes	yes	Check, len against nbytes, compress, write, _pos only after both, and the length as answer are those of the body.
+Lib/bz2.py	243	BZ2File.writelines	FAITHFUL	yes	yes	yes	Forwards self and seq to BaseStream.writelines and gives its answer; what that does is a named limit; easy body.
+Lib/bz2.py	253	BZ2File.seek	FAITHFUL	yes	yes	yes	_check_can_seek(), then _buffer.seek(offset, whence) with default 0; easy body.
+Lib/bz2.py	271	BZ2File.tell	FAITHFUL	yes	yes	yes	Check, then _buffer.tell() for reading and _pos else.
+Lib/bz2.py	279	open	FAITHFUL	yes	yes	yes	t/b tests, the three texts in order, replace, the constructor with its keywords, text_encoding after it and TextIOWrapper are those of the body, defaults included.
+Lib/bz2.py	321	compress	FAITHFUL	yes	yes	yes	Constructor arguments and defaults, compress() before flush(), and their sum.
+Lib/bz2.py	332	decompress	FAITHFUL	yes	yes	yes	Loop, caught class, first-stream error raised again, truncated stream text, unused_data and join are those of the body; streams, junk, truncated and empty data agreed when run.

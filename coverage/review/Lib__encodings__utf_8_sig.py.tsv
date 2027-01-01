@@ -1,0 +1,18 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/utf_8_sig.py	14	encode	FAITHFUL	yes	yes	yes	order of the callee, the mark and len(input), and the default of errors, are fixed on actual bytes
+Lib/encodings/utf_8_sig.py	18	decode	FAITHFUL	yes	yes	yes	the mark is cut and counted on actual bytes, final is True, and unpacking of the answer and the default of errors are fixed
+Lib/encodings/utf_8_sig.py	27	IncrementalEncoder.__init__	FAITHFUL	yes	yes	yes	base call with errors or its default, then the first value of the attribute
+Lib/encodings/utf_8_sig.py	31	IncrementalEncoder.encode	FAITHFUL	yes	yes	yes	branch on the kept state, self.errors read at each call, what is set before or after a failing encode, and the first member as answer match the source
+Lib/encodings/utf_8_sig.py	39	IncrementalEncoder.reset	FAITHFUL	yes	yes	yes	base reset and then the first value, None
+Lib/encodings/utf_8_sig.py	43	IncrementalEncoder.getstate	FAITHFUL	yes	yes	yes	the state read from self is mapped as in the source
+Lib/encodings/utf_8_sig.py	46	IncrementalEncoder.setstate	FAITHFUL	yes	yes	yes	the value set is fixed for every state
+Lib/encodings/utf_8_sig.py	50	IncrementalDecoder.__init__	FAITHFUL	yes	yes	yes	base call with errors or its default, then the first value of the attribute
+Lib/encodings/utf_8_sig.py	54	IncrementalDecoder._buffer_decode	FAITHFUL	yes	yes	yes	all branches, the consumed number and what is set match the source for the bytes that its caller hands on
+Lib/encodings/utf_8_sig.py	71	IncrementalDecoder.reset	FAITHFUL	yes	yes	yes	base reset and then the first value, None
+Lib/encodings/utf_8_sig.py	75	IncrementalDecoder.getstate	FAITHFUL	yes	yes	yes	first member of the base state and the flag, in the order of the source
+Lib/encodings/utf_8_sig.py	80	IncrementalDecoder.setstate	FAITHFUL	yes	yes	yes	base setstate with the whole state, then the attribute by state[1]
+Lib/encodings/utf_8_sig.py	86	StreamWriter.reset	FAITHFUL	yes	yes	yes	base reset, then the attribute is set or deleted as in the source
+Lib/encodings/utf_8_sig.py	93	StreamWriter.encode	FAITHFUL	yes	yes	yes	the full pair is the answer and the attribute is set at the right moment
+Lib/encodings/utf_8_sig.py	98	StreamReader.reset	FAITHFUL	yes	yes	yes	base reset, then decode is deleted with only AttributeError passed over
+Lib/encodings/utf_8_sig.py	105	StreamReader.decode	FAITHFUL	yes	yes	yes	short input, mark, no mark, attribute set and consumed number match the source, memoryviews included
+Lib/encodings/utf_8_sig.py	121	getregentry	FAITHFUL	yes	yes	yes	all seven fields and the name are fixed

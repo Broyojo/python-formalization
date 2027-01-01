@@ -1,0 +1,11 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/compression/zstd/__init__.py	49	FrameInfo.__init__	FAITHFUL	yes	yes	yes	Two calls of super().__setattr__() with the right names in the right order.
+Lib/compression/zstd/__init__.py	53	FrameInfo.__repr__	FAITHFUL	yes	yes	yes	format() of the two attributes, each read and formatted in turn.
+Lib/compression/zstd/__init__.py	57	FrameInfo.__setattr__	FAITHFUL	yes	yes	yes	The body only raises, with the repr() of the name.
+Lib/compression/zstd/__init__.py	61	get_frame_info	FAITHFUL	yes	yes	yes	The answer of _zstd.get_frame_info() is spread over the arguments of FrameInfo.
+Lib/compression/zstd/__init__.py	79	train_dict	FAITHFUL	yes	yes	yes	The type check, tuple(), join, sizes, the empty test after the sizes, and the three arguments are in order; the texts and the sizes in bytes were run.
+Lib/compression/zstd/__init__.py	100	finalize_dict	FAITHFUL	yes	yes	yes	The three type checks in order, then as train_dict, with dict_content read after the empty test; run.
+Lib/compression/zstd/__init__.py	138	compress	FAITHFUL	yes	yes	yes	The compressor gets three keywords and compress() gets data and mode=2.
+Lib/compression/zstd/__init__.py	154	decompress	FAITHFUL	yes	yes	yes	A new decompressor for each frame, eof before unused_data, and the join; two frames, garbage, a cut frame and empty data were run.
+Lib/compression/zstd/__init__.py	203	CompressionParameter.bounds	FAITHFUL	yes	yes	yes	get_param_bounds(self.value, is_compress=True).
+Lib/compression/zstd/__init__.py	216	DecompressionParameter.bounds	FAITHFUL	yes	yes	yes	get_param_bounds(self.value, is_compress=False).

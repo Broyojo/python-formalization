@@ -1,0 +1,15 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/compression/_common/_streams.py	12	BaseStream._check_not_closed	FAITHFUL	yes	yes	yes	Truth of self.closed and the ValueError text; easy body.
+Lib/compression/_common/_streams.py	16	BaseStream._check_can_read	FAITHFUL	yes	yes	yes	self.readable() and the UnsupportedOperation text; easy body.
+Lib/compression/_common/_streams.py	20	BaseStream._check_can_write	FAITHFUL	yes	yes	yes	self.writable() and the UnsupportedOperation text; easy body.
+Lib/compression/_common/_streams.py	24	BaseStream._check_can_seek	FAITHFUL	yes	yes	yes	readable() first, then seekable(), each with its own text.
+Lib/compression/_common/_streams.py	36	DecompressReader.readable	FAITHFUL	yes	yes	yes	Constant True for every self and state, nothing changes; easy body.
+Lib/compression/_common/_streams.py	39	DecompressReader.__init__	FAITHFUL	yes	yes	yes	The eight assignments in order, with the factory called from the stored fields and no check of fp.
+Lib/compression/_common/_streams.py	59	DecompressReader.close	FAITHFUL	yes	yes	yes	_decompressor = None before RawIOBase.close(self), and fp is left open; easy body.
+Lib/compression/_common/_streams.py	63	DecompressReader.seekable	FAITHFUL	yes	yes	yes	Answer of _fp.seekable(); easy body.
+Lib/compression/_common/_streams.py	66	DecompressReader.readinto	FAITHFUL	yes	yes	yes	Both views, read(len), slice assignment, release order and the length asked after release are those of the body.
+Lib/compression/_common/_streams.py	72	DecompressReader.read	FAITHFUL	yes	yes	yes	Negative, zero and _eof exits, both branches of a turn, the trailing_error clause, EOFError, _pos, _eof and _size are those of the body.
+Lib/compression/_common/_streams.py	113	DecompressReader.readall	FAITHFUL	yes	yes	yes	read(sys.maxsize) until it is not true, then the join with its TypeError.
+Lib/compression/_common/_streams.py	124	DecompressReader._rewind	FAITHFUL	yes	yes	yes	seek(0) first, then _eof, _pos and a new decompressor, with _size kept.
+Lib/compression/_common/_streams.py	130	DecompressReader.seek	FAITHFUL	yes	yes	yes	The three whence values, reading to the end only when _size < 0, the error text, rewind or subtract, and steps of min(131072, rest) are those of the body.
+Lib/compression/_common/_streams.py	160	DecompressReader.tell	FAITHFUL	yes	yes	yes	Gives _pos; easy body.

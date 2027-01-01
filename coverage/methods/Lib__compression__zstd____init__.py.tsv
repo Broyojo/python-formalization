@@ -1,11 +1,11 @@
 file	line	endline	name	signature	status	entry	note
-Lib/compression/zstd/__init__.py	49	51	FrameInfo.__init__	__init__(self, decompressed_size, dictionary_id)	todo	zstd-frame-info	awaiting re-review: new mirror
-Lib/compression/zstd/__init__.py	53	55	FrameInfo.__repr__	__repr__(self)	todo	zstd-frame-info	awaiting re-review: new mirror
-Lib/compression/zstd/__init__.py	57	58	FrameInfo.__setattr__	__setattr__(self, name, _)	todo	zstd-frame-info	awaiting re-review: new mirror
-Lib/compression/zstd/__init__.py	61	76	get_frame_info	get_frame_info(frame_buffer)	todo	zstd-frame-info	awaiting re-review: new mirror
-Lib/compression/zstd/__init__.py	79	97	train_dict	train_dict(samples, dict_size)	todo	zstd-dictionaries	awaiting re-review: new mirror
-Lib/compression/zstd/__init__.py	100	135	finalize_dict	finalize_dict(zstd_dict, /, samples, dict_size, level)	todo	zstd-dictionaries	awaiting re-review: new mirror
-Lib/compression/zstd/__init__.py	138	151	compress	compress(data, level=None, options=None, zstd_dict=None)	todo	zstd-once	awaiting re-review: new mirror
-Lib/compression/zstd/__init__.py	154	174	decompress	decompress(data, zstd_dict=None, options=None)	todo	zstd-once	awaiting re-review: new mirror
-Lib/compression/zstd/__init__.py	203	208	CompressionParameter.bounds	bounds(self)	todo	zstd-bounds	awaiting re-review: new mirror
-Lib/compression/zstd/__init__.py	216	221	DecompressionParameter.bounds	bounds(self)	todo	zstd-bounds	awaiting re-review: new mirror
+Lib/compression/zstd/__init__.py	49	51	FrameInfo.__init__	__init__(self, decompressed_size, dictionary_id)	modelled	zstd-frame-info	
+Lib/compression/zstd/__init__.py	53	55	FrameInfo.__repr__	__repr__(self)	modelled	zstd-frame-info	
+Lib/compression/zstd/__init__.py	57	58	FrameInfo.__setattr__	__setattr__(self, name, _)	modelled	zstd-frame-info	
+Lib/compression/zstd/__init__.py	61	76	get_frame_info	get_frame_info(frame_buffer)	modelled	zstd-frame-info	
+Lib/compression/zstd/__init__.py	79	97	train_dict	train_dict(samples, dict_size)	modelled	zstd-dictionaries	
+Lib/compression/zstd/__init__.py	100	135	finalize_dict	finalize_dict(zstd_dict, /, samples, dict_size, level)	modelled	zstd-dictionaries	
+Lib/compression/zstd/__init__.py	138	151	compress	compress(data, level=None, options=None, zstd_dict=None)	modelled	zstd-once	
+Lib/compression/zstd/__init__.py	154	174	decompress	decompress(data, zstd_dict=None, options=None)	modelled	zstd-once	
+Lib/compression/zstd/__init__.py	203	208	CompressionParameter.bounds	bounds(self)	modelled	zstd-bounds	
+Lib/compression/zstd/__init__.py	216	221	DecompressionParameter.bounds	bounds(self)	modelled	zstd-bounds	

@@ -8,7 +8,7 @@ Lib/dbm/sqlite3.py	100	_Database.__setitem__	FAITHFUL	yes	yes	yes	Statement with
 Lib/dbm/sqlite3.py	103	_Database.__delitem__	FAITHFUL	yes	yes	yes	Statement with (key,) and a KeyError inside the with for a rowcount of 0 are fixed.
 Lib/dbm/sqlite3.py	108	_Database.__iter__	FAITHFUL	yes	yes	yes	Statement, yields, the changed sqlite3.Error and the RuntimeError for StopIteration are fixed.
 Lib/dbm/sqlite3.py	116	_Database.close	FAITHFUL	yes	yes	yes	A true _cx is closed and then set to None; a failing close() leaves it.
-Lib/dbm/sqlite3.py	121	_Database.keys	HOLLOW	yes	no	yes	False for each open database: list() asks the KeysView for its length, so keys() first runs 'SELECT COUNT (key) FROM Dict' by len(self), and an exception of that __len__() comes out; law and English have only the iteration and name no limit.
+Lib/dbm/sqlite3.py	121	_Database.keys	FAITHFUL	yes	yes	yes	The fault is gone: the view is asked for its iterator, then its length with a TypeError passed over, then its members; the two statements were seen in this order.
 Lib/dbm/sqlite3.py	124	_Database.__enter__	FAITHFUL	yes	yes	yes	Constant body: self, and no change of state.
 Lib/dbm/sqlite3.py	127	_Database.__exit__	FAITHFUL	yes	yes	yes	self.close() and None, so an exception of the block goes on.
 Lib/dbm/sqlite3.py	130	_Database.reorganize	FAITHFUL	yes	yes	yes	'VACUUM' without parameters, and None.

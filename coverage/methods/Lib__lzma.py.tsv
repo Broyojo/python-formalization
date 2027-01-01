@@ -1,20 +1,20 @@
 file	line	endline	name	signature	status	entry	note
-Lib/lzma.py	49	132	LZMAFile.__init__	__init__(self, filename=None, mode='r', *, format=None, check=-1, preset=None, filters=None)	todo	lzma-file-make	awaiting re-review: new mirror
-Lib/lzma.py	134	155	LZMAFile.close	close(self)	todo	lzma-file-close	awaiting re-review: new mirror
-Lib/lzma.py	158	160	LZMAFile.closed	closed(self)	todo	lzma-file-close	awaiting re-review: new mirror
-Lib/lzma.py	163	165	LZMAFile.name	name(self)	todo	lzma-file-state	awaiting re-review: new mirror
-Lib/lzma.py	168	169	LZMAFile.mode	mode(self)	todo	lzma-file-state	awaiting re-review: new mirror
-Lib/lzma.py	171	174	LZMAFile.fileno	fileno(self)	todo	lzma-file-state	awaiting re-review: new mirror
-Lib/lzma.py	176	178	LZMAFile.seekable	seekable(self)	todo	lzma-file-state	awaiting re-review: new mirror
-Lib/lzma.py	180	183	LZMAFile.readable	readable(self)	todo	lzma-file-state	awaiting re-review: new mirror
-Lib/lzma.py	185	188	LZMAFile.writable	writable(self)	todo	lzma-file-state	awaiting re-review: new mirror
-Lib/lzma.py	190	199	LZMAFile.peek	peek(self, size=-1)	todo	lzma-file-read	awaiting re-review: new mirror
-Lib/lzma.py	201	208	LZMAFile.read	read(self, size=-1)	todo	lzma-file-read	awaiting re-review: new mirror
-Lib/lzma.py	210	220	LZMAFile.read1	read1(self, size=-1)	todo	lzma-file-read	awaiting re-review: new mirror
-Lib/lzma.py	222	230	LZMAFile.readline	readline(self, size=-1)	todo	lzma-file-read	awaiting re-review: new mirror
-Lib/lzma.py	232	251	LZMAFile.write	write(self, data)	todo	lzma-file-write	awaiting re-review: new mirror
-Lib/lzma.py	253	269	LZMAFile.seek	seek(self, offset, whence=io.SEEK_SET)	todo	lzma-file-read	awaiting re-review: new mirror
-Lib/lzma.py	271	276	LZMAFile.tell	tell(self)	todo	lzma-file-state	awaiting re-review: new mirror
-Lib/lzma.py	279	324	open	open(filename, mode='rb', *, format=None, check=-1, preset=None, filters=None, encoding=None, errors=None, newline=None)	todo	lzma-open	awaiting re-review: new mirror
-Lib/lzma.py	327	336	compress	compress(data, format=FORMAT_XZ, check=-1, preset=None, filters=None)	todo	lzma-once	awaiting re-review: new mirror
-Lib/lzma.py	339	364	decompress	decompress(data, format=FORMAT_AUTO, memlimit=None, filters=None)	todo	lzma-once	awaiting re-review: new mirror
+Lib/lzma.py	49	132	LZMAFile.__init__	__init__(self, filename=None, mode='r', *, format=None, check=-1, preset=None, filters=None)	modelled	lzma-file-make	
+Lib/lzma.py	134	155	LZMAFile.close	close(self)	modelled	lzma-file-close	
+Lib/lzma.py	158	160	LZMAFile.closed	closed(self)	modelled	lzma-file-close	
+Lib/lzma.py	163	165	LZMAFile.name	name(self)	modelled	lzma-file-state	
+Lib/lzma.py	168	169	LZMAFile.mode	mode(self)	modelled	lzma-file-state	
+Lib/lzma.py	171	174	LZMAFile.fileno	fileno(self)	modelled	lzma-file-state	
+Lib/lzma.py	176	178	LZMAFile.seekable	seekable(self)	modelled	lzma-file-state	
+Lib/lzma.py	180	183	LZMAFile.readable	readable(self)	modelled	lzma-file-state	
+Lib/lzma.py	185	188	LZMAFile.writable	writable(self)	modelled	lzma-file-state	
+Lib/lzma.py	190	199	LZMAFile.peek	peek(self, size=-1)	modelled	lzma-file-read	
+Lib/lzma.py	201	208	LZMAFile.read	read(self, size=-1)	modelled	lzma-file-read	
+Lib/lzma.py	210	220	LZMAFile.read1	read1(self, size=-1)	modelled	lzma-file-read	
+Lib/lzma.py	222	230	LZMAFile.readline	readline(self, size=-1)	modelled	lzma-file-read	
+Lib/lzma.py	232	251	LZMAFile.write	write(self, data)	modelled	lzma-file-write	
+Lib/lzma.py	253	269	LZMAFile.seek	seek(self, offset, whence=io.SEEK_SET)	modelled	lzma-file-read	
+Lib/lzma.py	271	276	LZMAFile.tell	tell(self)	modelled	lzma-file-state	
+Lib/lzma.py	279	324	open	open(filename, mode='rb', *, format=None, check=-1, preset=None, filters=None, encoding=None, errors=None, newline=None)	modelled	lzma-open	
+Lib/lzma.py	327	336	compress	compress(data, format=FORMAT_XZ, check=-1, preset=None, filters=None)	modelled	lzma-once	
+Lib/lzma.py	339	364	decompress	decompress(data, format=FORMAT_AUTO, memlimit=None, filters=None)	modelled	lzma-once	

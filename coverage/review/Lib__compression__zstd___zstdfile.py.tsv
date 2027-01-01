@@ -1,0 +1,23 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/compression/zstd/_zstdfile.py	13	_nbytes	FAITHFUL	yes	yes	yes	Both branches are mirrored: len() of bytes and bytearray, else memoryview() in a with statement whose end comes on each way.
+Lib/compression/zstd/_zstdfile.py	33	ZstdFile.__init__	FAITHFUL	yes	yes	yes	The four fields, the order of the checks, the texts, the compressor before the file, and the reader are as in :53-94; modes, levels, options and files were run.
+Lib/compression/zstd/_zstdfile.py	96	ZstdFile.close	FAITHFUL	yes	yes	yes	Both finally clauses, what each resets and the exception that is handled are as in :102-119; twice and with a failing write were run.
+Lib/compression/zstd/_zstdfile.py	121	ZstdFile.write	FAITHFUL	yes	yes	yes	Check, length, compress(data), write, then _pos; the length is nbytes and not len(), as run with array and a cast memoryview.
+Lib/compression/zstd/_zstdfile.py	138	ZstdFile.flush	FAITHFUL	yes	yes	yes	Reading mode first, then closed, membership with hash errors, last_mode, flush, write and the optional flush of the file, as in :149-162.
+Lib/compression/zstd/_zstdfile.py	164	ZstdFile.read	FAITHFUL	yes	yes	yes	None becomes -1, the check comes first and the buffer gets the number.
+Lib/compression/zstd/_zstdfile.py	175	ZstdFile.read1	FAITHFUL	yes	yes	yes	The comparison with 0 comes after the check, and 131072 is ZSTD_DStreamOutSize, as run.
+Lib/compression/zstd/_zstdfile.py	190	ZstdFile.readinto	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	198	ZstdFile.readinto1	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	207	ZstdFile.readline	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	217	ZstdFile.seek	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	237	ZstdFile.peek	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	248	ZstdFile.__next__	FAITHFUL	yes	yes	yes	The line when it is true, else a StopIteration without a value.
+Lib/compression/zstd/_zstdfile.py	254	ZstdFile.tell	FAITHFUL	yes	yes	yes	The closed check, then the three cases of _mode, None included.
+Lib/compression/zstd/_zstdfile.py	262	ZstdFile.fileno	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	268	ZstdFile.name	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	273	ZstdFile.mode	FAITHFUL	yes	yes	yes	'wb' for 2 only, so a closed writer says 'rb', as run.
+Lib/compression/zstd/_zstdfile.py	277	ZstdFile.closed	FAITHFUL	yes	yes	yes	It compares _mode with 0 and not _fp with None.
+Lib/compression/zstd/_zstdfile.py	281	ZstdFile.seekable	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	285	ZstdFile.readable	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	290	ZstdFile.writable	FAITHFUL	yes	yes	yes	The check, the attribute that is asked and its arguments and defaults are as in the source; its answer is given as it is.
+Lib/compression/zstd/_zstdfile.py	296	open	FAITHFUL	yes	yes	yes	't' is asked before all 't' are taken away, the message has the shortened mode, and the order of encoding, errors, newline is right; run with 15 modes.

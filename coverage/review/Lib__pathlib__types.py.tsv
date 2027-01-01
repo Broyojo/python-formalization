@@ -13,7 +13,7 @@ Lib/pathlib/types.py	77	_PathGlobber.concat_path	FAITHFUL	yes	yes	yes	with_segme
 Lib/pathlib/types.py	94	_JoinablePath.parser	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
 Lib/pathlib/types.py	101	_JoinablePath.with_segments	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
 Lib/pathlib/types.py	109	_JoinablePath.__vfspath__	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
-Lib/pathlib/types.py	114	_JoinablePath.anchor	HOLLOW	yes	no	yes	The entry's notes say 'The parser is read of p before S(p) is asked, but in parent after it', which is false of anchor for every path: types.py:116 evaluates vfspath(self) first and self.parser second (run on 3.15.2), as the Lean law itself has it.
+Lib/pathlib/types.py	114	_JoinablePath.anchor	FAITHFUL	yes	yes	yes	The fault is gone: the notes now say that S(p) is asked before the parser, as the law does and as run.
 Lib/pathlib/types.py	119	_JoinablePath.name	FAITHFUL	yes	yes	yes	Item 1 of parser.split(vfspath(self)) is fixed with the order of the reads.
 Lib/pathlib/types.py	124	_JoinablePath.suffix	FAITHFUL	yes	yes	yes	Item 1 of parser.splitext(self.name) is fixed with the order of the reads.
 Lib/pathlib/types.py	133	_JoinablePath.suffixes	FAITHFUL	yes	yes	yes	The loop over splitext() while the suffix is true and the reversed new list are mirrored.
@@ -21,13 +21,13 @@ Lib/pathlib/types.py	148	_JoinablePath.stem	FAITHFUL	yes	yes	yes	Item 0 of parse
 Lib/pathlib/types.py	152	_JoinablePath.with_name	FAITHFUL	yes	yes	yes	The check of split(name)[0], both texts, removesuffix and the call of with_segments follow the source.
 Lib/pathlib/types.py	161	_JoinablePath.with_stem	FAITHFUL	yes	yes	yes	The three branches with the error text and the order suffix, stem, with_name follow the source.
 Lib/pathlib/types.py	172	_JoinablePath.with_suffix	FAITHFUL	yes	yes	yes	The three branches, both texts and the wrong types (None, int, bytes, tuple) follow the source and agree with 3.15.2.
-Lib/pathlib/types.py	187	_JoinablePath.parts	HOLLOW	yes	no	yes	The entry's notes say 'The parser is read of p before S(p) is asked, but in parent after it', which is false of parts for every path: types.py:190 evaluates vfspath(self) first and self.parser second (run on 3.15.2), as the Lean law itself has it.
+Lib/pathlib/types.py	187	_JoinablePath.parts	FAITHFUL	yes	yes	yes	The fault is gone: the notes now say that S(p) is asked before the parser, as the law does and as run.
 Lib/pathlib/types.py	195	_JoinablePath.joinpath	FAITHFUL	yes	yes	yes	with_segments gets vfspath(self) and all segments, and its answer is given.
 Lib/pathlib/types.py	203	_JoinablePath.__truediv__	FAITHFUL	yes	yes	yes	The order of the two segments and NotImplemented for a TypeError of any step are fixed.
 Lib/pathlib/types.py	209	_JoinablePath.__rtruediv__	FAITHFUL	yes	yes	yes	The order of the two segments and NotImplemented for a TypeError of any step are fixed.
 Lib/pathlib/types.py	216	_JoinablePath.parent	FAITHFUL	yes	yes	yes	The comparison, with_segments(parent) and self itself for a root are all fixed.
 Lib/pathlib/types.py	225	_JoinablePath.parents	FAITHFUL	yes	yes	yes	The loop, its order (with_segments before the next split) and the tuple are fixed.
-Lib/pathlib/types.py	237	_JoinablePath.relative_to	HOLLOW	yes	no	yes	A PurePath as other, a registered _JoinablePath and so a usual kind of argument, always gives TypeError 'can only concatenate tuple (not "_PathParents") to tuple', but the law answers NOT THE SHAPE for any other.parents that is no tuple, so an in-scope case is left out although it is named.
+Lib/pathlib/types.py	237	_JoinablePath.relative_to	FAITHFUL	yes	yes	yes	The fault is gone: other.parents that is no tuple is the TypeError with the name of its type, as run for PurePath, Path, a list, None and numbers.
 Lib/pathlib/types.py	259	_JoinablePath.is_relative_to	FAITHFUL	yes	yes	yes	The answer of == when true, and else the bool of the membership in parents, with its order of comparison, are fixed; a PurePath is covered here.
 Lib/pathlib/types.py	264	_JoinablePath.full_match	FAITHFUL	yes	yes	yes	The case test, the globber, compile() with altsep and the test for None follow the source.
 Lib/pathlib/types.py	286	_ReadablePath.info	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.

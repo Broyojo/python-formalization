@@ -1,15 +1,15 @@
 file	line	endline	name	signature	status	entry	note
-Lib/compression/_common/_streams.py	12	14	BaseStream._check_not_closed	_check_not_closed(self)	todo	compression-stream-checks	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	16	18	BaseStream._check_can_read	_check_can_read(self)	todo	compression-stream-checks	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	20	22	BaseStream._check_can_write	_check_can_write(self)	todo	compression-stream-checks	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	24	30	BaseStream._check_can_seek	_check_can_seek(self)	todo	compression-stream-checks	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	36	37	DecompressReader.readable	readable(self)	todo	compression-reader-make	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	39	57	DecompressReader.__init__	__init__(self, fp, decomp_factory, trailing_error=(), **decomp_args)	todo	compression-reader-make	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	59	61	DecompressReader.close	close(self)	todo	compression-reader-make	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	63	64	DecompressReader.seekable	seekable(self)	todo	compression-reader-make	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	66	70	DecompressReader.readinto	readinto(self, b)	todo	compression-reader-read	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	72	111	DecompressReader.read	read(self, size=-1)	todo	compression-reader-read	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	113	121	DecompressReader.readall	readall(self)	todo	compression-reader-read	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	124	128	DecompressReader._rewind	_rewind(self)	todo	compression-reader-make	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	130	158	DecompressReader.seek	seek(self, offset, whence=io.SEEK_SET)	todo	compression-reader-seek	awaiting re-review: new mirror
-Lib/compression/_common/_streams.py	160	162	DecompressReader.tell	tell(self)	todo	compression-reader-make	awaiting re-review: new mirror
+Lib/compression/_common/_streams.py	12	14	BaseStream._check_not_closed	_check_not_closed(self)	modelled	compression-stream-checks	
+Lib/compression/_common/_streams.py	16	18	BaseStream._check_can_read	_check_can_read(self)	modelled	compression-stream-checks	
+Lib/compression/_common/_streams.py	20	22	BaseStream._check_can_write	_check_can_write(self)	modelled	compression-stream-checks	
+Lib/compression/_common/_streams.py	24	30	BaseStream._check_can_seek	_check_can_seek(self)	modelled	compression-stream-checks	
+Lib/compression/_common/_streams.py	36	37	DecompressReader.readable	readable(self)	modelled	compression-reader-make	
+Lib/compression/_common/_streams.py	39	57	DecompressReader.__init__	__init__(self, fp, decomp_factory, trailing_error=(), **decomp_args)	modelled	compression-reader-make	
+Lib/compression/_common/_streams.py	59	61	DecompressReader.close	close(self)	modelled	compression-reader-make	
+Lib/compression/_common/_streams.py	63	64	DecompressReader.seekable	seekable(self)	modelled	compression-reader-make	
+Lib/compression/_common/_streams.py	66	70	DecompressReader.readinto	readinto(self, b)	modelled	compression-reader-read	
+Lib/compression/_common/_streams.py	72	111	DecompressReader.read	read(self, size=-1)	modelled	compression-reader-read	
+Lib/compression/_common/_streams.py	113	121	DecompressReader.readall	readall(self)	modelled	compression-reader-read	
+Lib/compression/_common/_streams.py	124	128	DecompressReader._rewind	_rewind(self)	modelled	compression-reader-make	
+Lib/compression/_common/_streams.py	130	158	DecompressReader.seek	seek(self, offset, whence=io.SEEK_SET)	modelled	compression-reader-seek	
+Lib/compression/_common/_streams.py	160	162	DecompressReader.tell	tell(self)	modelled	compression-reader-make	
