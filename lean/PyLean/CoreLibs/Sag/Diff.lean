@@ -51,6 +51,7 @@ def handler : Handler := fun fn j => some do
     isolated := fun _ => isolated }
   let s : D := ⟨← opt "pending", #[]⟩
   let entries := (← list "entries").getD []
+  let kept : Kept := ⟨entries, (← list "other").getD []⟩
   let v ← wide (← j.getObjVal? "text")
   let n ← int "number"
   let argv := (← list "argv").map fun (l : List Wide) i => l.getD i []
@@ -64,8 +65,8 @@ def handler : Handler := fun fn j => some do
     | "alloc" => let r := alloc_ W v s.out; return done [r.1.elim "NULL" text] r.2
     | "append" => let r := append_ W entries v s.out; return done [toString r.1, texts r.2.1] r.2.2
     | "clear" => let r := clear_ W entries s.out; return done [texts r.1] r.2
-    | "readWarn" => let r := readWarn_ W entries s.out; return done [r.1.getD "OK", texts r.2.1] r.2.2
-    | "readX" => let r := readX_ W entries s.out; return done [r.1.getD "OK", texts r.2.1] r.2.2
+    | "readWarn" => let r := readWarn_ W kept s.out; return done [r.1.getD "OK", texts r.2.1.warn, texts r.2.1.xopt] r.2.2
+    | "readX" => let r := readX_ W kept s.out; return done [r.1.getD "OK", texts r.2.1.warn, texts r.2.1.xopt] r.2.2
     | "makepath" => return object (makepath_ W v n.toNat s)
     | "setPath" => return end_ (setPath_ W v s)
     | "makeArgv" => return object (makeArgv_ W n (argv.getD fun _ => []) s)

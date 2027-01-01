@@ -31,7 +31,8 @@ def W0 (bad : Nat) : World Nat Nat S0 where
 def s0 : D := ⟨none, []⟩
 def args (l : List Wide) : Nat → Wide := fun i => l.getD i []
 /-- Ordinary calls: an option is kept, two are read in their order, 'a:b', a script with an argument -/
-theorem append_use : append_ (W0 0) [[5]] [6] [] = (0, [[5], [6]], [[1], [2, 6]]) ∧ readWarn_ (W0 0) [[5], [6]] [] = (none, [], [[5, 5], [5, 6], [3, 5], [4], [3, 6], [4]]) := by decide +kernel
+theorem append_use : append_ (W0 0) [[5]] [6] [] = (0, [[5], [6]], [[1], [2, 6]]) := by decide +kernel
+theorem read_use : readWarn_ (W0 0) ⟨[[5], [6]], [[8]]⟩ [] = (none, ⟨[], [[8]]⟩, [[5, 5], [5, 6], [3, 5], [4], [3, 6], [4]]) ∧ readX_ (W0 0) ⟨[[5], [6]], [[8]]⟩ [] = (none, ⟨[[5], [6]], []⟩, [[6, 8], [3, 8], [4]]) := by decide +kernel
 theorem setPath_use : setPath_ (W0 0) [7, 58, 8] s0 = .done ⟨none, [[7, 2], [8, 9, 0, 107], [8, 9, 1, 108], [9, 4, 9]]⟩ := by decide +kernel
 theorem setArgv_use : setArgv_ (W0 0) 2 (some (args [[7], [8]])) s0 = .done ⟨none, [[7, 2], [8, 9, 0, 107], [8, 9, 1, 108], [10, 4, 9], [11, 7, 8], [12, 4], [13, 4, 0, 3]]⟩ := by decide +kernel
 
@@ -47,15 +48,20 @@ theorem append_wrong3 : ¬Law { fns with append := fun W l v s => (0, (append_ W
 theorem clear_wrong1 : ¬Law { fns with clear := fun _ _ s => ([], s) } := fun q => absurd (clear_det q (W0 0) [[5]] []) (by decide +kernel)
 theorem clear_wrong2 : ¬Law { fns with clear := fun W l => clear_ W (l.take 1) } := fun q => absurd (clear_det q (W0 0) [[5], [6]] []) (by decide +kernel)
 theorem clear_wrong3 : ¬Law { fns with clear := fun W l s => (l, (clear_ W l s).2) } := fun q => absurd (clear_det q (W0 0) [[5]] []) (by decide +kernel)
-/-! ### The two that read: the entries stay, they are lost after an error, the other list, an error is not looked at -/
-theorem readWarn_wrong1 : ¬Law { fns with readWarn := fun W l s => let r := copy_ W .options l s; (r.1, l, r.2) } := fun q => absurd (readWarn_det q (W0 0) [[5]] []) (by decide +kernel)
-theorem readWarn_wrong2 : ¬Law { fns with readWarn := fun W l s => let r := copy_ W .options l s; (r.1, clear_ W l r.2) } := fun q => absurd (readWarn_det q (W0 3) [[5], [7]] []) (by decide +kernel)
-theorem readWarn_wrong3 : ¬Law { fns with readWarn := fun W => readX_ W } := fun q => absurd (readWarn_det q (W0 0) [[5]] []) (by decide +kernel)
-theorem readWarn_wrong4 : ¬Law { fns with readWarn := fun W l s => (none, (readWarn_ W l s).2) } := fun q => absurd (readWarn_det q (W0 3) [[7]] []) (by decide +kernel)
-theorem readX_wrong1 : ¬Law { fns with readX := fun W l s => let r := copy_ W .xoptions l s; (r.1, l, r.2) } := fun q => absurd (readX_det q (W0 0) [[5]] []) (by decide +kernel)
-theorem readX_wrong2 : ¬Law { fns with readX := fun W l => readX_ W l.reverse } := fun q => absurd (readX_det q (W0 0) [[5], [6]] []) (by decide +kernel)
-theorem readX_wrong3 : ¬Law { fns with readX := fun W => readWarn_ W } := fun q => absurd (readX_det q (W0 0) [[5]] []) (by decide +kernel)
-theorem readX_wrong4 : ¬Law { fns with readX := fun W l s => (none, (readX_ W l s).2) } := fun q => absurd (readX_det q (W0 3) [[7]] []) (by decide +kernel)
+/-! ### The two that read: the entries stay, they are lost after an error, the texts go to the other place, an error is not looked at, the other list is read, the other list is cleared -/
+theorem readWarn_wrong1 : ¬Law { fns with readWarn := fun W l s => let r := copy_ W .options l.warn s; (r.1, l, r.2) } := fun q => absurd (readWarn_det q (W0 0) ⟨[[5]], []⟩ []) (by decide +kernel)
+theorem readWarn_wrong2 : ¬Law { fns with readWarn := fun W l s => let r := copy_ W .options l.warn s; (r.1, { l with warn := [] }, free_ W l.warn r.2) } := fun q => absurd (readWarn_det q (W0 3) ⟨[[5], [7]], []⟩ []) (by decide +kernel)
+theorem readWarn_wrong3 : ¬Law { fns with readWarn := fun W l s => match copy_ W .xoptions l.warn s with | (some q, s) => (some q, l, s) | (none, s) => (none, { l with warn := [] }, free_ W l.warn s) } := fun q => absurd (readWarn_det q (W0 0) ⟨[[5]], []⟩ []) (by decide +kernel)
+theorem readWarn_wrong4 : ¬Law { fns with readWarn := fun W l s => (none, (readWarn_ W l s).2) } := fun q => absurd (readWarn_det q (W0 3) ⟨[[7]], []⟩ []) (by decide +kernel)
+theorem readWarn_wrong5 : ¬Law { fns with readWarn := fun W l s => match copy_ W .options l.xopt s with | (some q, s) => (some q, l, s) | (none, s) => (none, { l with xopt := [] }, free_ W l.xopt s) } := fun q => absurd (readWarn_det q (W0 0) ⟨[[5]], [[6]]⟩ []) (by decide +kernel)
+theorem readWarn_wrong6 : ¬Law { fns with readWarn := fun W l s => match copy_ W .options l.warn s with | (some q, s) => (some q, l, s) | (none, s) => (none, { l with xopt := [] }, free_ W l.xopt s) } := fun q => absurd (readWarn_det q (W0 0) ⟨[[5]], [[6]]⟩ []) (by decide +kernel)
+theorem readX_wrong1 : ¬Law { fns with readX := fun W l s => let r := copy_ W .xoptions l.xopt s; (r.1, l, r.2) } := fun q => absurd (readX_det q (W0 0) ⟨[], [[5]]⟩ []) (by decide +kernel)
+theorem readX_wrong2 : ¬Law { fns with readX := fun W l => readX_ W { l with xopt := l.xopt.reverse } } := fun q => absurd (readX_det q (W0 0) ⟨[], [[5], [6]]⟩ []) (by decide +kernel)
+theorem readX_wrong3 : ¬Law { fns with readX := fun W => readWarn_ W } := fun q => absurd (readX_det q (W0 0) ⟨[[6]], [[5]]⟩ []) (by decide +kernel)
+theorem readX_wrong4 : ¬Law { fns with readX := fun W l s => (none, (readX_ W l s).2) } := fun q => absurd (readX_det q (W0 3) ⟨[], [[7]]⟩ []) (by decide +kernel)
+/-- The copy-paste of its twin: config->xoptions gets the texts of _preinit_warnoptions. -/
+theorem readX_wrong5 : ¬Law { fns with readX := fun W l s => match copy_ W .xoptions l.warn s with | (some q, s) => (some q, l, s) | (none, s) => (none, { l with warn := [] }, free_ W l.warn s) } := fun q => absurd (readX_det q (W0 0) ⟨[[6]], [[5]]⟩ []) (by decide +kernel)
+theorem readX_wrong6 : ¬Law { fns with readX := fun W l s => match copy_ W .xoptions l.xopt s with | (some q, s) => (some q, l, s) | (none, s) => (none, { l with warn := [] }, free_ W l.warn s) } := fun q => absurd (readX_det q (W0 0) ⟨[[6]], [[5]]⟩ []) (by decide +kernel)
 /-! ### makepathobject(): empty parts are left out, always ':', the last part is lost, a failure leaves the list -/
 theorem makepath_wrong1 : ¬Law { fns with makepath := fun W p d s => if p = [d] then W.newList 0 s else makepath_ W p d s } := fun q => absurd (makepath_det q (W0 0) [58] 58 s0 (by decide)) (by decide +kernel)
 theorem makepath_wrong2 : ¬Law { fns with makepath := fun W p _ => makepath_ W p 58 } := fun q => absurd (makepath_det q (W0 0) [5, 59, 6] 59 s0 (by decide)) (by decide +kernel)

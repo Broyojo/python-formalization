@@ -124,7 +124,7 @@ def not_ (n : Int) : Int := if n = 0 then 1 else 0
 
 section
 variable {O S R : Type} (W : World O S)
-/-- SetIntItem() and SetStrItem() (:3706-3709): an object that could not be made is stored as NULL. -/
+/-- SetIntItem() and SetStrItem() (:3705-3708): an object that could not be made is stored as NULL. -/
 def seqItem_ (o : O) (pos : Nat) (c : Call O) (s : St O S) (next : Nat → St O S → R) : R :=
   let (v, s) := W.call c s
   next (pos + 1) (W.setItem o pos v s)
@@ -138,7 +138,7 @@ def versionInfo_ (s : St O S) : Option O × St O S := match W.call (.newSeq .ver
     seqItem_ W versionInfo pos (.str (cs "final")) s fun pos s =>
     seqItem_ W versionInfo pos (.long 0) s fun _ s =>
     if s.exc.isSome = true then (none, s) else (some versionInfo, s)
-/-- SetFlagObj() (:3592-3601) with sys_set_flag() (:3520-3528); SetFlag() is the one below. -/
+/-- SetFlagObj() (:3591-3601) with sys_set_flag() (:3520-3528); SetFlag() is the one below. -/
 def flagObj_ (flags : O) (pos : Nat) (value : Option O × St O S) (next : Nat → St O S → Int × St O S) : Int × St O S := match value with
   | (none, s) => (-1, s)
   | (some value, s) => next (pos + 1) (W.setItem flags pos (some value) s)
@@ -178,7 +178,7 @@ def set_ (d : O) (key : T) (value : Option O × St O S) (error : St O S → R) (
   | (none, s) => error s
   | (some v, s) => let (res, s) := W.num (.store d key v) s
     if res < 0 then error s else next s
-/-- The same step for a text that can be missing: COPY_WSTR() (:4179-4182), and an #ifdef -/
+/-- The same step for a text that can be missing: COPY_WSTR() (:4177-4180), and an #ifdef -/
 def setGiven_ (d : O) (key : T) (value : Option T) (make : T → Call O) (s : St O S) (error : St O S → R) (next : St O S → R) : R := match value with
   | some t => set_ W d key (W.call (make t) s) error next
   | none => next s
@@ -236,7 +236,7 @@ def stderr_ (d : O) (s : St O S) : Status × St O S :=
   | (some pstderr, s) =>
     set_ W d (cs "stderr") (some pstderr, s) error fun s =>
     set_ W d (cs "__stderr__") (some pstderr, s) error fun s => (.ok, s)
-/-- ENSURE_INFO_TYPE() (:4084-4090) and the two calls of _PyStructSequence_InitBuiltin() -/
+/-- ENSURE_INFO_TYPE() (:4086-4092) and the two calls of _PyStructSequence_InitBuiltin() -/
 def init_ (ty : Ty) (disallow : Bool) (s : St O S) (error : St O S → R) (next : St O S → R) : R :=
   let (r, s) := W.num (.init ty disallow) s
   if r < 0 then error s else next s

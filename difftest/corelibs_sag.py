@@ -25,6 +25,7 @@ def gen_case(rng):
         fail = (name, rng.randrange(4) if name in ("wstr", "append") else 0, None if name in PLAIN else rng.choice([MemoryError("m"), ValueError("v"), E("e"), KeyboardInterrupt("k")]))
     pending = E("p") if i > 4 and rng.random() < 0.1 else None
     entries = tuple(rng.choice(TEXTS) for _ in range(rng.choice([0, 1, 1, 2, 3, 5])))
+    other = tuple(rng.choice(TEXTS) for _ in range(rng.choice([0, 1, 1, 2, 3])))
     delim = rng.choice([58, 58, 58, 59, 97, 0xe4]) if fn == "makepath" else 58
     text = rng.choice(PATHS) if fn in ("makepath", "setPath") else rng.choice(TEXTS)
     if fn in ("makepath", "setPath") and rng.random() < 0.4:
@@ -39,7 +40,7 @@ def gen_case(rng):
     nums = {"path0": rng.choice([0, 1, 1, 1, 1]), "getref": rng.choice([0, 1, 1, 1, 1]), "insert": rng.choice([0, 0, 1]), "setkey": 0}
     update, isolated, dict_ = rng.choice([0, 1, 1, 1, -1]), rng.choice([0, 0, 1, 2]), rng.random() < 0.93
     c = {"mod": "corelibs", "fn": "sag." + fn, "fail": fail and [fail[0], fail[1], label(fail[2])], "nums": list(map(list, nums.items())), "pending": pending and label(pending), "dict": dict_, "isolated": isolated, "update": update,
-         "entries": [list(map(ord, x)) for x in entries], "text": list(map(ord, text)), "number": delim if fn == "makepath" else n, "argv": None if null else [list(map(ord, x)) for x in argv]}
+         "entries": [list(map(ord, x)) for x in entries], "other": [list(map(ord, x)) for x in other], "text": list(map(ord, text)), "number": delim if fn == "makepath" else n, "argv": None if null else [list(map(ord, x)) for x in argv]}
     told_now(fail, {**nums, "calloc": 1, "wcsdup": 1, "append": 1, "calloc!": 0, "wcsdup!": 0, "append!": 0}, {"path0!": (-1, NULL), "getref!": (-1, NULL)}, NUMBERS)
 
     def answer(name, args, pending):
@@ -50,10 +51,10 @@ def gen_case(rng):
         return r, e
 
     d = Obj("D")
-    end, out, e, left, other, lost = shim.argv(i, pending, d if dict_ else NULL, entries, text, c["number"], NULL if null else argv, update, isolated, answer)
-    assert other == ["other"] and lost == 0, (c, other, lost)
+    end, out, e, warn, xs, lost = shim.argv(i, pending, d if dict_ else NULL, entries, other, text, c["number"], NULL if null else argv, update, isolated, answer)
+    assert lost == 0 and (i == 4 or xs == list(other)) and (1 <= i < 4 or warn == list(entries)), (c, warn, xs, lost)
     if i < 5:
-        res = [end] + (["|".join(left)] if i else []) + LOG
+        res = [end] + (["|".join(warn)] if i else []) + (["|".join(xs)] if i > 2 else []) + LOG
         good = end not in ("NULL", "-1") and "told" not in end
         if i == 2:
             res = res[1:]

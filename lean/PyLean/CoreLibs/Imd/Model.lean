@@ -116,7 +116,7 @@ def timeName_ (name : O) (s : St O S) : Option O × St O S :=
   let (encoded, s) := W.call (.encode name (cs "utf-8") (cs "backslashreplace")) { s with exc := none }
   let s := if encoded.isNone = true then { s with exc := none } else s
   (encoded, { s with exc := exc })
-/-- import_ensure_initialized() (:311-358) from the label done on, with _IMPORT_TIME_HEADER() (:131-138) -/
+/-- import_ensure_initialized() (:311-358) from the label done on, with _IMPORT_TIME_HEADER() (:134-141) -/
 def done_ (rc : Int) (name : O) (s : St O S) : Int × St O S :=
   if s.importTime = 2 then
     let s := if s.header ≠ 0 then { W.eff (.fputs (cs "import time: self [us] | cumulative | imported package\n")) s with header := 0 } else s

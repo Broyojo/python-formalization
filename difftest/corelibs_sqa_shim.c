@@ -345,12 +345,17 @@ static PyObject *status(PyStatus s)
     if (s._type == _PyStatus_TYPE_OK) return PyUnicode_FromString("OK");
     return PyUnicode_FromFormat("%s: %s", strncmp(s.func, "tested_", 7) ? s.func : s.func + 7, s.err_msg);
 }
-/* argv(which, pending, dict of sys or NULL, entries, text, number, arguments or NULL, update, isolated, told): (text or number, object or NULL, exception or None, the entries, those of the other list, what was given and is not reached from them) */
+static void filled(_Py_PreInitEntry *last, PyObject *list)
+{
+    *last = NULL;
+    for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(list); i++) { wchar_t *v = wide(PyTuple_GET_ITEM(list, i)); *last = give(sizeof(**last), 1); (*last)->value = givetext(v); last = &(*last)->next; PyMem_Free(v); }
+}
+/* argv(which, pending, dict of sys or NULL, the texts of _preinit_warnoptions, those of _preinit_xoptions, text, number, arguments or NULL, update, isolated, told): (text or number, object or NULL, exception or None, the texts of the two lists, what was given and is not reached from them) */
 static PyObject *argv(PyObject *self, PyObject *args)
 {
-    PyObject *pending, *dict, *list, *text, *av; int which, n, update, isolated;
+    PyObject *pending, *dict, *list, *list2, *text, *av; int which, n, update, isolated;
     PyObject *volatile out = NULL, *volatile end = NULL;
-    if (!PyArg_ParseTuple(args, "iOOOOiOiiO", &which, &pending, &dict, &list, &text, &n, &av, &update, &isolated, &told)) return NULL;
+    if (!PyArg_ParseTuple(args, "iOOOOOiOiiO", &which, &pending, &dict, &list, &list2, &text, &n, &av, &update, &isolated, &told)) return NULL;
     PyThreadState *t = PyThreadState_Get();
     PyInterpreterState *interp = t->interp;
     realdict = interp->sysdict;
@@ -359,10 +364,8 @@ static PyObject *argv(PyObject *self, PyObject *args)
     PyWideStringList l = {0}, options = {0};
     if (av != nul) widelist(&l, av);
     ngiven = 0;
-    _Py_PreInitEntry first = NULL, *last = &first, x;
-    for (Py_ssize_t i = 0; i < PyTuple_GET_SIZE(list); i++) { wchar_t *v = wide(PyTuple_GET_ITEM(list, i)); *last = give(sizeof(**last), 1); (*last)->value = givetext(v); last = &(*last)->next; PyMem_Free(v); }
-    wchar_t other[] = L"other"; struct _preinit_entry o = {other, NULL};
-    _preinit_warnoptions = which == 4 ? &o : first; _preinit_xoptions = which == 4 ? first : &o;
+    _Py_PreInitEntry x;
+    filled(&_preinit_warnoptions, list); filled(&_preinit_xoptions, list2);
     interp->sysdict = PTR(dict);
     Py_IsolatedFlag = isolated;
     if (pending != Py_None) PyErr_SetRaisedException(Py_NewRef(pending));
@@ -382,10 +385,10 @@ static PyObject *argv(PyObject *self, PyObject *args)
     interp->sysdict = realdict;
     Py_IsolatedFlag = oldiso;
     PyObject *exc = PyErr_GetRaisedException();
-    PyObject *a = entries(which == 4 ? _preinit_xoptions : _preinit_warnoptions), *b = entries(which == 4 ? _preinit_warnoptions : _preinit_xoptions);
+    PyObject *a = entries(_preinit_warnoptions), *b = entries(_preinit_xoptions);
     if (!end) end = PyUnicode_FromString(which > 5 && which != 7 ? "returns" : "-");
     _preinit_warnoptions = _preinit_xoptions = NULL;
-    int left = ngiven - 2 * PyList_GET_SIZE(a);
+    int left = ngiven - 2 * (PyList_GET_SIZE(a) + PyList_GET_SIZE(b));
     while (ngiven) PyMem_RawFree(given[--ngiven]);
     PyMem_Free(w);
     freelist(&l);

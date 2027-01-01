@@ -139,13 +139,13 @@ theorem law : Law fns where
     · exact ⟨fun _ => rfl, fun _ h => by cases h⟩
     · exact ⟨fun h => by (cases h), fun _ h => by cases h; dsimp only; rw [link_is]⟩
   clear W l s := by dsimp only [fns, clear_]; rw [free_is]
-  readWarn W l s q t h := by
+  readWarn W l x s q t h := by
     obtain ⟨a, b⟩ := copied_one W h (copy_is W .options l s)
     dsimp only [fns, readWarn_]
     rcases e : copy_ W .options l s with ⟨_ | x, u⟩ <;> rw [e] at a b <;> cases a <;> cases b
     · exact ⟨fun _ => by simp only [clear_, free_is], fun k => absurd rfl k⟩
     · exact ⟨fun k => by (cases k), fun _ => rfl⟩
-  readX W l s q t h := by
+  readX W x l s q t h := by
     obtain ⟨a, b⟩ := copied_one W h (copy_is W .xoptions l s)
     dsimp only [fns, readX_]
     rcases e : copy_ W .xoptions l s with ⟨_ | x, u⟩ <;> rw [e] at a b <;> cases a <;> cases b
@@ -218,16 +218,16 @@ theorem append_det (l : List Wide) (v : Wide) (s : S) : F.append W l v s = appen
   | none => exact (h.1 c).trans (k.1 c).symm
   | some x => exact (h.2 x c).trans (k.2 x c).symm
 theorem clear_det (l : List Wide) (s : S) : F.clear W l s = clear_ W l s := (q.clear W l s).trans (law.clear W l s).symm
-theorem readWarn_det (l : List Wide) (s : S) : F.readWarn W l s = readWarn_ W l s := by
-  have h := q.readWarn W l s _ _ (copy_is W .options l s)
-  have k := law.readWarn W l s _ _ (copy_is W .options l s)
-  by_cases c : (copy_ W .options l s).1 = none
+theorem readWarn_det (l : Kept) (s : S) : F.readWarn W l s = readWarn_ W l s := by
+  have h := q.readWarn W l.warn l.xopt s _ _ (copy_is W .options l.warn s)
+  have k := law.readWarn W l.warn l.xopt s _ _ (copy_is W .options l.warn s)
+  by_cases c : (copy_ W .options l.warn s).1 = none
   · exact (h.1 c).trans (k.1 c).symm
   · exact (h.2 c).trans (k.2 c).symm
-theorem readX_det (l : List Wide) (s : S) : F.readX W l s = readX_ W l s := by
-  have h := q.readX W l s _ _ (copy_is W .xoptions l s)
-  have k := law.readX W l s _ _ (copy_is W .xoptions l s)
-  by_cases c : (copy_ W .xoptions l s).1 = none
+theorem readX_det (l : Kept) (s : S) : F.readX W l s = readX_ W l s := by
+  have h := q.readX W l.warn l.xopt s _ _ (copy_is W .xoptions l.xopt s)
+  have k := law.readX W l.warn l.xopt s _ _ (copy_is W .xoptions l.xopt s)
+  by_cases c : (copy_ W .xoptions l.xopt s).1 = none
   · exact (h.1 c).trans (k.1 c).symm
   · exact (h.2 c).trans (k.2 c).symm
 theorem makepath_det (path : Wide) (d : Nat) (s : St O S) (z : d ≠ 0) : F.makepath W path d s = makepath_ W path d s := by

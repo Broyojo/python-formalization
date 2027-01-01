@@ -15,6 +15,12 @@ structure St (O S : Type) where
 inductive Target | options | xoptions
   deriving DecidableEq
 
+/-- The lists that C keeps: the texts of the entries behind _preinit_warnoptions and behind _preinit_xoptions (:3062-3063) -/
+structure Kept where
+  warn : List Wide
+  xopt : List Wide
+  deriving DecidableEq
+
 /-- What is outside. Each call gets the state that the one before it left. Q is a PyStatus that is an exception. -/
 structure World (O Q S : Type) where
   /-- _PyRuntime_Initialize(), whose status is not looked at -/
@@ -91,14 +97,14 @@ def copy_ (to : Target) : List Wide → S → Option Q × S
   | v :: next, s => match W.append to v s with
     | (some status, s) => (some status, s)
     | (none, s) => copy_ to next s
-/-- _PySys_ReadPreinitWarnOptions() (:3121-3136), with _preinit_warnoptions -/
-def readWarn_ (entries : List Wide) (s : S) : Option Q × List Wide × S := match copy_ W .options entries s with
-  | (some status, s) => (some status, entries, s)
-  | (none, s) => (none, clear_ W entries s)
-/-- _PySys_ReadPreinitXOptions() (:3139-3154), with _preinit_xoptions -/
-def readX_ (entries : List Wide) (s : S) : Option Q × List Wide × S := match copy_ W .xoptions entries s with
-  | (some status, s) => (some status, entries, s)
-  | (none, s) => (none, clear_ W entries s)
+/-- _PySys_ReadPreinitWarnOptions() (:3121-3136) -/
+def readWarn_ (kept : Kept) (s : S) : Option Q × Kept × S := match copy_ W .options kept.warn s with
+  | (some status, s) => (some status, kept, s)
+  | (none, s) => let (left, s) := clear_ W kept.warn s; (none, { kept with warn := left }, s)
+/-- _PySys_ReadPreinitXOptions() (:3139-3154) -/
+def readX_ (kept : Kept) (s : S) : Option Q × Kept × S := match copy_ W .xoptions kept.xopt s with
+  | (some status, s) => (some status, kept, s)
+  | (none, s) => let (left, s) := clear_ W kept.xopt s; (none, { kept with xopt := left }, s)
 
 /-- The second loop of makepathobject() (:4473-4486); path gets shorter in each step but the last. -/
 def parts_ (delim : Nat) (v : O) : Nat → Nat → Wide → St O S → Option O × St O S

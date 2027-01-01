@@ -35,8 +35,8 @@ structure Fns where
   alloc : ∀ {O Q S : Type}, World O Q S → Wide → S → Option Wide × S
   append : ∀ {O Q S : Type}, World O Q S → List Wide → Wide → S → Int × List Wide × S
   clear : ∀ {O Q S : Type}, World O Q S → List Wide → S → List Wide × S
-  readWarn : ∀ {O Q S : Type}, World O Q S → List Wide → S → Option Q × List Wide × S
-  readX : ∀ {O Q S : Type}, World O Q S → List Wide → S → Option Q × List Wide × S
+  readWarn : ∀ {O Q S : Type}, World O Q S → Kept → S → Option Q × Kept × S
+  readX : ∀ {O Q S : Type}, World O Q S → Kept → S → Option Q × Kept × S
   makepath : ∀ {O Q S : Type}, World O Q S → Wide → Nat → St O S → Option O × St O S
   setPath : ∀ {O Q S : Type}, World O Q S → Wide → St O S → End O S
   makeArgv : ∀ {O Q S : Type}, World O Q S → Int → (Nat → Wide) → St O S → Option O × St O S
@@ -50,8 +50,8 @@ structure Law (F : Fns) : Prop where
   append : ∀ {O Q S : Type} (W : World O Q S) l v s, let e := F.alloc W v s
     (e.1 = none → F.append W l v s = (-1, l, e.2)) ∧ ∀ x, e.1 = some x → F.append W l v s = (0, l ++ [x], e.2)
   clear : ∀ {O Q S : Type} (W : World O Q S) l s, F.clear W l s = ([], freed W l s)
-  readWarn : ∀ {O Q S : Type} (W : World O Q S) l s q t, Copied W .options l s q t → (q = none → F.readWarn W l s = (none, [], freed W l t)) ∧ (q ≠ none → F.readWarn W l s = (q, l, t))
-  readX : ∀ {O Q S : Type} (W : World O Q S) l s q t, Copied W .xoptions l s q t → (q = none → F.readX W l s = (none, [], freed W l t)) ∧ (q ≠ none → F.readX W l s = (q, l, t))
+  readWarn : ∀ {O Q S : Type} (W : World O Q S) warn xopt s q t, Copied W .options warn s q t → (q = none → F.readWarn W ⟨warn, xopt⟩ s = (none, ⟨[], xopt⟩, freed W warn t)) ∧ (q ≠ none → F.readWarn W ⟨warn, xopt⟩ s = (q, ⟨warn, xopt⟩, t))
+  readX : ∀ {O Q S : Type} (W : World O Q S) warn xopt s q t, Copied W .xoptions xopt s q t → (q = none → F.readX W ⟨warn, xopt⟩ s = (none, ⟨warn, []⟩, freed W xopt t)) ∧ (q ≠ none → F.readX W ⟨warn, xopt⟩ s = (q, ⟨warn, xopt⟩, t))
   makepath : ∀ {O Q S : Type} (W : World O Q S) parts delim s, delim ≠ 0 → parts ≠ [] → (∀ p ∈ parts, delim ∉ p) → Listed W parts.length parts s (F.makepath W (join delim parts) delim s)
   setPath : ∀ {O Q S : Type} (W : World O Q S) path s, let m := F.makepath W path 58 s
     (m.1 = none → F.setPath W path s = .fatal (cs "PySys_SetPath") (cs "can't create sys.path") m.2) ∧
