@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Python/importdl.c	29	82	get_encoded_name	get_encoded_name(PyObject *name, const struct hook_prefixes **hook_prefixes) {	todo	extload-info	awaiting re-review: the prop of extload-info has TextSays now: for every str, also with surrogates, the result is the part after the last dot in ASCII, or its Punycode, with '_' for each '-'
+Python/importdl.c	29	82	get_encoded_name	get_encoded_name(PyObject *name, const struct hook_prefixes **hook_prefixes) {	modelled	extload-info	
 Python/importdl.c	85	93	_Py_ext_module_loader_info_clear	_Py_ext_module_loader_info_clear(struct _Py_ext_module_loader_info *info)	modelled	extload-info	
 Python/importdl.c	96	151	_Py_ext_module_loader_info_init	_Py_ext_module_loader_info_init(struct _Py_ext_module_loader_info *p_info, PyObject *name, PyObject *filename, _Py_ext_module_origin origin)	modelled	extload-info	
 Python/importdl.c	154	176	_Py_ext_module_loader_info_init_for_builtin	_Py_ext_module_loader_info_init_for_builtin( struct _Py_ext_module_loader_info *info, PyObject *name)	modelled	extload-info	

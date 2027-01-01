@@ -1,0 +1,19 @@
+file	line	name	verdict	mirror	property	settled	reason
+Objects/lazyimportobject.c	38	_PyLazyImport_New	HOLLOW	yes	no	yes	PyUnicode_Check() takes a plain subclass of str as name (P('pq') through __lazy_import__ gives a lazy import on 3.15.2), but NewSays gives the TypeError for every name `.other o`, and `.other` with textOf is how World and the difftest write an object of a subclass of str; no text leaves this out.
+Objects/lazyimportobject.c	91	lazy_import_get_loaded_attr	FAITHFUL	yes	yes	yes	Both looks in sys.modules, the spec, the identity of sys.modules, the dict, a lazy value and the clearing of an Exception only are in the order of C, with each failure.
+Objects/lazyimportobject.c	133	_PyEval_LazyImportFrom	FAITHFUL	yes	yes	yes	The look is made only for a root with a tuple that is not empty, an exception that stays gives NULL, and else the projection has the frame's place.
+Objects/lazyimportobject.c	184	lazy_import_getattro	FAITHFUL	yes	yes	yes	Generic look, exception that stays, name, repr and text are as in C; a name of the lazy import with a __repr__ of its own is a limit to be named.
+Objects/lazyimportobject.c	204	lazy_import_path	FAITHFUL	yes	yes	yes	The recursion with its text and its leaving, the join, and the first package only without a fromlist are fixed on the characters.
+Objects/lazyimportobject.c	237	lazy_import_name	FAITHFUL	yes	yes	yes	The three forms and the failures are fixed on the characters.
+Objects/lazyimportobject.c	250	lazy_import_repr	FAITHFUL	yes	yes	yes	The text and both failures are fixed.
+Objects/lazyimportobject.c	265	lazy_import_resolve_result	FAITHFUL	yes	yes	yes	NULL, a lazy import and another object are told apart, and the loaded value is given.
+Objects/lazyimportobject.c	278	lazy_import_replay_from	FAITHFUL	yes	yes	yes	The recursion is left before the attribute is asked for, the order is from the root on, and a lazy value is loaded.
+Objects/lazyimportobject.c	300	lazy_import_add_exception_cause	FAITHFUL	yes	yes	yes	The guard, the order name, file, function, the note or the cause with its texts, and the return of e after each failing step agree with C.
+Objects/lazyimportobject.c	358	_PyLazyImport_IsResolving	FAITHFUL	yes	yes	yes	Membership in the set of this thread, 0 without a set, nothing changed.
+Objects/lazyimportobject.c	368	lazy_import_resolve_impl	FAITHFUL	yes	yes	yes	Each goto, the walk over the packages with its clearing of exceptions, both imports, lz_active, *imported_module, cause, discard and leaving were compared line by line with the mirror and the law.
+Objects/lazyimportobject.c	565	_PyImport_LoadLazyImportTstate	FAITHFUL	yes	yes	yes	It is resolve_impl without the module, for every bound of the self-call and any answer behind it.
+Objects/lazyimportobject.c	572	_PyLazyImport_LoadChild	FAITHFUL	yes	yes	yes	The chain of projections, the place of the declaration and the second round are right, and a failing look for __path__ gives the value with the exception set, as C does (seen on 3.15.2).
+Objects/lazyimportobject.c	615	_PyLazyImport_IsActive	FAITHFUL	yes	yes	yes	It reads lz_active of this object and changes nothing.
+Objects/lazyimportobject.c	626	lazy_import_replace_child	FAITHFUL	yes	yes	yes	All answers 0, 1 and -1, with the order length, tail, parent, sys.modules, dict, agree with C.
+Objects/lazyimportobject.c	670	_PyLazyImport_Reify	FAITHFUL	yes	yes	yes	The three kinds of namespace, a name bound anew, the submodule in the namespace, and a failure to write agree with C.
+Objects/lazyimportobject.c	714	lazy_import_resolve	FAITHFUL	yes	yes	yes	One call, whose answer and state are given on; the argument is not looked at.

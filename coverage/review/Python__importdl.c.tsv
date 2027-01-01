@@ -1,5 +1,5 @@
 file	line	name	verdict	mirror	property	settled	reason
-Python/importdl.c	29	get_encoded_name	HOLLOW	yes	no	yes	The registered law fixes only which outside calls are made; that the result is the part after the last dot in ASCII or Punycode with '_' for '-' is proved in encoded_real (Idl/Wrong.lean), which is not in the registered prop Holding, and its 'for every str' leaves out str with surrogates.
+Python/importdl.c	29	get_encoded_name	FAITHFUL	yes	yes	yes	TextSays is in the registered prop now, is for every list of code points with surrogates, fixes the result and the prefixes, and gives my_mod for pkg.my-mod.
 Python/importdl.c	85	_Py_ext_module_loader_info_clear	FAITHFUL	yes	yes	yes	Four fields become NULL, their references go in the order of the source, and path, origin, hook_prefixes and newcontext stay.
 Python/importdl.c	96	_Py_ext_module_loader_info_init	FAITHFUL	yes	yes	yes	Each step, both TypeErrors, all eight fields, and for each failure the references that go and the untouched *p_info are fixed.
 Python/importdl.c	154	_Py_ext_module_loader_info_init_for_builtin	FAITHFUL	yes	yes	yes	The whole name in ASCII, every field, and a failure that leaves *info alone are fixed.
