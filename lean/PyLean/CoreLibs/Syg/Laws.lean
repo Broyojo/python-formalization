@@ -296,7 +296,8 @@ theorem getLimit_wrong : ¬Law { fns with getLimit := fun s => s.thread.2 } := f
 theorem getOrigin_wrong : ¬Law { fns with getOrigin := fun s => s.dlopen } := fun q => absurd (q.getOrigin (s0 0)) (by decide +kernel)
 theorem getDlopen_wrong : ¬Law { fns with getDlopen := fun s => s.origin } := fun q => absurd (q.getDlopen (s0 0)) (by decide +kernel)
 theorem getDigits_wrong : ¬Law { fns with getDigits := fun s => s.configDigits } := fun q => absurd (q.getDigits { s0 0 with configDigits := 0 }) (by decide +kernel)
-theorem setDlopen_wrong : ¬Law { fns with setDlopen := fun W _ s => (.ok W.nothing, s) } := fun q => absurd (congrArg seenR (q.setDlopen W0 1 (s0 0))) (by decide +kernel)
+theorem setDlopen_wrong2 : ¬Law { fns with setDlopen := fun W n s => if n < 0 then (.error ("ValueError", []), s) else setDlopen_ W n s } := fun q => absurd (congrArg seenR (q.setDlopen W0 (-1) (s0 0))) (by decide +kernel)
+theorem setDlopen_wrong1 : ¬Law { fns with setDlopen := fun W _ s => (.ok W.nothing, s) } := fun q => absurd (congrArg seenR (q.setDlopen W0 1 (s0 0))) (by decide +kernel)
 /-! The switch interval: milliseconds; 0 passes; the value is not stored; another unit for reading -/
 theorem setSwitch_wrong1 : ¬Law { fns with setSwitch := fun W x s => (setSwitch_ W x s).map fun r => (r.1, { r.2 with interval := r.2.interval / 1000 }) } := fun q => absurd (congrArg (Option.map seenR) (((q.setSwitch W0 (F64.ofBits 0x3f747ae147ae147b) (s0 0)).2 (by decide +kernel)).1 (by decide +kernel) (by decide +kernel))) (by decide +kernel)
 theorem setSwitch_wrong2 : ¬Law { fns with setSwitch := fun W x s => if x = F64.zero false then some (.ok W.nothing, { s with interval := 0 }) else setSwitch_ W x s } := fun q => absurd (congrArg (Option.map seenR) ((q.setSwitch W0 (F64.zero false) (s0 0)).1 (by decide +kernel))) (by decide +kernel)
