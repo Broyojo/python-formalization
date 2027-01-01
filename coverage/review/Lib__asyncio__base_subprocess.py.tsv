@@ -1,0 +1,31 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/base_subprocess.py	15	BaseSubprocessTransport.__init__	FAITHFUL	yes	yes	yes	Every store, the PIPE keys, _start() by name with close() on any exception, the debug line and create_task are in source order with defaults for waiter and extra.
+Lib/asyncio/base_subprocess.py	58	BaseSubprocessTransport.__repr__	FAITHFUL	yes	yes	yes	All three process states, each pipe and the stdout=stderr case are fixed as text with the double reads of the source.
+Lib/asyncio/base_subprocess.py	87	BaseSubprocessTransport._start	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without text, arguments not looked at, state unchanged.
+Lib/asyncio/base_subprocess.py	90	BaseSubprocessTransport.set_protocol	FAITHFUL	yes	yes	yes	The one store and the answer None are fixed.
+Lib/asyncio/base_subprocess.py	93	BaseSubprocessTransport.get_protocol	FAITHFUL	yes	yes	yes	Easy body: gives the field _protocol, own conjunct.
+Lib/asyncio/base_subprocess.py	96	BaseSubprocessTransport.is_closing	FAITHFUL	yes	yes	yes	Easy body: gives the field _closed, own conjunct.
+Lib/asyncio/base_subprocess.py	99	BaseSubprocessTransport.close	FAITHFUL	yes	yes	yes	The guard, the pipes with is_closed() asked anew, poll(), the debug line and the two swallowed classes of kill() match :99-128.
+Lib/asyncio/base_subprocess.py	132	BaseSubprocessTransport.__del__	FAITHFUL	yes	yes	yes	Text, class and source of the warning, then close(); a raising warning skips close(), and _warn has a short-call case.
+Lib/asyncio/base_subprocess.py	137	BaseSubprocessTransport.get_pid	FAITHFUL	yes	yes	yes	Easy body: gives the field _pid, own conjunct.
+Lib/asyncio/base_subprocess.py	140	BaseSubprocessTransport.get_returncode	FAITHFUL	yes	yes	yes	Easy body: gives the field _returncode, own conjunct.
+Lib/asyncio/base_subprocess.py	143	BaseSubprocessTransport.get_pipe_transport	FAITHFUL	yes	yes	yes	Membership, item, .pipe and None are fixed, with the AttributeError for a pipe that is not connected yet.
+Lib/asyncio/base_subprocess.py	149	BaseSubprocessTransport._check_proc	FAITHFUL	yes	yes	yes	ProcessLookupError without arguments exactly when _proc is None.
+Lib/asyncio/base_subprocess.py	166	BaseSubprocessTransport.send_signal	FAITHFUL	yes	yes	yes	The check, the return after the end, os.kill(pid, signal) and only ProcessLookupError swallowed are fixed.
+Lib/asyncio/base_subprocess.py	176	BaseSubprocessTransport.terminate	FAITHFUL	yes	yes	yes	self.send_signal(15), answer dropped.
+Lib/asyncio/base_subprocess.py	179	BaseSubprocessTransport.kill	FAITHFUL	yes	yes	yes	self.send_signal(9), answer dropped.
+Lib/asyncio/base_subprocess.py	182	BaseSubprocessTransport._connect_pipes	FAITHFUL	yes	yes	yes	Order of the pipes, classes and numbers of the protocols, pending calls, exits that go on, the cleaning and the waiter in both branches match :182-226.
+Lib/asyncio/base_subprocess.py	228	BaseSubprocessTransport._call	FAITHFUL	yes	yes	yes	Append of the pair or call_soon by _pending_calls, arguments kept.
+Lib/asyncio/base_subprocess.py	234	BaseSubprocessTransport._pipe_connection_lost	FAITHFUL	yes	yes	yes	_call with the bound method, fd and exc, then _try_finish().
+Lib/asyncio/base_subprocess.py	238	BaseSubprocessTransport._pipe_data_received	FAITHFUL	yes	yes	yes	_call with the bound method, fd and data, nothing more.
+Lib/asyncio/base_subprocess.py	241	BaseSubprocessTransport._process_exited	FAITHFUL	yes	yes	yes	Both assertions with their texts, the debug line, both returncodes, the order of calls and the waiters that are not done are fixed.
+Lib/asyncio/base_subprocess.py	263	BaseSubprocessTransport._wait	FAITHFUL	yes	yes	yes	The early answer, add, await and discard on every end unless the set is None are fixed.
+Lib/asyncio/base_subprocess.py	278	BaseSubprocessTransport._try_finish	FAITHFUL	yes	yes	yes	The assertion, the early return and all() over the generator with None and disconnected pipes match, StopIteration included (run on 3.15.2).
+Lib/asyncio/base_subprocess.py	288	BaseSubprocessTransport._call_connection_lost	FAITHFUL	yes	yes	yes	connection_lost(exc), then the three fields become None also after an exception, which goes on.
+Lib/asyncio/base_subprocess.py	299	WriteSubprocessPipeProto.__init__	FAITHFUL	yes	yes	yes	The four stores in order are fixed.
+Lib/asyncio/base_subprocess.py	305	WriteSubprocessPipeProto.connection_made	FAITHFUL	yes	yes	yes	The one store and the answer None are fixed.
+Lib/asyncio/base_subprocess.py	308	WriteSubprocessPipeProto.__repr__	FAITHFUL	yes	yes	yes	The text with format() of name and fd and repr() of pipe is fixed.
+Lib/asyncio/base_subprocess.py	311	WriteSubprocessPipeProto.connection_lost	FAITHFUL	yes	yes	yes	disconnected first, then the call, then proc = None, which a raising call leaves out.
+Lib/asyncio/base_subprocess.py	316	WriteSubprocessPipeProto.pause_writing	FAITHFUL	yes	yes	yes	The method of the same name of proc._protocol without arguments, own conjunct.
+Lib/asyncio/base_subprocess.py	319	WriteSubprocessPipeProto.resume_writing	FAITHFUL	yes	yes	yes	The method of the same name of proc._protocol without arguments, own conjunct.
+Lib/asyncio/base_subprocess.py	326	ReadSubprocessPipeProto.data_received	FAITHFUL	yes	yes	yes	proc._pipe_data_received(fd, data) is fixed.

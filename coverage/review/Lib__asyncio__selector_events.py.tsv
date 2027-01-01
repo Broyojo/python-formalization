@@ -1,0 +1,87 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/selector_events.py	42	_test_selector_event	FAITHFUL	yes	yes	yes	Only a KeyError of get_key() gives False, else bool(events & event).
+Lib/asyncio/selector_events.py	59	BaseSelectorEventLoop.__init__	FAITHFUL	yes	yes	yes	BaseEventLoop.__init__() first, then selector, log line, _selector, self-pipe and _transports in the order of :60-67.
+Lib/asyncio/selector_events.py	100	BaseSelectorEventLoop.close	FAITHFUL	yes	yes	yes	Both checks, self-pipe, BaseEventLoop.close(), then the selector, as in :100-109.
+Lib/asyncio/selector_events.py	111	BaseSelectorEventLoop._close_self_pipe	FAITHFUL	yes	yes	yes	Reader removed, _ssock and then _csock closed and set to None, the counter last, as in :111-117.
+Lib/asyncio/selector_events.py	119	BaseSelectorEventLoop._make_self_pipe	FAITHFUL	yes	yes	yes	The pair, both setblocking(False), the counter and then the reader, as in :119-125.
+Lib/asyncio/selector_events.py	127	BaseSelectorEventLoop._process_self_data	FAITHFUL	yes	yes	yes	Constant body: None for every data, state unchanged.
+Lib/asyncio/selector_events.py	130	BaseSelectorEventLoop._read_from_self	FAITHFUL	yes	yes	yes	recv(4096) until empty or BlockingIOError, again after InterruptedError, also from _process_self_data(), as in :130-140.
+Lib/asyncio/selector_events.py	142	BaseSelectorEventLoop._write_to_self	HOLLOW	yes	no	yes	The law is right (one NUL byte), but the English says _csock.send(b'\\0') with two backslashes, which is the two bytes backslash and 0, so it is false for each call that sends; write b'\0'.
+Lib/asyncio/selector_events.py	267	BaseSelectorEventLoop._ensure_fd_no_transport	FAITHFUL	yes	yes	yes	int or int(fd.fileno()), the three classes that become the ValueError, the closing transport and both texts agree with 3.15.2.
+Lib/asyncio/selector_events.py	281	BaseSelectorEventLoop._add_reader	FAITHFUL	yes	yes	yes	Check, handle, then register or modify with the writer kept, and only then the old reader is cancelled, as in :281-294.
+Lib/asyncio/selector_events.py	296	BaseSelectorEventLoop._remove_reader	FAITHFUL	yes	yes	yes	False for a closed loop, no key and no reader; unregister or modify before cancel(), as in :296-313 (the text for a mask that is no number should have &=, out of reach of a real selector).
+Lib/asyncio/selector_events.py	315	BaseSelectorEventLoop._add_writer	FAITHFUL	yes	yes	yes	Check, handle, then register or modify with the reader kept, and only then the old writer is cancelled, as in :315-328.
+Lib/asyncio/selector_events.py	330	BaseSelectorEventLoop._remove_writer	FAITHFUL	yes	yes	yes	False for a closed loop, no key and no writer; unregister or modify before cancel(), as in :330-349 (the text for a mask that is no number should have &=, out of reach of a real selector).
+Lib/asyncio/selector_events.py	351	BaseSelectorEventLoop.add_reader	FAITHFUL	yes	yes	yes	The check and then _add_reader() with all arguments; None and not the handle.
+Lib/asyncio/selector_events.py	356	BaseSelectorEventLoop.remove_reader	FAITHFUL	yes	yes	yes	The check and then the answer of _remove_reader(fd).
+Lib/asyncio/selector_events.py	361	BaseSelectorEventLoop.add_writer	FAITHFUL	yes	yes	yes	The check and then _add_writer() with all arguments; None and not the handle.
+Lib/asyncio/selector_events.py	366	BaseSelectorEventLoop.remove_writer	FAITHFUL	yes	yes	yes	The check and then the answer of _remove_writer(fd).
+Lib/asyncio/selector_events.py	749	BaseSelectorEventLoop._process_events	FAITHFUL	yes	yes	yes	Reader before writer for each pair, with the bit, the None test and _cancelled, as in :749-761.
+Lib/asyncio/selector_events.py	763	BaseSelectorEventLoop._stop_serving	FAITHFUL	yes	yes	yes	The reader of sock.fileno() is removed before sock.close().
+Lib/asyncio/selector_events.py	371	BaseSelectorEventLoop.sock_recv	FAITHFUL	yes	yes	yes	The two checks with the text, the first try, the future, the watcher with its done callback and the await are fixed in an own conjunct.
+Lib/asyncio/selector_events.py	393	BaseSelectorEventLoop._sock_read_done	FAITHFUL	yes	yes	yes	remove_reader(fd) unless the handle is cancelled, with a case for the missing handle.
+Lib/asyncio/selector_events.py	397	BaseSelectorEventLoop._sock_recv	FAITHFUL	yes	yes	yes	The done guard, the same socket method again, the two waits, the two exits, set_exception and set_result are fixed in an own conjunct.
+Lib/asyncio/selector_events.py	413	BaseSelectorEventLoop.sock_recv_into	FAITHFUL	yes	yes	yes	The two checks with the text, the first try, the future, the watcher with its done callback and the await are fixed in an own conjunct.
+Lib/asyncio/selector_events.py	434	BaseSelectorEventLoop._sock_recv_into	FAITHFUL	yes	yes	yes	The done guard, the same socket method again, the two waits, the two exits, set_exception and set_result are fixed in an own conjunct.
+Lib/asyncio/selector_events.py	451	BaseSelectorEventLoop.sock_recvfrom	FAITHFUL	yes	yes	yes	The two checks with the text, the first try, the future, the watcher with its done callback and the await are fixed in an own conjunct.
+Lib/asyncio/selector_events.py	474	BaseSelectorEventLoop._sock_recvfrom	FAITHFUL	yes	yes	yes	The done guard, the same socket method again, the two waits, the two exits, set_exception and set_result are fixed in an own conjunct.
+Lib/asyncio/selector_events.py	491	BaseSelectorEventLoop.sock_recvfrom_into	FAITHFUL	yes	yes	yes	As sock_recv, with nbytes or len(buf) after the checks and a case for the default 0.
+Lib/asyncio/selector_events.py	516	BaseSelectorEventLoop._sock_recvfrom_into	FAITHFUL	yes	yes	yes	The done guard, the same socket method again, the two waits, the two exits, set_exception and set_result are fixed in an own conjunct.
+Lib/asyncio/selector_events.py	533	BaseSelectorEventLoop.sock_sendall	FAITHFUL	yes	yes	yes	send or 0, the comparison with len(data), the new list and the writer are fixed; the hang for wide items is a law and a refuted entry.
+Lib/asyncio/selector_events.py	565	BaseSelectorEventLoop._sock_sendall	FAITHFUL	yes	yes	yes	pos[0], the part view[start:], the sum and both ends are fixed, wide items too.
+Lib/asyncio/selector_events.py	587	BaseSelectorEventLoop.sock_sendto	FAITHFUL	yes	yes	yes	The two checks with the text, the first try, the future, the watcher with its done callback and the await are fixed in an own conjunct.
+Lib/asyncio/selector_events.py	611	BaseSelectorEventLoop._sock_sendto	FAITHFUL	yes	yes	yes	As _sock_recv, with sendto(data, 0, address).
+Lib/asyncio/selector_events.py	626	BaseSelectorEventLoop.sock_connect	FAITHFUL	yes	yes	yes	The families, _ensure_resolved with its keywords, the fifth member and the answer of the future are fixed.
+Lib/asyncio/selector_events.py	651	BaseSelectorEventLoop._sock_connect	FAITHFUL	yes	yes	yes	fileno() before the try, the writer after a block, exits, set_exception and set_result match.
+Lib/asyncio/selector_events.py	674	BaseSelectorEventLoop._sock_write_done	FAITHFUL	yes	yes	yes	remove_writer(fd) unless the handle is cancelled, with a case for the missing handle.
+Lib/asyncio/selector_events.py	678	BaseSelectorEventLoop._sock_connect_cb	FAITHFUL	yes	yes	yes	SO_ERROR, class and text of the OSError by its number (run on 3.15.2) and the numbers that are waited out are fixed.
+Lib/asyncio/selector_events.py	699	BaseSelectorEventLoop.sock_accept	FAITHFUL	yes	yes	yes	The checks, the future, _sock_accept(fut, sock) and the answer of the await are fixed.
+Lib/asyncio/selector_events.py	715	BaseSelectorEventLoop._sock_accept	FAITHFUL	yes	yes	yes	The done guard before accept(), setblocking(False), the new pair, the reader after a block and the exceptions are fixed.
+Lib/asyncio/selector_events.py	735	BaseSelectorEventLoop._sendfile_native	FAITHFUL	yes	yes	yes	The deletion, the pause, the wait outside the try and the finally in both ends match 3.15.2 (main differs).
+Lib/asyncio/selector_events.py	69	BaseSelectorEventLoop._make_socket_transport	FAITHFUL	yes	yes	yes	fd check first, then the class with all seven arguments in place, context by keyword; defaults are Arg conjuncts
+Lib/asyncio/selector_events.py	75	BaseSelectorEventLoop._make_ssl_transport	FAITHFUL	yes	yes	yes	argument lists, both 60.0/30.0 defaults, the dropped transport and the answer _app_transport agree with :75-92
+Lib/asyncio/selector_events.py	94	BaseSelectorEventLoop._make_datagram_transport	FAITHFUL	yes	yes	yes	fd check, argument order and the three defaults agree with :94-98
+Lib/asyncio/selector_events.py	160	BaseSelectorEventLoop._start_serving	FAITHFUL	yes	yes	yes	ten arguments in order with backlog 100 and the two timeouts; None and not the handle
+Lib/asyncio/selector_events.py	168	BaseSelectorEventLoop._accept_connection	FAITHFUL	yes	yes	yes	backlog+1 turns, each except branch, the four errnos, repeated call_later and the task's arguments agree; run on 3.15.2 with EMFILE and wrong backlogs
+Lib/asyncio/selector_events.py	219	BaseSelectorEventLoop._accept_connection2	FAITHFUL	yes	yes	yes	factory, future, TLS or not, failing waiter, failing close(), exit exceptions and the debug dict with its optional keys agree with :219-265
+Lib/asyncio/selector_events.py	778	_SelectorTransport.__init__	FAITHFUL	yes	yes	yes	order of the stores, OSError of both address calls, a peername that is there, the attach and the table agree with :778-805
+Lib/asyncio/selector_events.py	807	_SelectorTransport.__repr__	FAITHFUL	yes	yes	yes	state, fd, both selector questions and bufsize are fixed texts in the law, without a loop or with a closed one too
+Lib/asyncio/selector_events.py	835	_SelectorTransport.abort	FAITHFUL	yes	yes	yes	one call of self._force_close(None); easy body
+Lib/asyncio/selector_events.py	838	_SelectorTransport.set_protocol	FAITHFUL	yes	yes	yes	both stores in order, None; easy body
+Lib/asyncio/selector_events.py	842	_SelectorTransport.get_protocol	FAITHFUL	yes	yes	yes	the field _protocol has a conjunct of its own; easy body
+Lib/asyncio/selector_events.py	845	_SelectorTransport.is_closing	FAITHFUL	yes	yes	yes	the field _closing has a conjunct of its own; easy body
+Lib/asyncio/selector_events.py	848	_SelectorTransport.is_reading	FAITHFUL	yes	yes	yes	is_closing() is asked first, then _paused; always a bool
+Lib/asyncio/selector_events.py	851	_SelectorTransport.pause_reading	FAITHFUL	yes	yes	yes	guard, _paused, _remove_reader and the debug line in order
+Lib/asyncio/selector_events.py	859	_SelectorTransport.resume_reading	FAITHFUL	yes	yes	yes	guard by _closing and _paused, self._add_reader with _read_ready, and the debug line in order
+Lib/asyncio/selector_events.py	867	_SelectorTransport.close	FAITHFUL	yes	yes	yes	second close, reader, full or empty buffer, count, writer and the planned call agree with :867-875
+Lib/asyncio/selector_events.py	877	_SelectorTransport.__del__	FAITHFUL	yes	yes	yes	text, category and source of the warning, then close and detach; a warning that raises stops it
+Lib/asyncio/selector_events.py	884	_SelectorTransport._fatal_error	FAITHFUL	yes	yes	yes	OSError in debug mode only, else the new dict with its four keys in order, then _force_close(exc); default message has a conjunct
+Lib/asyncio/selector_events.py	898	_SelectorTransport._force_close	FAITHFUL	yes	yes	yes	guard by _conn_lost, clearing, writer, reader only if not closing, count and planned call agree with :898-909
+Lib/asyncio/selector_events.py	911	_SelectorTransport._call_connection_lost	FAITHFUL	yes	yes	yes	the finally runs on both paths with the handled exception, in the order of :915-923, and its own exception takes the place
+Lib/asyncio/selector_events.py	925	_SelectorTransport.get_write_buffer_size	FAITHFUL	yes	yes	yes	the field _buffer_size has a conjunct of its own; easy body
+Lib/asyncio/selector_events.py	928	_SelectorTransport._add_reader	FAITHFUL	yes	yes	yes	is_reading() is asked first; arguments and context are handed on; None
+Lib/asyncio/selector_events.py	933	_SelectorTransport._add_writer	FAITHFUL	yes	yes	yes	no guard; arguments and context are handed on; None
+Lib/asyncio/selector_events.py	936	_SelectorTransport._call_soon	FAITHFUL	yes	yes	yes	arguments and context are handed on; None
+Lib/asyncio/selector_events.py	944	_SelectorSocketTransport.__init__	FAITHFUL	yes	yes	yes	stores around super().__init__, nodelay and the three planned calls in order; waiter None leaves the third out
+Lib/asyncio/selector_events.py	966	_SelectorSocketTransport.set_protocol	FAITHFUL	yes	yes	yes	isinstance chooses the callback, which is stored before the protocol
+Lib/asyncio/selector_events.py	974	_SelectorSocketTransport._read_ready	FAITHFUL	yes	yes	yes	one call of the stored callback, a TypeError for None; easy body
+Lib/asyncio/selector_events.py	977	_SelectorSocketTransport._read_ready__get_buffer	FAITHFUL	yes	yes	yes	three separate try blocks with their texts, length 0, would block, 0 bytes and exit exceptions agree with :977-1012
+Lib/asyncio/selector_events.py	1014	_SelectorSocketTransport._read_ready__data_received	FAITHFUL	yes	yes	yes	recv(max_size), would block, empty data and both fatal texts agree with :1014-1037
+Lib/asyncio/selector_events.py	1039	_SelectorSocketTransport._read_ready__on_eof	FAITHFUL	yes	yes	yes	debug line, eof_received with its fatal text, truth of the answer outside the try, reader or close
+Lib/asyncio/selector_events.py	1060	_SelectorSocketTransport.write	FAITHFUL	yes	yes	yes	check order, three texts, threshold 5, first send and what is kept agree with :1060-1098; run on 3.15.2
+Lib/asyncio/selector_events.py	1100	_SelectorSocketTransport._get_sendmsg_buffer	FAITHFUL	yes	yes	yes	islice(_buffer, 1024), the Linux value is named; easy body
+Lib/asyncio/selector_events.py	1103	_SelectorSocketTransport._write_sendmsg	FAITHFUL	yes	yes	yes	assertion, guard, adjust inside the try, the failure path and the end of an empty buffer agree with :1103-1132
+Lib/asyncio/selector_events.py	1134	_SelectorSocketTransport._adjust_leftover_buffer	FAITHFUL	yes	yes	yes	whole and partial chunks, 0, True and too many bytes follow from the loop law
+Lib/asyncio/selector_events.py	1146	_SelectorSocketTransport._write_send	FAITHFUL	yes	yes	yes	popleft inside the try, rest to the front, same part back when it would block, failure path and end agree with :1146-1180
+Lib/asyncio/selector_events.py	1182	_SelectorSocketTransport.write_eof	FAITHFUL	yes	yes	yes	guard by _closing or _eof, _eof before the shutdown, and no shutdown with data in the buffer
+Lib/asyncio/selector_events.py	1189	_SelectorSocketTransport.writelines	FAITHFUL	yes	yes	yes	both refusals, lost connection, empty members left out, flush before the writer agree with :1189-1215
+Lib/asyncio/selector_events.py	1217	_SelectorSocketTransport.can_write_eof	FAITHFUL	yes	yes	yes	constant True for every self, state unchanged; easy body
+Lib/asyncio/selector_events.py	1220	_SelectorSocketTransport._call_connection_lost	FAITHFUL	yes	yes	yes	super's law inside, then the two callbacks and the ConnectionError for the waiter on both paths
+Lib/asyncio/selector_events.py	1230	_SelectorSocketTransport._make_empty_waiter	FAITHFUL	yes	yes	yes	refusal text, new future, result at once for an empty buffer, the same future as answer
+Lib/asyncio/selector_events.py	1238	_SelectorSocketTransport._reset_empty_waiter	FAITHFUL	yes	yes	yes	one store of None; easy body
+Lib/asyncio/selector_events.py	1241	_SelectorSocketTransport.close	FAITHFUL	yes	yes	yes	the callback goes first, also at a second close, then super's law
+Lib/asyncio/selector_events.py	1251	_SelectorDatagramTransport.__init__	FAITHFUL	yes	yes	yes	super without server and context, _address, _buffer_size and the three planned calls in order
+Lib/asyncio/selector_events.py	1263	_SelectorDatagramTransport.get_write_buffer_size	FAITHFUL	yes	yes	yes	the field _buffer_size has a conjunct of its own; easy body
+Lib/asyncio/selector_events.py	1266	_SelectorDatagramTransport._read_ready	FAITHFUL	yes	yes	yes	OSError to the protocol, others fatal, the unpacking inside the try, datagram_received outside of it
+Lib/asyncio/selector_events.py	1282	_SelectorDatagramTransport.sendto	FAITHFUL	yes	yes	yes	type text, address text, count, send or sendto by peername, would block and the kept pair with size + 8 agree with :1282-1322; run on 3.15.2
+Lib/asyncio/selector_events.py	1324	_SelectorDatagramTransport._sendto_ready	FAITHFUL	yes	yes	yes	size before the send, pair back to the front, early return after an error, and the end of an empty buffer agree with :1324-1351

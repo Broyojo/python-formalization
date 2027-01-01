@@ -1,0 +1,22 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/subprocess.py	21	SubprocessStreamProtocol.__init__	FAITHFUL	yes	yes	yes	FlowControlMixin.__init__(loop=loop) first, then each attribute in the order of :22-28, with a new list and the future of self._loop.
+Lib/asyncio/subprocess.py	30	SubprocessStreamProtocol.__repr__	FAITHFUL	yes	yes	yes	Class name and the repr() of each stream that is not None, joined by spaces, as in :30-38.
+Lib/asyncio/subprocess.py	40	SubprocessStreamProtocol.connection_made	FAITHFUL	yes	yes	yes	Pipes 1, 2, 0 in this order, with the arguments of reader and writer, set_transport() and append(), as in :40-62.
+Lib/asyncio/subprocess.py	64	SubprocessStreamProtocol.pipe_data_received	FAITHFUL	yes	yes	yes	The reader is chosen by fd == 1 and fd == 2; None and other numbers do nothing.
+Lib/asyncio/subprocess.py	74	SubprocessStreamProtocol.pipe_connection_lost	FAITHFUL	yes	yes	yes	The branch of stdin returns early, both branches for exc, the removal and _maybe_close_transport() are as in :74-102; the InvalidStateError after a cancelled wait_closed() is admitted.
+Lib/asyncio/subprocess.py	104	SubprocessStreamProtocol.process_exited	FAITHFUL	yes	yes	yes	The flag is set before self._maybe_close_transport() is called.
+Lib/asyncio/subprocess.py	108	SubprocessStreamProtocol._maybe_close_transport	FAITHFUL	yes	yes	yes	Closes and then forgets the transport only when no pipe is left and the process has ended.
+Lib/asyncio/subprocess.py	113	SubprocessStreamProtocol._get_close_waiter	FAITHFUL	yes	yes	yes	_stdin_closed for self.stdin itself, else None.
+Lib/asyncio/subprocess.py	119	Process.__init__	FAITHFUL	yes	yes	yes	The attributes and get_pid() in the order of :119-126.
+Lib/asyncio/subprocess.py	128	Process.__repr__	FAITHFUL	yes	yes	yes	Class name and pid by format(), the exact text.
+Lib/asyncio/subprocess.py	132	Process.returncode	FAITHFUL	yes	yes	yes	The answer of self._transport.get_returncode() itself.
+Lib/asyncio/subprocess.py	135	Process.wait	FAITHFUL	yes	yes	yes	self._transport._wait() is awaited and its answer given; an exception goes on.
+Lib/asyncio/subprocess.py	139	Process.send_signal	FAITHFUL	yes	yes	yes	The signal is passed on, None is given, an exception goes on.
+Lib/asyncio/subprocess.py	142	Process.terminate	FAITHFUL	yes	yes	yes	terminate() of the transport, None is given, an exception goes on.
+Lib/asyncio/subprocess.py	145	Process.kill	FAITHFUL	yes	yes	yes	kill() of the transport, None is given, an exception goes on.
+Lib/asyncio/subprocess.py	148	Process._feed_stdin	FAITHFUL	yes	yes	yes	write() and its log line, drain(), the two swallowed classes, the log lines with the handled exception and close() are as in :148-166.
+Lib/asyncio/subprocess.py	168	Process._noop	FAITHFUL	yes	yes	yes	Constant body: None for every self when awaited, state unchanged.
+Lib/asyncio/subprocess.py	171	Process._read_stream	FAITHFUL	yes	yes	yes	The transport is asked first, then the stream or AssertionError, both log lines with a new get_debug(), read() and close(), as in :171-186.
+Lib/asyncio/subprocess.py	188	Process.communicate	FAITHFUL	yes	yes	yes	The three parts in order, gather(), the unpacking, self.wait() and (stdout, stderr), with a conjunct for the short call.
+Lib/asyncio/subprocess.py	206	create_subprocess_shell	FAITHFUL	yes	yes	yes	Each default, cmd, the three streams and **kwds are handed on, limit only to the factory; Process(transport, protocol, loop) is given (citation streams.py:19 should be :23).
+Lib/asyncio/subprocess.py	218	create_subprocess_exec	FAITHFUL	yes	yes	yes	As for the shell with program, *args and the method subprocess_exec, in a conjunct of its own (citation streams.py:19 should be :23).

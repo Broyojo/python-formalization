@@ -1,0 +1,19 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/trsock.py	15	TransportSocket.__init__	FAITHFUL	yes	yes	yes	sock itself is stored as _sock, nothing else is done.
+Lib/asyncio/trsock.py	19	TransportSocket.family	FAITHFUL	yes	yes	yes	self._sock is read and its family given itself.
+Lib/asyncio/trsock.py	23	TransportSocket.type	FAITHFUL	yes	yes	yes	self._sock is read and its type given itself.
+Lib/asyncio/trsock.py	27	TransportSocket.proto	FAITHFUL	yes	yes	yes	self._sock is read and its proto given itself.
+Lib/asyncio/trsock.py	30	TransportSocket.__repr__	FAITHFUL	yes	yes	yes	Both calls of fileno(), str()/format(), the test for -1 and the two parts that an OSError or a false address leaves out are as in :30-51; AF_INET, AF_UNIX and closed sockets agree.
+Lib/asyncio/trsock.py	53	TransportSocket.__getstate__	FAITHFUL	yes	yes	yes	Constant body: the exact TypeError and text, self not looked at, state unchanged.
+Lib/asyncio/trsock.py	56	TransportSocket.fileno	FAITHFUL	yes	yes	yes	self._sock is read and its fileno() called without arguments; the answer is given itself and an exception goes on.
+Lib/asyncio/trsock.py	59	TransportSocket.dup	FAITHFUL	yes	yes	yes	self._sock is read and its dup() called without arguments; the answer is given itself and an exception goes on.
+Lib/asyncio/trsock.py	62	TransportSocket.get_inheritable	FAITHFUL	yes	yes	yes	self._sock is read and its get_inheritable() called without arguments; the answer is given itself and an exception goes on.
+Lib/asyncio/trsock.py	65	TransportSocket.shutdown	FAITHFUL	yes	yes	yes	how is passed on, the answer is dropped, an exception goes on.
+Lib/asyncio/trsock.py	70	TransportSocket.getsockopt	FAITHFUL	yes	yes	yes	*args and **kwargs are passed on and the answer is given.
+Lib/asyncio/trsock.py	73	TransportSocket.setsockopt	FAITHFUL	yes	yes	yes	*args and **kwargs are passed on and the answer is dropped.
+Lib/asyncio/trsock.py	76	TransportSocket.getpeername	FAITHFUL	yes	yes	yes	self._sock is read and its getpeername() called without arguments; the answer is given itself and an exception goes on.
+Lib/asyncio/trsock.py	79	TransportSocket.getsockname	FAITHFUL	yes	yes	yes	self._sock is read and its getsockname() called without arguments; the answer is given itself and an exception goes on.
+Lib/asyncio/trsock.py	82	TransportSocket.getsockbyname	FAITHFUL	yes	yes	yes	self._sock is read and its getsockbyname() called without arguments; the answer is given itself and an exception goes on.
+Lib/asyncio/trsock.py	85	TransportSocket.settimeout	FAITHFUL	yes	yes	yes	value == 0 decides, asked of an object, with the exact ValueError; None, NaN, 0.0 and False agree on 3.15.2.
+Lib/asyncio/trsock.py	91	TransportSocket.gettimeout	FAITHFUL	yes	yes	yes	Constant body: the int 0 for every self, state unchanged.
+Lib/asyncio/trsock.py	94	TransportSocket.setblocking	FAITHFUL	yes	yes	yes	The truth of flag decides, with the exact ValueError; None, 0 and an empty text agree on 3.15.2.

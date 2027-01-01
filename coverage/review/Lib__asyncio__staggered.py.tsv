@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/staggered.py	14	staggered_race	FAITHFUL	yes	yes	yes	The laws of the body, run_one_coro() and task_done() keep each call, the order, the swallowed TimeoutError, the group, the kept CancelledError and the three deleted variables of :14-178; edges run on 3.15.2 agree.
