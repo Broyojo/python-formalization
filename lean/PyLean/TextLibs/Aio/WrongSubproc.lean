@@ -140,25 +140,25 @@ theorem prComm_wrong7 : ¬Law PrComm (fun a => prComm (a.1, some (dflt a.2 (byte
 theorem spMake_wrong1 : ¬Law SpMake (fun a => spMake (a.2, a.1)) := refutedBy spMake_iff (V.int 9, V.obj 14) quW
 theorem spMake_wrong2 : ¬Law SpMake (fun a => nk "SubprocessStreamProtocol" (spMake a)) := refutedBy spMake_iff (V.int 9, V.obj 14) quW
 theorem spMake_wrong3 : ¬Law SpMake (fun a => andV .none (spMake a)) := refutedBy spMake_iff (V.int 9, V.obj 14) (quW [] quS [("SubprocessStreamProtocol", [o 5])])
-def chW : World := quW [("subprocess_shell", [o 31]), ("subprocess_exec", [o 31])] quS [("events.get_running_loop", [o 14]), ("await", [.ok (V.list [.obj 15, .obj 16])]), ("Process", [o 5])]
+def chanW : World := quW [("subprocess_shell", [o 31]), ("subprocess_exec", [o 31])] quS [("events.get_running_loop", [o 14]), ("await", [.ok (V.list [.obj 15, .obj 16])]), ("Process", [o 5])]
 def chA : ChildBy := ⟨[st "ls", st "-l"], none, some (.int (-1)), none, none, [(cs "cwd", st "/")]⟩
 /-! Both methods of the loop -/
-theorem spChild_wrong1 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with limit := some (dflt a.limit (.int 0)) }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong2 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with stdin := some (dflt a.stdin (.int (-1))) }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong3 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with cmd := a.cmd.take 1 }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong4 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with kw := [] }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong5 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with stderr := a.stdout }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong6 : ¬Law (SpChild "subprocess_shell") (fun a => andV .none (spChild "subprocess_shell" a)) := refutedBy spChild_iff chA chW
-theorem spChild_wrong7 : ¬Law (SpChild "subprocess_shell") (fun a => argF "Process" (fun l => [nthV l 1, nthV l 0, nthV l 2]) (spChild "subprocess_shell" a)) := refutedBy spChild_iff chA chW
-theorem spChild_wrong8 : ¬Law (SpChild "subprocess_shell") (fun a => asA "subprocess_shell" "subprocess_exec" (spChild "subprocess_shell" a)) := refutedBy spChild_iff chA chW
-theorem spChild_wrong9 : ¬Law (SpChild "subprocess_shell") (fun a => do let r ← tryL (spChild "subprocess_shell" a) ["OSError"]; return .none) := refutedBy spChild_iff chA chW
-theorem spChild_wrong10 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with limit := some (dflt a.limit (.int 0)) }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong11 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with stdin := some (dflt a.stdin (.int (-1))) }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong12 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with cmd := a.cmd.take 1 }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong13 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with kw := [] }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong14 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with stderr := a.stdout }) := refutedBy spChild_iff chA chW
-theorem spChild_wrong15 : ¬Law (SpChild "subprocess_exec") (fun a => andV .none (spChild "subprocess_exec" a)) := refutedBy spChild_iff chA chW
-theorem spChild_wrong16 : ¬Law (SpChild "subprocess_exec") (fun a => argF "Process" (fun l => [nthV l 1, nthV l 0, nthV l 2]) (spChild "subprocess_exec" a)) := refutedBy spChild_iff chA chW
-theorem spChild_wrong17 : ¬Law (SpChild "subprocess_exec") (fun a => asA "subprocess_exec" "subprocess_shell" (spChild "subprocess_exec" a)) := refutedBy spChild_iff chA chW
-theorem spChild_wrong18 : ¬Law (SpChild "subprocess_exec") (fun a => do let r ← tryL (spChild "subprocess_exec" a) ["OSError"]; return .none) := refutedBy spChild_iff chA chW
+theorem spChild_wrong1 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with limit := some (dflt a.limit (.int 0)) }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong2 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with stdin := some (dflt a.stdin (.int (-1))) }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong3 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with cmd := a.cmd.take 1 }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong4 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with kw := [] }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong5 : ¬Law (SpChild "subprocess_shell") (fun a => spChild "subprocess_shell" { a with stderr := a.stdout }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong6 : ¬Law (SpChild "subprocess_shell") (fun a => andV .none (spChild "subprocess_shell" a)) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong7 : ¬Law (SpChild "subprocess_shell") (fun a => argF "Process" (fun l => [nthV l 1, nthV l 0, nthV l 2]) (spChild "subprocess_shell" a)) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong8 : ¬Law (SpChild "subprocess_shell") (fun a => asA "subprocess_shell" "subprocess_exec" (spChild "subprocess_shell" a)) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong9 : ¬Law (SpChild "subprocess_shell") (fun a => do let r ← tryL (spChild "subprocess_shell" a) ["OSError"]; return .none) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong10 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with limit := some (dflt a.limit (.int 0)) }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong11 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with stdin := some (dflt a.stdin (.int (-1))) }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong12 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with cmd := a.cmd.take 1 }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong13 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with kw := [] }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong14 : ¬Law (SpChild "subprocess_exec") (fun a => spChild "subprocess_exec" { a with stderr := a.stdout }) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong15 : ¬Law (SpChild "subprocess_exec") (fun a => andV .none (spChild "subprocess_exec" a)) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong16 : ¬Law (SpChild "subprocess_exec") (fun a => argF "Process" (fun l => [nthV l 1, nthV l 0, nthV l 2]) (spChild "subprocess_exec" a)) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong17 : ¬Law (SpChild "subprocess_exec") (fun a => asA "subprocess_exec" "subprocess_shell" (spChild "subprocess_exec" a)) := refutedBy spChild_iff chA chanW
+theorem spChild_wrong18 : ¬Law (SpChild "subprocess_exec") (fun a => do let r ← tryL (spChild "subprocess_exec" a) ["OSError"]; return .none) := refutedBy spChild_iff chA chanW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

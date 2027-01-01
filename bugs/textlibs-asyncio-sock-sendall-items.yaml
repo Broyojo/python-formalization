@@ -1,0 +1,79 @@
+id: textlibs-asyncio-sock-sendall-items
+title: "asyncio: loop.sock_sendall() never returns for a memoryview whose items have more than one byte"
+priority: P3
+kind: hang
+status: known
+module: textlibs
+files: [Lib/asyncio/selector_events.py]
+functions: ["BaseSelectorEventLoop.sock_sendall", "BaseSelectorEventLoop._sock_sendall"]
+summary: |
+  sock_sendall() compares what send() gives, a number of bytes, with len(data), a number of items. For a memoryview of
+  items of 4 bytes they differ when all is sent. The coroutine then waits for the socket to be writable, sends an empty
+  part each time, and goes on for ever with the processor at full load.
+  NOT A NEW FINDING: python/cpython#164755, with this method in a comment of 2026-12-30.
+likelihood: |
+  Low: most programs give bytes. It needs a memoryview of an array of numbers or one that was cast.
+maybe_intended: |
+  In part. On gh-164755 a maintainer of asyncio says that such a view should not be supported and that the documentation
+  should say so; that is about write(). The documentation of sock_sendall() has no such limit, and socket.sendall(), of
+  which it is the asynchronous version, sends such a view and returns.
+reproducer: |
+  import asyncio, socket
+
+  async def main():
+      loop = asyncio.get_running_loop()
+      a, b = socket.socketpair()
+      a.setblocking(False)
+      b.setblocking(False)
+      data = memoryview(bytes(range(16))).cast("I")
+      await asyncio.wait_for(loop.sock_sendall(a, data.cast("B")), 5)    # the same bytes as items of 1 byte
+      assert await loop.sock_recv(b, 100) == data.tobytes()
+      try:
+          await asyncio.wait_for(loop.sock_sendall(a, data), 2)
+          ended = True
+      except TimeoutError:
+          ended = False
+      except asyncio.TimeoutError:          # another class before 3.11
+          ended = False
+      got = await loop.sock_recv(b, 100)
+      print("all bytes arrived:", got == data.tobytes(), "the coroutine ended:", ended)
+      if got == data.tobytes() and not ended:
+          print("REPRODUCED textlibs-asyncio-sock-sendall-items")
+      a.close()
+      b.close()
+
+  asyncio.run(main())
+expected: |
+  sock_sendall() returns None when all bytes are sent.
+observed: |
+  All bytes arrive, and the coroutine does not end: wait_for() stops it after 2 seconds.
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev) and python3.14 3.14.4, twice
+  each: REPRODUCED. 3.13.13, 3.12.13 and 3.10.22, once each: REPRODUCED.
+promised_by: |
+  Doc/library/asyncio-eventloop.rst, loop.sock_sendall(): "Asynchronous version of socket.sendall()" and "This method
+  continues to send to the socket until either all data in data has been sent or an error occurs. None is returned on
+  success."
+cause: |
+  Lib/asyncio/selector_events.py:551 (`n == len(data)`) and :582 (`start == len(view)`): bytes on the left and items on
+  the right. :571 cuts view[start:] with a number of bytes too, so after a partial send of such a view it skips data.
+possible_fix: |
+  data = memoryview(data).cast("B") before the first send(), or data.nbytes in both comparisons together with a view that
+  was cast; or a sentence in the documentation, as gh-165039 has it for StreamWriter.write().
+duplicates:
+  issues:
+    - "python/cpython#164755 (open): StreamWriter.write() loses data with such a view; a comment of 2026-12-30 reports this hang of sock_sendall()."
+    - "python/cpython#165039 (pull request, open): the documentation of StreamWriter.write() only."
+    - "python/cpython#164759 (pull request, closed 2026-12-28): a fix of write()."
+    - "python/cpython#164736 (closed 2026-12-28): sock_recvfrom_into() with such a view."
+    - "python/cpython#135862 (closed 2025-08-18): write() of a view with several dimensions."
+  queries:
+    - "gh search issues --include-prs sock_sendall memoryview: nothing on it"
+    - "gh search issues --include-prs sock_sendall never returns: nothing on it"
+    - "gh search issues --include-prs asyncio memoryview itemsize: 164755, 164736, 135862"
+    - "gh search issues --include-prs sock_sendall hang cast: nothing"
+    - "gh search issues --include-prs asyncio write memoryview nbytes: 164755, 135862"
+  main: |
+    Lib/asyncio/selector_events.py of main, read on 2026-12-31: the same two comparisons.
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.SendAllEnds
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.sendAllEnds_refuted
