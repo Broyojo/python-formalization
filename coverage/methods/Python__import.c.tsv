@@ -84,7 +84,7 @@ Python/import.c	2085	2119	import_run_modexport	import_run_modexport(PyThreadStat
 Python/import.c	2122	2357	import_run_extension	import_run_extension(PyThreadState *tstate, PyModInitFunction p0, struct _Py_ext_module_loader_info *info, PyObject *spec, PyObject *modules)	todo		changed-in-3.15:
 Python/import.c	2362	2403	clear_singlephase_extension	clear_singlephase_extension(PyInterpreterState *interp, PyObject *name, PyObject *path)	todo		
 Python/import.c	2411	2473	_PyImport_FixupBuiltin	_PyImport_FixupBuiltin(PyThreadState *tstate, PyObject *mod, const char *name, PyObject *modules)	todo		changed-in-3.15:
-Python/import.c	2478	2491	is_builtin	is_builtin(PyObject *name)	todo		
+Python/import.c	2478	2491	is_builtin	is_builtin(PyObject *name)	todo	impfrozen-names	awaiting re-review: new entry
 Python/import.c	2494	2503	lookup_inittab_entry	lookup_inittab_entry(const struct _Py_ext_module_loader_info* info)	todo		changed-in-3.15: new function
 Python/import.c	2506	2597	create_builtin	create_builtin( PyThreadState *tstate, PyObject *name, PyObject *spec, PyModInitFunction initfunc)	todo		changed-in-3.15:
 Python/import.c	2600	2625	PyImport_CreateModuleFromInitfunc	PyImport_CreateModuleFromInitfunc( PyObject *spec, PyObject *(*initfunc)(void))	todo		changed-in-3.15: new function
@@ -103,13 +103,13 @@ Python/import.c	2883	2903	exec_code_in_module	exec_code_in_module(PyThreadState 
 Python/import.c	2906	2935	PyImport_ExecCodeModuleObject	PyImport_ExecCodeModuleObject(PyObject *name, PyObject *co, PyObject *pathname, PyObject *cpathname)	todo		
 Python/import.c	2939	2957	update_code_filenames	update_code_filenames(PyCodeObject *co, PyObject *oldname, PyObject *newname)	todo		
 Python/import.c	2960	2971	update_compiled_module	update_compiled_module(PyCodeObject *co, PyObject *newname)	todo		
-Python/import.c	2982	2998	resolve_module_alias	resolve_module_alias(const char *name, const struct _module_alias *aliases, const char **alias)	todo		
-Python/import.c	3001	3014	use_frozen	use_frozen(void)	todo		
-Python/import.c	3017	3094	list_frozen_module_names	list_frozen_module_names(void)	todo		
-Python/import.c	3108	3139	set_frozen_error	set_frozen_error(frozen_status status, PyObject *modname)	todo		
-Python/import.c	3142	3187	look_up_frozen	look_up_frozen(const char *name)	todo		
-Python/import.c	3199	3245	find_frozen	find_frozen(PyObject *nameobj, struct frozen_info *info)	todo		
-Python/import.c	3248	3266	unmarshal_frozen_code	unmarshal_frozen_code(PyInterpreterState *interp, struct frozen_info *info)	todo		
+Python/import.c	2982	2998	resolve_module_alias	resolve_module_alias(const char *name, const struct _module_alias *aliases, const char **alias)	todo	impfrozen-find	awaiting re-review: new entry
+Python/import.c	3001	3014	use_frozen	use_frozen(void)	todo	impfrozen-find	awaiting re-review: new entry
+Python/import.c	3017	3094	list_frozen_module_names	list_frozen_module_names(void)	todo	impfrozen-names	awaiting re-review: new entry
+Python/import.c	3108	3139	set_frozen_error	set_frozen_error(frozen_status status, PyObject *modname)	todo	impfrozen-find	awaiting re-review: new entry
+Python/import.c	3142	3187	look_up_frozen	look_up_frozen(const char *name)	todo	impfrozen-find	awaiting re-review: new entry
+Python/import.c	3199	3245	find_frozen	find_frozen(PyObject *nameobj, struct frozen_info *info)	todo	impfrozen-find	awaiting re-review: new entry
+Python/import.c	3248	3266	unmarshal_frozen_code	unmarshal_frozen_code(PyInterpreterState *interp, struct frozen_info *info)	todo	impfrozen-find	awaiting re-review: new entry
 Python/import.c	3275	3348	PyImport_ImportFrozenModuleObject	PyImport_ImportFrozenModuleObject(PyObject *name)	todo		
 Python/import.c	3351	3361	PyImport_ImportFrozenModule	PyImport_ImportFrozenModule(const char *name)	todo		
 Python/import.c	3373	3413	bootstrap_imp	bootstrap_imp(PyThreadState *tstate)	todo		changed-in-3.15:
@@ -165,12 +165,12 @@ Python/import.c	5031	5042	_imp_release_lock_impl	_imp_release_lock_impl(PyObject
 Python/import.c	5080	5107	_imp_create_builtin	_imp_create_builtin(PyObject *module, PyObject *spec) /*[clinic end generated code: output=ace7ff22271e6f39 input=37f966f890384e47]*/	todo		changed-in-3.15:
 Python/import.c	5117	5145	_imp_extension_suffixes_impl	_imp_extension_suffixes_impl(PyObject *module) /*[clinic end generated code: output=0bf346e25a8f0cd3 input=ecdeeecfcb6f839e]*/	todo	impstate-imp	awaiting re-review: new entry
 Python/import.c	5157	5170	_imp_init_frozen_impl	_imp_init_frozen_impl(PyObject *module, PyObject *name) /*[clinic end generated code: output=fc0511ed869fd69c input=13019adfc04f3fb3]*/	todo	impstate-imp	awaiting re-review: new entry
-Python/import.c	5193	5232	_imp_find_frozen_impl	_imp_find_frozen_impl(PyObject *module, PyObject *name, int withdata) /*[clinic end generated code: output=8c1c3c7f925397a5 input=30a7a50da49eca97]*/	todo		
-Python/import.c	5245	5285	_imp_get_frozen_object_impl	_imp_get_frozen_object_impl(PyObject *module, PyObject *name, PyObject *dataobj) /*[clinic end generated code: output=54368a673a35e745 input=034bdb88f6460b7b]*/	todo		
-Python/import.c	5297	5307	_imp_is_frozen_package_impl	_imp_is_frozen_package_impl(PyObject *module, PyObject *name) /*[clinic end generated code: output=e70cbdb45784a1c9 input=81b6cdecd080fbb8]*/	todo		
-Python/import.c	5319	5323	_imp_is_builtin_impl	_imp_is_builtin_impl(PyObject *module, PyObject *name) /*[clinic end generated code: output=3bfd1162e2d3be82 input=86befdac021dd1c7]*/	todo		
-Python/import.c	5335	5344	_imp_is_frozen_impl	_imp_is_frozen_impl(PyObject *module, PyObject *name) /*[clinic end generated code: output=01f408f5ec0f2577 input=7301dbca1897d66b]*/	todo		
-Python/import.c	5353	5357	_imp__frozen_module_names_impl	_imp__frozen_module_names_impl(PyObject *module) /*[clinic end generated code: output=80609ef6256310a8 input=76237fbfa94460d2]*/	todo		
+Python/import.c	5193	5232	_imp_find_frozen_impl	_imp_find_frozen_impl(PyObject *module, PyObject *name, int withdata) /*[clinic end generated code: output=8c1c3c7f925397a5 input=30a7a50da49eca97]*/	todo	impfrozen-imp	awaiting re-review: new entry
+Python/import.c	5245	5285	_imp_get_frozen_object_impl	_imp_get_frozen_object_impl(PyObject *module, PyObject *name, PyObject *dataobj) /*[clinic end generated code: output=54368a673a35e745 input=034bdb88f6460b7b]*/	todo	impfrozen-imp	awaiting re-review: new entry
+Python/import.c	5297	5307	_imp_is_frozen_package_impl	_imp_is_frozen_package_impl(PyObject *module, PyObject *name) /*[clinic end generated code: output=e70cbdb45784a1c9 input=81b6cdecd080fbb8]*/	todo	impfrozen-imp	awaiting re-review: new entry
+Python/import.c	5319	5323	_imp_is_builtin_impl	_imp_is_builtin_impl(PyObject *module, PyObject *name) /*[clinic end generated code: output=3bfd1162e2d3be82 input=86befdac021dd1c7]*/	todo	impfrozen-names	awaiting re-review: new entry
+Python/import.c	5335	5344	_imp_is_frozen_impl	_imp_is_frozen_impl(PyObject *module, PyObject *name) /*[clinic end generated code: output=01f408f5ec0f2577 input=7301dbca1897d66b]*/	todo	impfrozen-imp	awaiting re-review: new entry
+Python/import.c	5353	5357	_imp__frozen_module_names_impl	_imp__frozen_module_names_impl(PyObject *module) /*[clinic end generated code: output=80609ef6256310a8 input=76237fbfa94460d2]*/	todo	impfrozen-names	awaiting re-review: new entry
 Python/import.c	5372	5378	_imp__override_frozen_modules_for_tests_impl	_imp__override_frozen_modules_for_tests_impl(PyObject *module, int override) /*[clinic end generated code: output=36d5cb1594160811 input=8f1f95a3ef21aec3]*/	todo	impstate-imp	awaiting re-review: new entry
 Python/import.c	5393	5414	_imp__override_multi_interp_extensions_check_impl	_imp__override_multi_interp_extensions_check_impl(PyObject *module, int override) /*[clinic end generated code: output=3ff043af52bbf280 input=24f23f8510a7f6e7]*/	todo	impstate-imp	awaiting re-review: new entry
 Python/import.c	5429	5518	_imp_create_dynamic_impl	_imp_create_dynamic_impl(PyObject *module, PyObject *spec, PyObject *file) /*[clinic end generated code: output=83249b827a4fde77 input=c31b954f4cf4e09d]*/	todo		changed-in-3.15:

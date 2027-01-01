@@ -1,0 +1,57 @@
+id: corelibs-imp-frozen-object-empty-buffer
+title: "_imp.get_frozen_object(name, data) does not give the buffer of data back when data is empty"
+priority: P4
+kind: resource-leak
+module: corelibs
+files: [Python/import.c]
+functions: [_imp_get_frozen_object_impl]
+status: new
+summary: |
+  _imp_get_frozen_object_impl() gets the buffer of its second argument with PyObject_GetBuffer() and
+  gives it back with PyBuffer_Release() after unmarshal_frozen_code(). When the buffer has no bytes, it
+  raises ImportError "Frozen object named ... is invalid" and returns before that. The object keeps one
+  export for each such call: a bytearray cannot be resized any more, and the object is never freed.
+likelihood: |
+  Very low. _imp is private, and importlib calls the function with the name alone.
+maybe_intended: |
+  No. The same function gives the buffer back when the data are not empty and cannot be read.
+reproducer: |
+  import _imp
+
+  seen = []
+  for start in (b"", b"\xff"):
+      data = bytearray(start)
+      try:
+          _imp.get_frozen_object("nothing", data)
+      except ImportError as e:
+          seen.append(str(e))
+      try:
+          data.append(1)
+          seen.append("free")
+      except BufferError as e:
+          seen.append(str(e))
+  print(seen)
+  if seen == ["Frozen object named 'nothing' is invalid", "Existing exports of data: object cannot be re-sized", "Frozen object named 'nothing' is invalid", "free"]:
+      print("REPRODUCED corelibs-imp-frozen-object-empty-buffer")
+expected: |
+  "free" for both: the buffer is given back on each way out.
+observed: |
+  python3 3.15.2: ["Frozen object named 'nothing' is invalid", 'Existing exports of data: object cannot be re-sized', "Frozen object named 'nothing' is invalid", 'free']. REPRODUCED (twice).
+  main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev): the same, twice.
+  python3.14 3.14.4: the same, twice. 3.12.13 and 3.13.13: the same. In 3.10.22 the function has no second argument.
+  Python/import.c of main was read on 2027-01-01 (commit 1f098257f57c): the function is unchanged, at lines 5230-5270.
+promised_by: |
+  Doc/c-api/buffer.rst, PyObject_GetBuffer(): "Successful calls to PyObject_GetBuffer() must be paired with
+  calls to PyBuffer_Release()".
+cause: |
+  Python/import.c:5273-5277: the branch `if (info.size == 0)` returns NULL without PyBuffer_Release(&buf).
+possible_fix: |
+  Call PyBuffer_Release(&buf) in this branch when dataobj is not None, as at the end of the function.
+duplicates:
+  issues: []
+  related: ["gh-105979 (closed): an assertion in the same function for data that are no marshal data"]
+  queries: ['gh search issues --repo python/cpython --include-prs get_frozen_object buffer (none)', '... get_frozen_object', '... _imp get_frozen_object leak PyBuffer_Release (none)', '... frozen object bytearray export (none)', '... _imp frozen empty data buffer', '... missing PyBuffer_Release error path']
+  bugforge: "README has no entry for get_frozen_object()"
+lean:
+  property: PyLean.CoreLibs.Imf.Holding
+  theorem: PyLean.CoreLibs.Imf.holding
