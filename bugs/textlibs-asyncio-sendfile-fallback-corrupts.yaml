@@ -48,7 +48,7 @@ observed: |
   All bytes arrive, and a part of them is wrong: in each block that waited in the transport stands what was read later.
   python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev of October 2026) and python3.14
   3.14.4, twice each: REPRODUCED. 3.13.13 and 3.12.13, once each: REPRODUCED. 3.10.22: all bytes are right; its
-  transport copied what it could not send, so this is a regression of 3.12.
+  transport copied what it could not send, so the fault came after 3.10 and was there in 3.12 (3.11 was not run).
 promised_by: |
   Doc/library/asyncio-eventloop.rst, loop.sendfile(): "Send a *file* over a *transport*. Return the total number of bytes
   sent." and "fallback set to True makes asyncio to manually read and send the file when the platform does not support the
