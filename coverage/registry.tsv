@@ -10459,3 +10459,17 @@ sysoptions-get	proven	Python/sysmodule.c	get_warnoptions,get_xoptions,PySys_GetX
 sysoptions-reset	proven	Python/sysmodule.c	PySys_ResetWarnOptions,PySys_HasWarnOptions
 sysoptions-warn	proven	Python/sysmodule.c	_PySys_AddWarnOptionWithError,PySys_AddWarnOptionUnicode,PySys_AddWarnOption
 sysoptions-x	proven	Python/sysmodule.c	_PySys_AddXOptionWithError,PySys_AddXOption
+sysaudit-event	proven	Python/sysmodule.c	should_audit,sys_audit_tstate,_PySys_Audit,PySys_Audit
+sysaudit-tuple	proven	Python/sysmodule.c	PySys_AuditTuple
+sysaudit-add-c	proven	Python/sysmodule.c	PySys_AddAuditHook,add_audit_hook_entry_unlocked
+sysaudit-add	proven	Python/sysmodule.c	sys_addaudithook_impl
+sysaudit-call	proven	Python/sysmodule.c	sys_audit_impl
+sysaudit-clear	proven	Python/sysmodule.c	_PySys_ClearAuditHooks
+systrace-trampolines	proven	Python/sysmodule.c	call_trampoline,profile_trampoline,trace_trampoline
+systrace-set	proven	Python/sysmodule.c	sys_settrace,sys__settraceallthreads,sys_setprofile,sys__setprofileallthreads
+systrace-get	proven	Python/sysmodule.c	sys_gettrace_impl,sys_getprofile_impl
+systrace-asyncgen-set	proven	Python/sysmodule.c	sys_set_asyncgen_hooks
+systrace-asyncgen-get	proven	Python/sysmodule.c	sys_get_asyncgen_hooks_impl
+sysframes-getframe	proven	Python/sysmodule.c	sys__getframe_impl
+sysframes-module-name	proven	Python/sysmodule.c	sys__getframemodulename_impl
+sysframes-tables	proven	Python/sysmodule.c	sys__current_frames_impl,sys__current_exceptions_impl,sys_call_tracing_impl
