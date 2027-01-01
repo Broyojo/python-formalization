@@ -132,14 +132,14 @@ Python/import.c	3913	3971	import_find_and_load_with_name	import_find_and_load_wi
 Python/import.c	3974	3978	import_find_and_load	import_find_and_load(PyThreadState *tstate, PyObject *abs_name)	modelled	implevel-load	
 Python/import.c	3981	3992	_PyImport_GetAbsName	_PyImport_GetAbsName(PyThreadState *tstate, PyObject *name, PyObject *globals, int level)	modelled	importsys-import-twins-except-tail	
 Python/import.c	3996	4155	PyImport_ImportModuleLevelObject	PyImport_ImportModuleLevelObject(PyObject *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	modelled	implevel-object	
-Python/import.c	4162	4199	lazy_modules_add	lazy_modules_add(PyThreadState *tstate, PyObject *name, PyObject **existing_mod_p)	todo		changed-in-3.15: new function
-Python/import.c	4204	4221	ensure_lazy_pending_submodules	ensure_lazy_pending_submodules(PyDictObject *lazy_modules, PyObject *parent)	todo		changed-in-3.15: new function
-Python/import.c	4228	4273	register_lazy_on_parent	register_lazy_on_parent(PyThreadState *tstate, PyObject *name, PyObject *source)	todo		changed-in-3.15: new function
-Python/import.c	4276	4300	register_from_lazy_on_parent	register_from_lazy_on_parent(PyThreadState *tstate, PyObject *existing_module, PyObject *abs_name, PyObject *from)	todo		changed-in-3.15: new function
-Python/import.c	4305	4371	_PyImport_ClearLazySubmodule	_PyImport_ClearLazySubmodule(PyThreadState *tstate, PyObject *name, int bind)	todo		changed-in-3.15: new function
-Python/import.c	4374	4377	lazy_submodule_matches	lazy_submodule_matches(PyObject *value, void *expected)	todo		changed-in-3.15: new function
-Python/import.c	4380	4459	_PyImport_TryLoadLazySubmodule	_PyImport_TryLoadLazySubmodule(PyObject *module, PyObject *attr_name, int suppress, int *recheck_dict)	todo		changed-in-3.15: new function
-Python/import.c	4462	4583	_PyImport_LazyImportModuleLevelObject	_PyImport_LazyImportModuleLevelObject(PyThreadState *tstate, PyObject *name, PyObject *builtins, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	todo		changed-in-3.15: new function
+Python/import.c	4162	4199	lazy_modules_add	lazy_modules_add(PyThreadState *tstate, PyObject *name, PyObject **existing_mod_p)	todo	lazysub-register	awaiting re-review
+Python/import.c	4204	4221	ensure_lazy_pending_submodules	ensure_lazy_pending_submodules(PyDictObject *lazy_modules, PyObject *parent)	todo	lazysub-register	awaiting re-review
+Python/import.c	4228	4273	register_lazy_on_parent	register_lazy_on_parent(PyThreadState *tstate, PyObject *name, PyObject *source)	todo	lazysub-register	awaiting re-review
+Python/import.c	4276	4300	register_from_lazy_on_parent	register_from_lazy_on_parent(PyThreadState *tstate, PyObject *existing_module, PyObject *abs_name, PyObject *from)	todo	lazysub-register	awaiting re-review
+Python/import.c	4305	4371	_PyImport_ClearLazySubmodule	_PyImport_ClearLazySubmodule(PyThreadState *tstate, PyObject *name, int bind)	todo	lazysub-clear	awaiting re-review
+Python/import.c	4374	4377	lazy_submodule_matches	lazy_submodule_matches(PyObject *value, void *expected)	todo	lazysub-load	awaiting re-review
+Python/import.c	4380	4459	_PyImport_TryLoadLazySubmodule	_PyImport_TryLoadLazySubmodule(PyObject *module, PyObject *attr_name, int suppress, int *recheck_dict)	todo	lazysub-load	awaiting re-review
+Python/import.c	4462	4583	_PyImport_LazyImportModuleLevelObject	_PyImport_LazyImportModuleLevelObject(PyThreadState *tstate, PyObject *name, PyObject *builtins, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	todo	lazysub-declare	awaiting re-review
 Python/import.c	4586	4597	PyImport_ImportModuleLevel	PyImport_ImportModuleLevel(const char *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	modelled	impcall-import	
 Python/import.c	4604	4622	PyImport_ReloadModule	PyImport_ReloadModule(PyObject *m)	modelled	impcall-attr	
 Python/import.c	4635	4706	PyImport_Import	PyImport_Import(PyObject *module_name)	modelled	impcall-import	
@@ -177,6 +177,6 @@ Python/import.c	5429	5518	_imp_create_dynamic_impl	_imp_create_dynamic_impl(PyOb
 Python/import.c	5530	5534	_imp_exec_dynamic_impl	_imp_exec_dynamic_impl(PyObject *module, PyObject *mod) /*[clinic end generated code: output=f5720ac7b465877d input=9fdbfcb250280d3a]*/	todo		
 Python/import.c	5549	5553	_imp_exec_builtin_impl	_imp_exec_builtin_impl(PyObject *module, PyObject *mod) /*[clinic end generated code: output=0262447b240c038e input=7beed5a2f12a60ca]*/	todo		
 Python/import.c	5563	5581	_imp_source_hash_impl	_imp_source_hash_impl(PyObject *module, long key, Py_buffer *source) /*[clinic end generated code: output=edb292448cf399ea input=9aaad1e590089789]*/	modelled	impstate-imp	
-Python/import.c	5592	5604	_imp__set_lazy_attributes_impl	_imp__set_lazy_attributes_impl(PyObject *module, PyObject *modobj, PyObject *name) /*[clinic end generated code: output=3369bb3242b1f043 input=900339e013ab2b82]*/	todo		review: only the _PyImport_DiscardLazyModule half is modelled; _PyImport_ClearLazySubmodule(name, 0), the part that clears or keeps pending lazy submodules, is assumed to return at once by scoping out every lazy import.
+Python/import.c	5592	5604	_imp__set_lazy_attributes_impl	_imp__set_lazy_attributes_impl(PyObject *module, PyObject *modobj, PyObject *name) /*[clinic end generated code: output=3369bb3242b1f043 input=900339e013ab2b82]*/	todo	lazysub-clear	awaiting re-review
 Python/import.c	5635	5650	imp_module_exec	imp_module_exec(PyObject *module)	todo		
 Python/import.c	5671	5674	PyInit__imp	PyInit__imp(void)	todo		
