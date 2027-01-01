@@ -1,0 +1,53 @@
+diff --git a/Lib/compileall.py b/Lib/compileall.py
+index 6690cc7..a73ae3c 100644
+--- a/Lib/compileall.py
++++ b/Lib/compileall.py
+@@ -182,7 +182,8 @@ def compile_file(fullname, ddir=None, force=False, rx=None, quiet=0,
+ 
+     if stripdir is not None:
+         fullname_parts = fullname.split(os.path.sep)
+-        stripdir_parts = stripdir.split(os.path.sep)
++        # A trailing separator does not make another prefix.
++        stripdir_parts = stripdir.rstrip(os.path.sep).split(os.path.sep)
+ 
+         if stripdir_parts != fullname_parts[:len(stripdir_parts)]:
+             if quiet < 2:
+diff --git a/Lib/test/test_compileall.py b/Lib/test/test_compileall.py
+index 29da25b..060a2b3 100644
+--- a/Lib/test/test_compileall.py
++++ b/Lib/test/test_compileall.py
+@@ -418,6 +418,25 @@ class CompileallTestsBase:
+             str(err, encoding=sys.getdefaultencoding())
+         )
+ 
++    def test_trailing_separator(self):
++        path = os.path.join(self.directory, "test", "src")
++        os.makedirs(path)
++        script = script_helper.make_script(path, "mod", "")
++        bc = importlib.util.cache_from_source(script)
++        for kwargs, expected in [
++            ({"ddir": "dest"}, os.path.join("dest", "mod.py")),
++            ({"stripdir": path + os.sep}, "mod.py"),
++            ({"stripdir": path + os.sep, "prependdir": "dest"},
++             os.path.join("dest", "mod.py")),
++        ]:
++            with self.subTest(**kwargs):
++                with support.captured_stdout() as out:
++                    compileall.compile_dir(path + os.sep, quiet=True,
++                                           force=True, **kwargs)
++                self.assertEqual(out.getvalue(), "")
++                code = test.test_importlib.util.get_code_from_pyc(bc)
++                self.assertEqual(code.co_filename, expected)
++
+     def test_strip_only_invalid(self):
+         fullpath = ["test", "build", "real", "path"]
+         path = os.path.join(self.directory, *fullpath)
+diff --git a/Misc/NEWS.d/next/Library/2027-01-01-19-10-00.gh-issue-XXXXXX.cMp1Lx.rst b/Misc/NEWS.d/next/Library/2027-01-01-19-10-00.gh-issue-XXXXXX.cMp1Lx.rst
+new file mode 100644
+index 0000000..33fbbb9
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2027-01-01-19-10-00.gh-issue-XXXXXX.cMp1Lx.rst
+@@ -0,0 +1,3 @@
++Fix :mod:`compileall` recording the wrong source path when the directory to
++compile is given with a trailing slash together with *ddir* (``-d``), or when
++*stripdir* (``-s``) has a trailing slash.
