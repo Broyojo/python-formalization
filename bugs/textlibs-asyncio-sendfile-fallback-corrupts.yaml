@@ -1,0 +1,77 @@
+id: textlibs-asyncio-sendfile-fallback-corrupts
+title: "asyncio: the fallback of loop.sendfile() sends wrong bytes when the transport cannot send at once"
+priority: P2
+kind: wrong-result
+status: known
+module: textlibs
+files: [Lib/asyncio/base_events.py]
+functions: ["BaseEventLoop._sendfile_fallback"]
+summary: |
+  The fallback reads every block into one bytearray and gives transp.write() a view of it. The selector transport keeps
+  the view of what it cannot send at once, and drain() waits only above the high-water mark, so the next block is read
+  over data that still waits to be sent. The peer gets the right number of bytes with wrong content, and nobody is told.
+  NOT A NEW FINDING: python/cpython#160321.
+likelihood: |
+  Real: each file of more than one block for a peer that reads slowly. The fallback is used where the loop has no
+  os.sendfile() for the transport (TLS, Windows with a selector loop) and for each file object without a fileno().
+maybe_intended: |
+  No. gh-160321 was closed with a sentence in the documentation, that a buffer which was given to write() must not be
+  changed. The fallback does not keep to this rule itself.
+reproducer: |
+  import asyncio, io, socket
+
+  async def main():
+      loop = asyncio.get_running_loop()
+      a, b = socket.socketpair()
+      a.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+      b.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+      b.setblocking(False)
+      data = bytes(range(251)) * 4096        # about 1 MiB
+      reader, writer = await asyncio.open_connection(sock=a)
+      task = asyncio.create_task(loop.sendfile(writer.transport, io.BytesIO(data)))
+      await asyncio.sleep(0.1)               # the peer is slow: blocks wait in the transport
+      got = bytearray()
+      while len(got) < len(data):
+          got += await asyncio.wait_for(loop.sock_recv(b, 4096), 30)
+      sent = await task
+      writer.close()
+      b.close()
+      wrong = sum(x != y for x, y in zip(data, got))
+      print("sent", sent, "received", len(got), "wrong", wrong)
+      if sent == len(data) == len(got) and wrong:
+          print("REPRODUCED textlibs-asyncio-sendfile-fallback-corrupts")
+
+  asyncio.run(main())
+expected: |
+  The peer receives the bytes of the file.
+observed: |
+  All bytes arrive, and a part of them is wrong: in each block that waited in the transport stands what was read later.
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev of October 2026) and python3.14
+  3.14.4, twice each: REPRODUCED. 3.13.13 and 3.12.13, once each: REPRODUCED. 3.10.22: all bytes are right; its
+  transport copied what it could not send, so this is a regression of 3.12.
+promised_by: |
+  Doc/library/asyncio-eventloop.rst, loop.sendfile(): "Send a *file* over a *transport*. Return the total number of bytes
+  sent." and "fallback set to True makes asyncio to manually read and send the file when the platform does not support the
+  sendfile system call (e.g. Windows or SSL socket on Unix)."
+cause: |
+  Lib/asyncio/base_events.py:1305 makes one buffer for all blocks, and :1318 gives transp.write() a view of it.
+  Lib/asyncio/selector_events.py:1089-1096 appends memoryview(data)[n:] to the queue, which is no copy.
+possible_fix: |
+  transp.write(bytes(view[:read])), a copy of each block. reports/patches/asyncio-sendfile-fallback-corrupts has it with a
+  test. _sock_sendfile_fallback() also uses one buffer, but waits until sock_sendall() has sent it, and is right.
+duplicates:
+  issues:
+    - "python/cpython#160321 (closed 2026-12-28): the same corruption; GH-164604 closed it with a change of the documentation only."
+    - "python/cpython#164193 (pull request, closed unmerged 2026-12-21): a fix of the fallback."
+  queries:
+    - "gh search issues --include-prs sendfile fallback corrupt: 164193"
+    - "gh search issues --include-prs loop.sendfile wrong data: 164193, 160321"
+    - "gh search issues --include-prs asyncio sendfile buffer reused: 164193, 160321"
+    - "gh search issues --include-prs _sendfile_fallback bytearray: 160321, 164193"
+    - "gh search issues --include-prs asyncio transport write memoryview overwritten: nothing on it"
+  main: |
+    Lib/asyncio/base_events.py of main, read on 2026-12-31: the same loop with one buffer, with blocks of 256 KiB in the place of
+    16 KiB. drain() waits there after each block, but it ends at the low-water mark, when up to 16 KiB still wait.
+lean:
+  property: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.FallbackSends
+  theorem: PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio.fallbackSends_refuted

@@ -136,7 +136,7 @@ def CnServeInfo (a : V × V × V × V × V) (w : World) (s : S) (y : R V) : Prop
 theorem cnServeInfo_iff {a w s y} : CnServeInfo a w s y ↔ Gives (cnServeInfo a) w s y := by
   unfold CnServeInfo cnServeInfo; exact step_iff (fun _ h => methK_iff' h) fun _ _ => awaited_iff fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => repW_iff h) fun _ _ => gives_raise)
 
-/-! ### sock_sendfile(), sendfile() and their checks (:946-966, 993-1015, 1251-1299) -/
+/-! ### sock_sendfile(), sendfile() and their checks (:948-968, 996-1015, 1251-1299) -/
 structure SendBy where
   o : V
   sock : V

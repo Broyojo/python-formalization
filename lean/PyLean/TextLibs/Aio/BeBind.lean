@@ -288,7 +288,7 @@ def CgOpen (a : DgramBy) (w : World) (s : S) (y : R V) : Prop := ∀ l, Arg a.lo
 theorem cgOpen_iff {a w s y} : CgOpen a w s y ↔ Gives (cgOpen a) w s y := by
   unfold CgOpen cgOpen; exact (one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans (behind_iff (fun _ => cgSock_iff) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => behind_iff (fun _ => flagL_iff) fun _ _ => behind_iff (fun _ => whenL_iff fun _ _ => behind_iff (fun _ => cgTell_iff) fun _ _ => gives_pure) fun _ _ => behind_iff (fun _ => waitOr_iff) fun _ _ => gives_pure))))))))
 
-/-! ### The loops that read a file (:970-991, 1301-1324) -/
+/-! ### The loops that read a file (:970-994, 1301-1324) -/
 structure ReadBy where
   o : V
   to_ : V
