@@ -85,14 +85,14 @@ Python/import.c	2122	2357	import_run_extension	import_run_extension(PyThreadStat
 Python/import.c	2362	2403	clear_singlephase_extension	clear_singlephase_extension(PyInterpreterState *interp, PyObject *name, PyObject *path)	todo		
 Python/import.c	2411	2473	_PyImport_FixupBuiltin	_PyImport_FixupBuiltin(PyThreadState *tstate, PyObject *mod, const char *name, PyObject *modules)	todo		changed-in-3.15:
 Python/import.c	2478	2491	is_builtin	is_builtin(PyObject *name)	modelled	impfrozen-names	
-Python/import.c	2494	2503	lookup_inittab_entry	lookup_inittab_entry(const struct _Py_ext_module_loader_info* info)	todo		changed-in-3.15: new function
+Python/import.c	2494	2503	lookup_inittab_entry	lookup_inittab_entry(const struct _Py_ext_module_loader_info* info)	todo	inittab-table	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	2506	2597	create_builtin	create_builtin( PyThreadState *tstate, PyObject *name, PyObject *spec, PyModInitFunction initfunc)	todo		changed-in-3.15:
 Python/import.c	2600	2625	PyImport_CreateModuleFromInitfunc	PyImport_CreateModuleFromInitfunc( PyObject *spec, PyObject *(*initfunc)(void))	todo		changed-in-3.15: new function
-Python/import.c	2639	2679	PyImport_ExtendInittab	PyImport_ExtendInittab(struct _inittab *newtab)	todo		
-Python/import.c	2684	2698	PyImport_AppendInittab	PyImport_AppendInittab(const char *name, PyObject* (*initfunc)(void))	todo		
-Python/import.c	2704	2719	init_builtin_modules_table	init_builtin_modules_table(void)	todo		
-Python/import.c	2722	2727	fini_builtin_modules_table	fini_builtin_modules_table(void)	todo		
-Python/import.c	2730	2751	_PyImport_GetBuiltinModuleNames	_PyImport_GetBuiltinModuleNames(void)	todo		
+Python/import.c	2639	2679	PyImport_ExtendInittab	PyImport_ExtendInittab(struct _inittab *newtab)	todo	inittab-table	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2684	2698	PyImport_AppendInittab	PyImport_AppendInittab(const char *name, PyObject* (*initfunc)(void))	todo	inittab-table	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2704	2719	init_builtin_modules_table	init_builtin_modules_table(void)	todo	inittab-table	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2722	2727	fini_builtin_modules_table	fini_builtin_modules_table(void)	todo	inittab-table	awaiting re-review: new entry, its model follows the 3.15.2 body
+Python/import.c	2730	2751	_PyImport_GetBuiltinModuleNames	_PyImport_GetBuiltinModuleNames(void)	todo	inittab-table	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	2761	2764	PyImport_GetMagicNumber	PyImport_GetMagicNumber(void)	todo	impexec-importlib	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	2769	2772	PyImport_GetMagicTag	PyImport_GetMagicTag(void)	todo	impexec-importlib	awaiting re-review: new entry, its model follows the 3.15.2 body
 Python/import.c	2790	2794	PyImport_ExecCodeModule	PyImport_ExecCodeModule(const char *name, PyObject *co)	todo	impexec-code	awaiting re-review: new entry, its model follows the 3.15.2 body
