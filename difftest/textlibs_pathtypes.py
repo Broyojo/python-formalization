@@ -61,6 +61,14 @@ given = r_("a", "b.txt", "", "é", "a/b", "/", ".", None, 5, b"a", X)
 info = lambda w: X(w, {"exists": meth(boolish, [OSError]), "is_dir": meth(r_(True, False, False, X), [OSError]), "is_symlink": meth(r_(True, False, X), [OSError]), "is_file": meth(boolish, [OSError])})
 
 
+class Parents:
+    """A sequence of parents that is no tuple, as PurePath has it; a tuple cannot be put in front of it"""
+
+
+Parents.__name__ = Parents.__qualname__ = "AnObject"
+T.VALUES[Parents] = lambda x: {"o": 5 * 10 ** 6}
+
+
 def child(w):
     """A path in a directory; the deeper ones have few children."""
     return Path(w, {"info": info, "name": name, "iterdir": meth(children, FILE), "joinpath": meth(child, [OSError, TypeError])})
@@ -92,7 +100,7 @@ class Few(C.Each):
 
 Few.__name__ = Few.__qualname__ = "AnObject"
 upper = lambda w: Path(w, {"name": r_("a", "a", "a", "..", C.Word), "parts": lambda w: w.rng.choice([(), ("a",), ("/", "a"), ("/",), ("/", "a", "b")])})
-other = lambda w: Path(w, {"name": r_("a", "a", "..", C.Word), "parts": lambda w: w.rng.choice([(), ("a",), ("/", "a")]), "parents": lambda w: tuple(upper(w) for _ in range(w.rng.randrange(4)))})
+other = lambda w: Path(w, {"name": r_("a", "a", "..", C.Word), "parts": lambda w: w.rng.choice([(), ("a",), ("/", "a")]), "parents": lambda w: tuple(upper(w) for _ in range(w.rng.randrange(4))) if w.rng.random() < .93 else w.rng.choice([Parents(), Parents(), Parents(), known([upper(w)]), None, 5, "ab", b"a", known({})])})
 target = lambda w: Path(w, {"_copy_from": nothing(OSError, TypeError), "joinpath": meth(X, [TypeError])})
 SELF = {"parser": parser, "with_segments": meth(X, [TypeError, TypeError, ValueError]), "name": name, "suffix": r_(".txt", ".txt", "", X), "stem": r_("a", "a", "", X), "with_name": meth(X, [ValueError]), "parts": lambda w: w.rng.choice([(), ("a",), ("/", "a", "b"), ("/", "a", "b", "c")]),
         "parents": lambda w: C.Dict(w) if w.rng.random() < .7 else (), "is_relative_to": meth(r_(False, False, True, X), [TypeError]), "copy": meth(X, FILE), "iterdir": meth(children, FILE), "info": info,

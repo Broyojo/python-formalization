@@ -10,7 +10,7 @@ open PyLean.TextLibs.Bd (T)
 def sqE (c : String) : A := oops c (["DatabaseError", "Error"].filter (· ≠ c)) "disk"
 def dlW (r : List (String × List A) := []) (x : List (String × A) := []) : World := slW (x ++ [("_cx", o 60), ("rowcount", .ok (.int 1))])
   (r ++ [("hasattr", [no]), ("os.fsdecode", [.ok (st "/x")]), ("Path", [o 61, o 62]), ("absolute", [o 63]), ("as_uri", [.ok (st "file:///a//b")]), ("_normalize_uri", [.ok (st "file:/x")]), ("sqlite3.connect", [o 64]), ("execute", [o 65]), ("closing", [o 66]), ("_execute", [o 67]), ("with", [o 68]),
-  ("fetchone", [.ok (V.list [.int 5])]), ("iter", [o 69]), ("next", [.ok (V.list [bz "a"]), .ok (V.list [bz "b"]), oops "StopIteration"]), ("MutableMapping.keys", [.ok (V.list [bz "a", bz "b"])]), ("_Database", [o 70])])
+  ("fetchone", [.ok (V.list [.int 5])]), ("iter", [o 69]), ("next", [.ok (V.list [bz "a"]), .ok (V.list [bz "b"]), oops "StopIteration"]), ("MutableMapping.keys", [.ok (V.list [bz "a", bz "b"])]), ("_Database", [o 70]), ("len", [.ok (.int 2)])])
 def dlA (f : String) : DmsMakeBy := ⟨me1, .obj 5, st f, .int 420⟩
 def dlX : DmsExecBy := ⟨me1, [st "SELECT", V.list [.int 1]], []⟩
 

@@ -7,6 +7,9 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
 open PyLean PyLean.CoreLibs.Cli Pr
 open PyLean.TextLibs.Bd (T)
 
+/-- Then ** is one part. -/
+theorem ptyMatch_wrong1 : ¬Law PtyMatch (fun a => nk "_PathGlobber" (ptyMatch a)) := refutedBy ptyMatch_iff (me1, st "*.py") ptyW
+theorem ptyMatch_wrong2 : ¬Law PtyMatch (fun a => nk "compile" (ptyMatch a)) := refutedBy ptyMatch_iff (me1, st "*.py") ptyW
 theorem ptyMatch_wrong3 : ¬Law PtyMatch (fun a => hear "normcase" (.ok (st "aa")) (ptyMatch a)) := refutedBy ptyMatch_iff (me1, st "*.py") ptyW
 theorem ptyMatch_wrong4 : ¬Law PtyMatch (fun a => do let _ ← ptyMatch a; return .bool true) := refutedBy ptyMatch_iff (me1, st "*.py") ptyW
 theorem ptyMatch_wrong5 : ¬Law PtyMatch (fun a => argF "_PathGlobber" (·.take 1) (ptyMatch a)) := refutedBy ptyMatch_iff (me1, st "*.py") ptyW
@@ -35,7 +38,4 @@ theorem ptyWalk_wrong5 : ¬Law PtyWalk (fun a => passL "KeyboardInterrupt" (ptyW
 theorem ptyWalk_wrong6 : ¬Law PtyWalk (fun a => do let p ← me a.self "iterdir"; let q ← lift (srcM p); let _ ← ptyEach q; return V.none) := refutedBy ptyWalk_iff ptL plW
 theorem ptyWalk_wrong7 : ¬Law PtyWalk (fun a => ptyWalk { a with onerr := none }) := refutedBy ptyWalk_iff ({ ptL with onerr := some (.obj 80) }) (plW [("iterdir", [ose])])
 theorem ptyCopy_wrong1 : ¬Law PtyCopy (fun a => nk "_copy_from" (ptyCopy a)) := refutedBy ptyCopy_iff ptC ptyW
-theorem ptyCopy_wrong2 : ¬Law PtyCopy (fun a => sk "ensure_distinct_paths" (ptyCopy a)) := refutedBy ptyCopy_iff ptC ptyW
-/-- Not a new path -/
-theorem ptyCopy_wrong3 : ¬Law PtyCopy (fun a => andV a.target (ptyCopy a)) := refutedBy ptyCopy_iff ptC ptyW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

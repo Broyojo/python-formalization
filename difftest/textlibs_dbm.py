@@ -378,9 +378,17 @@ lite("dbsIter", through, weight=5)
 lite("dbsClose", B.close, weight=2)
 
 
+class View(C.Each):
+    """A KeysView: list() asks it for its length behind its iterator"""
+    __len__ = lambda self: self.w.call("len", (self,), {}, r_(0, 1, 2, 5), [TypeError, TypeError, ValueError, L.error, StopIteration])
+
+
+View.__name__ = View.__qualname__ = "AnObject"
+
+
 class Under:
     """The class that keys() asks with super()"""
-    keys = lambda self: self.w.call("MutableMapping.keys", (self,), {}, r_(keys, keys, keys, None, 5), [RuntimeError])
+    keys = lambda self: self.w.call("MutableMapping.keys", (self,), {}, r_(*[lambda w: View(w, key)] * 12, lambda w: r if type(r := keys(w)) is not C.Each else View(w, key), None, 5), [RuntimeError])
 
 
 UNDER = type("Under", (type("Base", (), {"keys": Under.keys}),), {})

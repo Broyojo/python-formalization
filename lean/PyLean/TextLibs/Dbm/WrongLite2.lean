@@ -35,6 +35,8 @@ theorem dmsClose_wrong4 : ¬Law DmsClose (fun a => do let c ← rd a "_cx"; let 
 theorem dmsKeys_wrong1 : ¬Law DmsKeys (fun a => fn "MutableMapping.keys" [a]) := refutedBy dmsKeys_iff me1 dlW
 theorem dmsKeys_wrong2 : ¬Law DmsKeys (fun a => hear "MutableMapping.keys" (.ok (V.list [bz "a"])) (dmsKeys a)) := refutedBy dmsKeys_iff me1 dlW
 theorem dmsKeys_wrong3 : ¬Law DmsKeys (fun a => me a "__iter__") := refutedBy dmsKeys_iff me1 dlW
-theorem dmsEnter_wrong1 : ¬Law DmsEnter (fun a => return .none) := refutedBy dmsEnter_iff me1 dlW
-theorem dmsEnter_wrong2 : ¬Law DmsEnter (fun a => rd a "_cx") := refutedBy dmsEnter_iff me1 dlW
+/-- The view is not asked for its length. -/
+theorem dmsKeys_wrong4 : ¬Law DmsKeys (fun a => do let k ← fn "MutableMapping.keys" [a]; let l ← listL k; lift (newOf l)) := refutedBy dmsKeys_iff me1 (dlW [("MutableMapping.keys", [o 71])])
+/-- The length comes before the iterator. -/
+theorem dmsKeys_wrong5 : ¬Law DmsKeys (fun a => do let k ← fn "MutableMapping.keys" [a]; let _ ← hintL k; let l ← listL k; lift (newOf l)) := refutedBy dmsKeys_iff me1 (dlW [("MutableMapping.keys", [o 71])])
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

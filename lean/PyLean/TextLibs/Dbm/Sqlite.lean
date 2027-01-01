@@ -180,11 +180,23 @@ def dmsClose (o : V) : L V := do let c ← rd o "_cx"; let b ← lift (truthM c)
 def DmsClose (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_cx" w s y fun c s => Truth c w s y fun b s => (b = true → ReadP o "_cx" w s y fun c s => MethK c "close" [] [] w s y fun _ s => Put o "_cx" .none w s y fun s => y = (.ok (V.none), s)) ∧ (¬b = true → y = (.ok (V.none), s))
 theorem dmsClose_iff {o w s y} : DmsClose o w s y ↔ Gives (dmsClose o) w s y := by
   unfold DmsClose dmsClose; exact step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => gives_pure) (gives_pure)
+/-! ### `list(v)`, with the question for the length (Objects/listobject.c:1300-1315, Objects/abstract.c:95-117) -/
+/-- len(v) as a hint for the room of the list: its number changes nothing, and a TypeError is passed over. -/
+def hintL (v : V) : L V := do match ← tryL (α := V) (do let n ← lift (lenZ v); return .int n) ["TypeError"] with | .inl _e => (return V.none) | .inr x => (return x)
+def HintL (v : V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => LenZ v w s z' fun n s => z' = (.ok (.int n), s)) ["TypeError"] y (fun _e s => y = (.ok (V.none), s)) (fun x s => y = (.ok (x), s))
+theorem hintL_iff {v w s y} : HintL v w s y ↔ Gives (hintL v) w s y := by
+  unfold HintL hintL; exact caught_iff (fun _ => step_iff (fun _ h => lenZ_iff h) fun _ _ => gives_pure) (fun _ _ => gives_pure) (fun _ _ => gives_pure)
+/-- `list(v)`: the iterator of v is made, then v is asked for its length, and then the iterator for one member after the other. -/
+def listH (v : V) : L (List V) := do let q ← lift (srcM v); let _ ← hintL v; loop (forTurn fun l x => return l ++ [x]) (q, [])
+def ListH {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : List V → S → Prop) : Prop := Source v w s y fun q s => Behind (HintL v w s) y fun _ s => Behind (Runs (ForTurn (fun l x s r => r = (.ok (l ++ [x]), s)) w) (q, []) s) y K
+theorem listH_iff {β : Type} {v} {k : List V → L β} {w s y K} (h : ∀ v s, K v s ↔ Gives (k v) w s y) : ListH v w s y K ↔ Gives (listH v >>= k) w s y := by
+  unfold ListH listH; rw [bind_bind]; refine step_iff (fun _ h => source_iff h) fun q s => ?_
+  rw [bind_bind]; exact behind_iff (fun _ => hintL_iff) fun _ _ => behind_iff (fun _ => gives_loop (forTurn_iff (b := fun (l : List V) x => return l ++ [x]) fun _ _ _ _ => gives_pure)) h
 /-- keys() (:121-122) -/
-def dmsKeys (o : V) : L V := do let k ← fn "MutableMapping.keys" [o] []; let l ← listL k; lift (newOf l) >>= fun v => return v
-def DmsKeys (o : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "MutableMapping.keys" [o] s []) y fun k s => ListOf k w s y fun l s => NewOf l s y fun v s => y = (.ok (v), s)
+def dmsKeys (o : V) : L V := do let k ← fn "MutableMapping.keys" [o] []; let l ← listH k; lift (newOf l) >>= fun v => return v
+def DmsKeys (o : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "MutableMapping.keys" [o] s []) y fun k s => ListH k w s y fun l s => NewOf l s y fun v s => y = (.ok (v), s)
 theorem dmsKeys_iff {o w s y} : DmsKeys o w s y ↔ Gives (dmsKeys o) w s y := by
-  unfold DmsKeys dmsKeys; exact step_iff (fun _ h => on_iff h) fun _ _ => listOf_iff fun _ _ => step_iff (fun _ h => newOf_iff h) fun _ _ => gives_pure
+  unfold DmsKeys dmsKeys; exact step_iff (fun _ h => on_iff h) fun _ _ => listH_iff fun _ _ => step_iff (fun _ h => newOf_iff h) fun _ _ => gives_pure
 /-- __enter__() (:124-125), whose body is constant -/
 def dmsEnter (o : V) : L V := return o
 def DmsEnter (o : V) (_ : World) (s : S) (y : R V) : Prop := y = (.ok (o), s)

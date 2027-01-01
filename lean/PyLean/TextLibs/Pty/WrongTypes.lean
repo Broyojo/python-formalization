@@ -15,7 +15,7 @@ def ptyW (r : List (String × List A) := []) (x : List (String × A) := []) : Wo
   (r ++ [("vfspath", [.ok (st "/a/b.tar.gz")]), ("split", [duo "/a" "b.tar.gz", duo "/" "a", duo "/" ""]), ("splitext", [duo "b.tar" ".gz", duo "b" ".tar", duo "b" ""]), ("with_segments", [o 20, o 21]), ("with_name", [o 22]), ("exists", [no]), ("iterdir", [o 30]), ("iter", [o 31, o 34]), ("next", [o 32, o 33, oops "StopIteration"]), ("==", [no]), ("in", [yes]),
   ("is_relative_to", [no, yes]), ("len", [.ok (.int 2)]), ("normcase", [.ok (st "Aa")]), ("_PathGlobber", [o 40]), ("compile", [o 41]), ("vfsopen", [o 42, o 43]), ("with", [o 44, o 45]), ("read", [.ok (bz "ab")]), ("write", [.ok (.int 2)]), ("text_encoding", [.ok (st "locale")]), ("selector", [o 46]), ("joinpath", [o 47, o 48, o 49]), ("is_dir", [yes, no]),
   ("yield", [.ok (V.list [st "d"])]), ("/", [o 50]), ("copy", [o 51]), ("repr", [.ok (st "P")]), ("memoryview", [o 52]), ("readlink", [o 53]), ("is_symlink", [yes])])
-def ptR : PtyRelBy := ⟨me1, .obj 69, some (.bool true)⟩
+def ptR : PtyRelBy := ⟨me1, .obj 69, some (.bool true), cs "_PathParents"⟩
 def ptT : PtyTextBy := ⟨me1, none, none, none⟩
 def ptG : PtyGlobBy := ⟨me1, st "a/b.tar.gz", none⟩
 /-- The pattern a/*.py -/

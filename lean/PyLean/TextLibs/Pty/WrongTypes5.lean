@@ -7,6 +7,9 @@ namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
 open PyLean PyLean.CoreLibs.Cli Pr
 open PyLean.TextLibs.Bd (T)
 
+theorem ptyCopy_wrong2 : ¬Law PtyCopy (fun a => sk "ensure_distinct_paths" (ptyCopy a)) := refutedBy ptyCopy_iff ptC ptyW
+/-- Not a new path -/
+theorem ptyCopy_wrong3 : ¬Law PtyCopy (fun a => andV a.target (ptyCopy a)) := refutedBy ptyCopy_iff ptC ptyW
 theorem ptyCopy_wrong4 : ¬Law PtyCopy (fun a => argF "ensure_distinct_paths" (·.reverse) (ptyCopy a)) := refutedBy ptyCopy_iff ptC ptyW
 theorem ptyCopyInto_wrong1 : ¬Law PtyCopyInto (fun a => nk "copy" (ptyCopyInto a)) := refutedBy ptyCopyInto_iff ptC ptyW
 theorem ptyCopyInto_wrong2 : ¬Law PtyCopyInto (fun a => me a.self "copy" [a.target] a.kw) := refutedBy ptyCopyInto_iff ptC ptyW

@@ -29,12 +29,12 @@ theorem ptyRel_wrong4 : ¬Law PtyRel (fun a => passL "ValueError" (ptyRel a)) :=
 theorem ptyRel_wrong5 : ¬Law PtyRel (fun a => passL "ValueError" (ptyRel a)) := refutedBy ptyRel_iff ptR (ptyW [] [("name", .ok (st ".."))])
 theorem ptyRel_wrong6 : ¬Law PtyRel (fun a => passL "ValueError" (ptyRel a)) := refutedBy ptyRel_iff ptR (ptyW [("is_relative_to", [no])])
 theorem ptyRel_wrong7 : ¬Law PtyRel (fun a => hear "is_relative_to" yes (ptyRel a)) := refutedBy ptyRel_iff ptR ptyW
+theorem ptyRel_wrong8 : ¬Law PtyRel (fun a => passL "TypeError" (ptyRel a)) := refutedBy ptyRel_iff ptR (ptyW [] [("parents", o 71)])
+/-- Another name in the text -/
+theorem ptyRel_wrong9 : ¬Law PtyRel (fun a => ptyRel { a with kind := cs "object" }) := refutedBy ptyRel_iff ptR (ptyW [] [("parents", o 71)])
 theorem ptyWithin_wrong1 : ¬Law PtyWithin (fun a => lift (eqZ a.2 a.1)) := refutedBy ptyWithin_iff (me1, .obj 69) (ptyW [] [("parents", o 72)])
 theorem ptyWithin_wrong2 : ¬Law PtyWithin (fun a => do let p ← rd a.1 "parents"; let b ← lift (inM a.2 p); return .bool b) := refutedBy ptyWithin_iff (me1, .obj 69) (ptyW [] [("parents", o 72)])
 theorem ptyWithin_wrong3 : ¬Law PtyWithin (fun a => hear "in" no (ptyWithin a)) := refutedBy ptyWithin_iff (me1, .obj 69) (ptyW [] [("parents", o 72)])
 theorem ptyWithin_wrong4 : ¬Law PtyWithin (fun a => andV (.bool true) (ptyWithin a)) := refutedBy ptyWithin_iff (me1, .obj 69) (ptyW [("==", [o 73])])
 theorem ptyWithin_wrong5 : ¬Law PtyWithin (fun a => do let _ ← ptyWithin a; return .bool false) := refutedBy ptyWithin_iff (me1, .obj 70) ptyW
-/-- Then ** is one part. -/
-theorem ptyMatch_wrong1 : ¬Law PtyMatch (fun a => nk "_PathGlobber" (ptyMatch a)) := refutedBy ptyMatch_iff (me1, st "*.py") ptyW
-theorem ptyMatch_wrong2 : ¬Law PtyMatch (fun a => nk "compile" (ptyMatch a)) := refutedBy ptyMatch_iff (me1, st "*.py") ptyW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
