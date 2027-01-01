@@ -1,0 +1,67 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/sslproto.py	47	_create_transport_context	FAITHFUL	yes	yes	yes	Branches, text, the call without arguments and check_hostname only for a name that is not true are fixed; seen on 3.15.2.
+Lib/asyncio/sslproto.py	61	add_flowcontrol_defaults	FAITHFUL	yes	yes	yes	Arithmetic, chained comparison, refusal text and the pair agree with 3.15.2 on 23 pairs (None, 0, negative, float, inf, nan, bool, text, tuple, bytes, more than 4300 digits).
+Lib/asyncio/sslproto.py	88	_SSLProtocolTransport.__init__	FAITHFUL	yes	yes	yes	The three stores with their values and order.
+Lib/asyncio/sslproto.py	93	_SSLProtocolTransport.get_extra_info	FAITHFUL	yes	yes	yes	Name and default, None when left out, go to the protocol and its answer comes back.
+Lib/asyncio/sslproto.py	97	_SSLProtocolTransport.set_protocol	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	100	_SSLProtocolTransport.get_protocol	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	103	_SSLProtocolTransport.is_closing	FAITHFUL	yes	yes	yes	The value of the `or` itself, with the second part asked only when _closed is not true.
+Lib/asyncio/sslproto.py	106	_SSLProtocolTransport.close	FAITHFUL	yes	yes	yes	Both branches: flag before the shutdown, and the second call drops the protocol; seen on 3.15.2.
+Lib/asyncio/sslproto.py	120	_SSLProtocolTransport.__del__	FAITHFUL	yes	yes	yes	Flag, text, category and no source, for the default module and for a given one; seen on 3.15.2.
+Lib/asyncio/sslproto.py	127	_SSLProtocolTransport.is_reading	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	130	_SSLProtocolTransport.pause_reading	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	138	_SSLProtocolTransport.resume_reading	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	146	_SSLProtocolTransport.set_write_buffer_limits	FAITHFUL	yes	yes	yes	Both defaults, high before low, then the control call of the same flow on the protocol.
+Lib/asyncio/sslproto.py	168	_SSLProtocolTransport.get_write_buffer_limits	FAITHFUL	yes	yes	yes	The pair of the right two attributes, the low one first.
+Lib/asyncio/sslproto.py	172	_SSLProtocolTransport.get_write_buffer_size	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	176	_SSLProtocolTransport.set_read_buffer_limits	FAITHFUL	yes	yes	yes	Both defaults, high before low, then the control call of the same flow on the protocol.
+Lib/asyncio/sslproto.py	198	_SSLProtocolTransport.get_read_buffer_limits	FAITHFUL	yes	yes	yes	The pair of the right two attributes, the low one first.
+Lib/asyncio/sslproto.py	202	_SSLProtocolTransport.get_read_buffer_size	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	207	_SSLProtocolTransport._protocol_paused	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	211	_SSLProtocolTransport.write	FAITHFUL	yes	yes	yes	Type refusal with the class name, nothing for empty data, else a tuple of the same object; seen for bytes, memoryview, text, None, int and list.
+Lib/asyncio/sslproto.py	224	_SSLProtocolTransport.writelines	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	232	_SSLProtocolTransport.write_eof	FAITHFUL	yes	yes	yes	Constant body: exact outcome, self not looked at, nothing changed.
+Lib/asyncio/sslproto.py	239	_SSLProtocolTransport.can_write_eof	FAITHFUL	yes	yes	yes	Constant body: exact outcome, self not looked at, nothing changed.
+Lib/asyncio/sslproto.py	243	_SSLProtocolTransport.abort	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	252	_SSLProtocolTransport._force_close	FAITHFUL	yes	yes	yes	The flag first, then _abort(exc) unless the protocol is gone.
+Lib/asyncio/sslproto.py	257	_SSLProtocolTransport._test__append_write_backlog	FAITHFUL	yes	yes	yes	append, then the size goes up by len(data).
+Lib/asyncio/sslproto.py	270	SSLProtocol.__init__	HOLLOW	yes	no	yes	The law mirrors the body, but the English says "the three flags of paused flows" are set to False while the body (and the law) sets four: _ssl_writing_paused, _app_reading_paused, _ssl_reading_paused, _app_writing_paused.
+Lib/asyncio/sslproto.py	353	SSLProtocol._set_app_protocol	FAITHFUL	yes	yes	yes	hasattr before isinstance, the two bound methods and the flag in each branch.
+Lib/asyncio/sslproto.py	364	SSLProtocol._wakeup_waiter	FAITHFUL	yes	yes	yes	None, cancelled, result and exception are told apart, and the waiter stays when one of the calls raises.
+Lib/asyncio/sslproto.py	374	SSLProtocol._get_app_transport	FAITHFUL	yes	yes	yes	Made once with loop and self, text of the second making, and the attribute is read once more for the answer.
+Lib/asyncio/sslproto.py	382	SSLProtocol._is_transport_closing	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	429	SSLProtocol.get_buffer	FAITHFUL	yes	yes	yes	The size wanted, the growth and the view that is not cut are fixed, with the comparisons computed.
+Lib/asyncio/sslproto.py	488	SSLProtocol._get_extra_info	FAITHFUL	yes	yes	yes	The dict first, then default or the transport below with name and default.
+Lib/asyncio/sslproto.py	496	SSLProtocol._set_state	FAITHFUL	yes	yes	yes	Exactly the allowed pairs pass and each other one is the RuntimeError with both member names; the text was seen on 3.15.2.
+Lib/asyncio/sslproto.py	831	SSLProtocol._control_app_writing	FAITHFUL	yes	yes	yes	Both limits, flag before call, the exceptions that pass, and the whole dict for the handler agree with the body.
+Lib/asyncio/sslproto.py	860	SSLProtocol._get_write_buffer_size	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	863	SSLProtocol._set_write_buffer_limits	FAITHFUL	yes	yes	yes	The pair of add_flowcontrol_defaults with the right kb, both defaults, and high and low in the right attributes.
+Lib/asyncio/sslproto.py	871	SSLProtocol._pause_reading	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	874	SSLProtocol._resume_reading	FAITHFUL	yes	yes	yes	Flag, planned function and, by its own conjunct, what that function does in each state.
+Lib/asyncio/sslproto.py	889	SSLProtocol._control_ssl_reading	FAITHFUL	yes	yes	yes	Both limits, flag before call, and exceptions of the transport go on.
+Lib/asyncio/sslproto.py	898	SSLProtocol._set_read_buffer_limits	FAITHFUL	yes	yes	yes	The pair of add_flowcontrol_defaults with the right kb, both defaults, and high and low in the right attributes.
+Lib/asyncio/sslproto.py	904	SSLProtocol._get_read_buffer_size	FAITHFUL	yes	yes	yes	One delegated call, read or store: the exact name, arguments, order and answer are fixed.
+Lib/asyncio/sslproto.py	909	SSLProtocol.pause_writing	FAITHFUL	yes	yes	yes	The assertion and the flag.
+Lib/asyncio/sslproto.py	916	SSLProtocol.resume_writing	FAITHFUL	yes	yes	yes	The assertion, the flag, then _process_outgoing().
+Lib/asyncio/sslproto.py	385	SSLProtocol.connection_made	FAITHFUL	yes	yes	yes	The store comes before _start_handshake() in mirror, law and English, and its failure paths are fixed.
+Lib/asyncio/sslproto.py	393	SSLProtocol.connection_lost	FAITHFUL	yes	yes	yes	The iff law fixes order, count, _closed, whom call_soon tells with exc, the silent DO_HANDSHAKE case, dropped references, waiter and both handles; all ten state and exc cases agreed on 3.15.2.
+Lib/asyncio/sslproto.py	438	SSLProtocol.buffer_updated	FAITHFUL	yes	yes	yes	The slice [:nbytes], the write and the four states, each read again, are in the law, and another state does nothing.
+Lib/asyncio/sslproto.py	453	SSLProtocol.eof_received	FAITHFUL	yes	yes	yes	All five states, the True for paused reading, the debug line and close() for an Exception only are in the law; handshake, WRAPPED and paused reading agreed when run.
+Lib/asyncio/sslproto.py	536	SSLProtocol._start_handshake	FAITHFUL	yes	yes	yes	Debug line and time, or None, the state, call_later with its two arguments, the kept handle and the order are fixed.
+Lib/asyncio/sslproto.py	552	SSLProtocol._check_handshake_timeout	FAITHFUL	yes	yes	yes	Only DO_HANDSHAKE acts, with the class and the full text around format() of the timeout.
+Lib/asyncio/sslproto.py	561	SSLProtocol._do_handshake	FAITHFUL	yes	yes	yes	SSLAgainErrors, other SSLErrors, success and passing exceptions are four separate outcomes, with the handled exception in the log.
+Lib/asyncio/sslproto.py	571	SSLProtocol._on_handshake_complete	FAITHFUL	yes	yes	yes	Handle, state, both failure texts, waiter, debug time, the four extra keys, connection_made only in STATE_INIT and the final read are fixed in order.
+Lib/asyncio/sslproto.py	612	SSLProtocol._start_shutdown	FAITHFUL	yes	yes	yes	Three silent states, _closed, the abort in DO_HANDSHAKE and state, timer and flush in order are in the law.
+Lib/asyncio/sslproto.py	633	SSLProtocol._check_shutdown_timeout	FAITHFUL	yes	yes	yes	FLUSHING and SHUTDOWN only, and _force_close gets a TimeoutError with its exact text.
+Lib/asyncio/sslproto.py	643	SSLProtocol._do_flush	FAITHFUL	yes	yes	yes	The three calls and their order are fixed, and an exception of any one ends it.
+Lib/asyncio/sslproto.py	648	SSLProtocol._do_shutdown	FAITHFUL	yes	yes	yes	unwrap() is left out after end of file, and again, error and done each have their own calls in order.
+Lib/asyncio/sslproto.py	661	SSLProtocol._on_shutdown_complete	FAITHFUL	yes	yes	yes	The 3.15 body: the timer is cancelled only for an error, else kept or made, and close is planned by call_soon.
+Lib/asyncio/sslproto.py	679	SSLProtocol._abort	FAITHFUL	yes	yes	yes	The state is set first, and _force_close(exc) is called unless the transport is None.
+Lib/asyncio/sslproto.py	686	SSLProtocol._write_appdata	FAITHFUL	yes	yes	yes	The warning at _conn_lost >= 5 before the count, the dropped data, the loop with its failures and the guarded _do_write() are fixed; seven late writes agreed.
+Lib/asyncio/sslproto.py	710	SSLProtocol._do_write	FAITHFUL	yes	yes	yes	Whole and partial writes, the rest that stays first, the size and the two ends of the loop are computed in the law and agreed when run.
+Lib/asyncio/sslproto.py	726	SSLProtocol._process_outgoing	FAITHFUL	yes	yes	yes	The paused flag, the read, no empty write and the control call in each case are fixed.
+Lib/asyncio/sslproto.py	735	SSLProtocol._do_read	FAITHFUL	yes	yes	yes	The two states, the paused flag, the choice of reader and writer, _control_ssl_reading() in each case and the fatal text are fixed.
+Lib/asyncio/sslproto.py	757	SSLProtocol._do_read__buffered	FAITHFUL	yes	yes	yes	Offsets, counts, the full buffer, a buffer of length 0 and again-errors are computed, and the bytearray loss is stated in the English and follows from the computed slice.
+Lib/asyncio/sslproto.py	786	SSLProtocol._do_read__copied	FAITHFUL	yes	yes	yes	No, one and several pieces, their joining in order, the last chunk and what is lost after another exception are in the law.
+Lib/asyncio/sslproto.py	816	SSLProtocol._call_eof_received	FAITHFUL	yes	yes	yes	Only STATE_CON_MADE acts; the warning, the two exits that pass and the fatal text for all others, CancelledError too, are fixed.
+Lib/asyncio/sslproto.py	924	SSLProtocol._fatal_error	FAITHFUL	yes	yes	yes	The close, the OSError, CancelledError and other branches, the dict, the message default and the second read of _transport are fixed.

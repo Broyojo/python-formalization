@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/__main__.py	26	AsyncIOInteractiveConsole.__init__	FAITHFUL	yes	yes	yes	Arguments of super, the single flag bit with the others kept, loop and the copied context are fixed in order.
+Lib/asyncio/__main__.py	33	AsyncIOInteractiveConsole.runcode	FAITHFUL	yes	yes	yes	runcode and its callback are both mirrored with every except clause, the global variables, contexts, chaining and the returned marker.
+Lib/asyncio/__main__.py	88	REPLThread.run	FAITHFUL	yes	yes	yes	Banner, startup file with its failures, ps1, theme, both consoles, return_code and the finally with its own failures are fixed in order.
+Lib/asyncio/__main__.py	148	REPLThread.interrupt	FAITHFUL	yes	yes	yes	The early return, the import, the call and the second reading of threading_hook before add('') are fixed.

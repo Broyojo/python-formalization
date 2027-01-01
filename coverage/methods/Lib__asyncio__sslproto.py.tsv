@@ -1,67 +1,67 @@
 file	line	endline	name	signature	status	entry	note
-Lib/asyncio/sslproto.py	47	58	_create_transport_context	_create_transport_context(server_side, server_hostname)	todo	aiossl-module	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	61	79	add_flowcontrol_defaults	add_flowcontrol_defaults(high, low, kb)	todo	aiossl-module	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	88	91	_SSLProtocolTransport.__init__	__init__(self, loop, ssl_protocol)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	93	95	_SSLProtocolTransport.get_extra_info	get_extra_info(self, name, default=None)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	97	98	_SSLProtocolTransport.set_protocol	set_protocol(self, protocol)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	100	101	_SSLProtocolTransport.get_protocol	get_protocol(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	103	104	_SSLProtocolTransport.is_closing	is_closing(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	106	118	_SSLProtocolTransport.close	close(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	120	125	_SSLProtocolTransport.__del__	__del__(self, _warnings=warnings)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	127	128	_SSLProtocolTransport.is_reading	is_reading(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	130	136	_SSLProtocolTransport.pause_reading	pause_reading(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	138	144	_SSLProtocolTransport.resume_reading	resume_reading(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	146	166	_SSLProtocolTransport.set_write_buffer_limits	set_write_buffer_limits(self, high=None, low=None)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	168	170	_SSLProtocolTransport.get_write_buffer_limits	get_write_buffer_limits(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	172	174	_SSLProtocolTransport.get_write_buffer_size	get_write_buffer_size(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	176	196	_SSLProtocolTransport.set_read_buffer_limits	set_read_buffer_limits(self, high=None, low=None)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	198	200	_SSLProtocolTransport.get_read_buffer_limits	get_read_buffer_limits(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	202	204	_SSLProtocolTransport.get_read_buffer_size	get_read_buffer_size(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	207	209	_SSLProtocolTransport._protocol_paused	_protocol_paused(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	211	222	_SSLProtocolTransport.write	write(self, data)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	224	230	_SSLProtocolTransport.writelines	writelines(self, list_of_data)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	232	237	_SSLProtocolTransport.write_eof	write_eof(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	239	241	_SSLProtocolTransport.can_write_eof	can_write_eof(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	243	250	_SSLProtocolTransport.abort	abort(self)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	252	255	_SSLProtocolTransport._force_close	_force_close(self, exc)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	257	260	_SSLProtocolTransport._test__append_write_backlog	_test__append_write_backlog(self, data)	todo	aiossl-transport	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	270	351	SSLProtocol.__init__	__init__(self, loop, app_protocol, sslcontext, waiter, server_side=False, server_hostname=None, call_connection_made=True, ssl_handshake_timeout=None, ssl_shutdown_timeout=None)	todo	aiossl-state	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	353	362	SSLProtocol._set_app_protocol	_set_app_protocol(self, app_protocol)	todo	aiossl-state	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	364	372	SSLProtocol._wakeup_waiter	_wakeup_waiter(self, exc=None)	todo	aiossl-state	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	374	380	SSLProtocol._get_app_transport	_get_app_transport(self)	todo	aiossl-state	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	382	383	SSLProtocol._is_transport_closing	_is_transport_closing(self)	todo	aiossl-state	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	385	391	SSLProtocol.connection_made	connection_made(self, transport)	todo	aiossl-connection	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	393	427	SSLProtocol.connection_lost	connection_lost(self, exc)	todo	aiossl-connection	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	429	436	SSLProtocol.get_buffer	get_buffer(self, n)	todo	aiossl-state	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	438	451	SSLProtocol.buffer_updated	buffer_updated(self, nbytes)	todo	aiossl-connection	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	453	486	SSLProtocol.eof_received	eof_received(self)	todo	aiossl-connection	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	488	494	SSLProtocol._get_extra_info	_get_extra_info(self, name, default=None)	todo	aiossl-state	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	496	532	SSLProtocol._set_state	_set_state(self, new_state)	todo	aiossl-state	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	536	550	SSLProtocol._start_handshake	_start_handshake(self)	todo	aiossl-handshake	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	552	559	SSLProtocol._check_handshake_timeout	_check_handshake_timeout(self)	todo	aiossl-handshake	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	561	569	SSLProtocol._do_handshake	_do_handshake(self)	todo	aiossl-handshake	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	571	608	SSLProtocol._on_handshake_complete	_on_handshake_complete(self, handshake_exc)	todo	aiossl-handshake	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	612	631	SSLProtocol._start_shutdown	_start_shutdown(self)	todo	aiossl-shutdown	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	633	641	SSLProtocol._check_shutdown_timeout	_check_shutdown_timeout(self)	todo	aiossl-shutdown	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	643	646	SSLProtocol._do_flush	_do_flush(self)	todo	aiossl-shutdown	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	648	659	SSLProtocol._do_shutdown	_do_shutdown(self)	todo	aiossl-shutdown	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	661	677	SSLProtocol._on_shutdown_complete	_on_shutdown_complete(self, shutdown_exc)	todo	aiossl-shutdown	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	679	682	SSLProtocol._abort	_abort(self, exc)	todo	aiossl-shutdown	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	686	708	SSLProtocol._write_appdata	_write_appdata(self, list_of_data)	todo	aiossl-data	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	710	724	SSLProtocol._do_write	_do_write(self)	todo	aiossl-data	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	726	731	SSLProtocol._process_outgoing	_process_outgoing(self)	todo	aiossl-data	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	735	755	SSLProtocol._do_read	_do_read(self)	todo	aiossl-data	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	757	784	SSLProtocol._do_read__buffered	_do_read__buffered(self)	todo	aiossl-data	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	786	814	SSLProtocol._do_read__copied	_do_read__copied(self)	todo	aiossl-data	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	816	827	SSLProtocol._call_eof_received	_call_eof_received(self)	todo	aiossl-data	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	831	858	SSLProtocol._control_app_writing	_control_app_writing(self)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	860	861	SSLProtocol._get_write_buffer_size	_get_write_buffer_size(self)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	863	867	SSLProtocol._set_write_buffer_limits	_set_write_buffer_limits(self, high=None, low=None)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	871	872	SSLProtocol._pause_reading	_pause_reading(self)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	874	885	SSLProtocol._resume_reading	_resume_reading(self)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	889	896	SSLProtocol._control_ssl_reading	_control_ssl_reading(self)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	898	902	SSLProtocol._set_read_buffer_limits	_set_read_buffer_limits(self, high=None, low=None)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	904	905	SSLProtocol._get_read_buffer_size	_get_read_buffer_size(self)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	909	914	SSLProtocol.pause_writing	pause_writing(self)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	916	922	SSLProtocol.resume_writing	resume_writing(self)	todo	aiossl-flow	awaiting re-review: new model of 2027-01-01
-Lib/asyncio/sslproto.py	924	937	SSLProtocol._fatal_error	_fatal_error(self, exc, message='Fatal error on transport')	todo	aiossl-connection	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/sslproto.py	47	58	_create_transport_context	_create_transport_context(server_side, server_hostname)	modelled	aiossl-module	
+Lib/asyncio/sslproto.py	61	79	add_flowcontrol_defaults	add_flowcontrol_defaults(high, low, kb)	modelled	aiossl-module	
+Lib/asyncio/sslproto.py	88	91	_SSLProtocolTransport.__init__	__init__(self, loop, ssl_protocol)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	93	95	_SSLProtocolTransport.get_extra_info	get_extra_info(self, name, default=None)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	97	98	_SSLProtocolTransport.set_protocol	set_protocol(self, protocol)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	100	101	_SSLProtocolTransport.get_protocol	get_protocol(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	103	104	_SSLProtocolTransport.is_closing	is_closing(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	106	118	_SSLProtocolTransport.close	close(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	120	125	_SSLProtocolTransport.__del__	__del__(self, _warnings=warnings)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	127	128	_SSLProtocolTransport.is_reading	is_reading(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	130	136	_SSLProtocolTransport.pause_reading	pause_reading(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	138	144	_SSLProtocolTransport.resume_reading	resume_reading(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	146	166	_SSLProtocolTransport.set_write_buffer_limits	set_write_buffer_limits(self, high=None, low=None)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	168	170	_SSLProtocolTransport.get_write_buffer_limits	get_write_buffer_limits(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	172	174	_SSLProtocolTransport.get_write_buffer_size	get_write_buffer_size(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	176	196	_SSLProtocolTransport.set_read_buffer_limits	set_read_buffer_limits(self, high=None, low=None)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	198	200	_SSLProtocolTransport.get_read_buffer_limits	get_read_buffer_limits(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	202	204	_SSLProtocolTransport.get_read_buffer_size	get_read_buffer_size(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	207	209	_SSLProtocolTransport._protocol_paused	_protocol_paused(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	211	222	_SSLProtocolTransport.write	write(self, data)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	224	230	_SSLProtocolTransport.writelines	writelines(self, list_of_data)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	232	237	_SSLProtocolTransport.write_eof	write_eof(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	239	241	_SSLProtocolTransport.can_write_eof	can_write_eof(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	243	250	_SSLProtocolTransport.abort	abort(self)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	252	255	_SSLProtocolTransport._force_close	_force_close(self, exc)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	257	260	_SSLProtocolTransport._test__append_write_backlog	_test__append_write_backlog(self, data)	modelled	aiossl-transport	
+Lib/asyncio/sslproto.py	270	351	SSLProtocol.__init__	__init__(self, loop, app_protocol, sslcontext, waiter, server_side=False, server_hostname=None, call_connection_made=True, ssl_handshake_timeout=None, ssl_shutdown_timeout=None)	todo		withdrawn: The law mirrors the body, but the English says "the three flags of paused flows" are set to False while the body (and the law) sets four: _ssl_writing_paused, _app_reading_paused, _ssl_reading_paused, _app_writing_paused.; entries were aiossl-state
+Lib/asyncio/sslproto.py	353	362	SSLProtocol._set_app_protocol	_set_app_protocol(self, app_protocol)	modelled	aiossl-state	
+Lib/asyncio/sslproto.py	364	372	SSLProtocol._wakeup_waiter	_wakeup_waiter(self, exc=None)	modelled	aiossl-state	
+Lib/asyncio/sslproto.py	374	380	SSLProtocol._get_app_transport	_get_app_transport(self)	modelled	aiossl-state	
+Lib/asyncio/sslproto.py	382	383	SSLProtocol._is_transport_closing	_is_transport_closing(self)	modelled	aiossl-state	
+Lib/asyncio/sslproto.py	385	391	SSLProtocol.connection_made	connection_made(self, transport)	modelled	aiossl-connection	
+Lib/asyncio/sslproto.py	393	427	SSLProtocol.connection_lost	connection_lost(self, exc)	modelled	aiossl-connection	
+Lib/asyncio/sslproto.py	429	436	SSLProtocol.get_buffer	get_buffer(self, n)	modelled	aiossl-state	
+Lib/asyncio/sslproto.py	438	451	SSLProtocol.buffer_updated	buffer_updated(self, nbytes)	modelled	aiossl-connection	
+Lib/asyncio/sslproto.py	453	486	SSLProtocol.eof_received	eof_received(self)	modelled	aiossl-connection	
+Lib/asyncio/sslproto.py	488	494	SSLProtocol._get_extra_info	_get_extra_info(self, name, default=None)	modelled	aiossl-state	
+Lib/asyncio/sslproto.py	496	532	SSLProtocol._set_state	_set_state(self, new_state)	modelled	aiossl-state	
+Lib/asyncio/sslproto.py	536	550	SSLProtocol._start_handshake	_start_handshake(self)	modelled	aiossl-handshake	
+Lib/asyncio/sslproto.py	552	559	SSLProtocol._check_handshake_timeout	_check_handshake_timeout(self)	modelled	aiossl-handshake	
+Lib/asyncio/sslproto.py	561	569	SSLProtocol._do_handshake	_do_handshake(self)	modelled	aiossl-handshake	
+Lib/asyncio/sslproto.py	571	608	SSLProtocol._on_handshake_complete	_on_handshake_complete(self, handshake_exc)	modelled	aiossl-handshake	
+Lib/asyncio/sslproto.py	612	631	SSLProtocol._start_shutdown	_start_shutdown(self)	modelled	aiossl-shutdown	
+Lib/asyncio/sslproto.py	633	641	SSLProtocol._check_shutdown_timeout	_check_shutdown_timeout(self)	modelled	aiossl-shutdown	
+Lib/asyncio/sslproto.py	643	646	SSLProtocol._do_flush	_do_flush(self)	modelled	aiossl-shutdown	
+Lib/asyncio/sslproto.py	648	659	SSLProtocol._do_shutdown	_do_shutdown(self)	modelled	aiossl-shutdown	
+Lib/asyncio/sslproto.py	661	677	SSLProtocol._on_shutdown_complete	_on_shutdown_complete(self, shutdown_exc)	modelled	aiossl-shutdown	
+Lib/asyncio/sslproto.py	679	682	SSLProtocol._abort	_abort(self, exc)	modelled	aiossl-shutdown	
+Lib/asyncio/sslproto.py	686	708	SSLProtocol._write_appdata	_write_appdata(self, list_of_data)	modelled	aiossl-data	
+Lib/asyncio/sslproto.py	710	724	SSLProtocol._do_write	_do_write(self)	modelled	aiossl-data	
+Lib/asyncio/sslproto.py	726	731	SSLProtocol._process_outgoing	_process_outgoing(self)	modelled	aiossl-data	
+Lib/asyncio/sslproto.py	735	755	SSLProtocol._do_read	_do_read(self)	modelled	aiossl-data	
+Lib/asyncio/sslproto.py	757	784	SSLProtocol._do_read__buffered	_do_read__buffered(self)	modelled	aiossl-data	
+Lib/asyncio/sslproto.py	786	814	SSLProtocol._do_read__copied	_do_read__copied(self)	modelled	aiossl-data	
+Lib/asyncio/sslproto.py	816	827	SSLProtocol._call_eof_received	_call_eof_received(self)	modelled	aiossl-data	
+Lib/asyncio/sslproto.py	831	858	SSLProtocol._control_app_writing	_control_app_writing(self)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	860	861	SSLProtocol._get_write_buffer_size	_get_write_buffer_size(self)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	863	867	SSLProtocol._set_write_buffer_limits	_set_write_buffer_limits(self, high=None, low=None)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	871	872	SSLProtocol._pause_reading	_pause_reading(self)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	874	885	SSLProtocol._resume_reading	_resume_reading(self)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	889	896	SSLProtocol._control_ssl_reading	_control_ssl_reading(self)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	898	902	SSLProtocol._set_read_buffer_limits	_set_read_buffer_limits(self, high=None, low=None)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	904	905	SSLProtocol._get_read_buffer_size	_get_read_buffer_size(self)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	909	914	SSLProtocol.pause_writing	pause_writing(self)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	916	922	SSLProtocol.resume_writing	resume_writing(self)	modelled	aiossl-flow	
+Lib/asyncio/sslproto.py	924	937	SSLProtocol._fatal_error	_fatal_error(self, exc, message='Fatal error on transport')	modelled	aiossl-connection	

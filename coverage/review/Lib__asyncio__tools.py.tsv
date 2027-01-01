@@ -1,0 +1,16 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/tools.py	16	CycleFoundException.__init__	FAITHFUL	yes	yes	yes	super().__init__ with both arguments and the two attributes, same objects and in order, are fixed by the law.
+Lib/asyncio/tools.py	28	_format_stack_entry	FAITHFUL	yes	yes	yes	All branches (text, location None with '', '~' or a name, lineno 0 with '', None, negative) have a conjunct with the exact text.
+Lib/asyncio/tools.py	41	_index	FAITHFUL	yes	yes	yes	Keys with order, last name, every await in order and the last coroutine's stack of the last task that has one are fixed for all thread lists.
+Lib/asyncio/tools.py	66	_build_tree	FAITHFUL	yes	yes	yes	Both answers are given in closed form (nodes of ways, numbers, labels, order of children without repetition), and the leaf stacks only for ids that are no parent.
+Lib/asyncio/tools.py	104	_roots	FAITHFUL	yes	yes	yes	Sublist of the keys plus the exact membership condition leaves one answer for a dict, also [] when every node is a child.
+Lib/asyncio/tools.py	109	_task_graph	FAITHFUL	yes	yes	yes	Keys in order of first occurrence and the exact set of children for each key are fixed.
+Lib/asyncio/tools.py	117	_find_cycles	FAITHFUL	yes	yes	yes	Soundness and a closing step for every closed way, and the search clause fixes the answer for a given order of keys and sets, so the gap named in the English lets nothing wrong pass the Lean law.
+Lib/asyncio/tools.py	147	get_all_awaited_by	FAITHFUL	yes	yes	yes	RemoteUnwinder(pid) and then its method without arguments, whose answer is given back; failures go on.
+Lib/asyncio/tools.py	152	build_async_tree	HOLLOW	yes	no	yes	The emojis are typed as texts and None means 'left out', so the call cor_emoji=None (CPython: 'None x') is in no law and no limit names it, while the shared frame says that None is covered; the rest of the law is right.
+Lib/asyncio/tools.py	183	build_task_table	FAITHFUL	yes	yes	yes	All seven columns, the last name for an id, 'Unknown', '0x0' and the first failing task with its exception are fixed.
+Lib/asyncio/tools.py	219	_print_cycle_exception	FAITHFUL	yes	yes	yes	Three kinds of lines to sys.stderr, read each time, with names or hex ids and the eager hex() of a text id, are fixed.
+Lib/asyncio/tools.py	227	exit_with_permission_help_text	FAITHFUL	yes	yes	yes	The exact text in one print to sys.stderr and sys.exit(1) in this order.
+Lib/asyncio/tools.py	245	_get_awaited_by_tasks	FAITHFUL	yes	yes	yes	Number of attempts, order of the except clauses, texts, innermost __context__ only for RuntimeError, exit code, negative and wrong retries and the default are fixed.
+Lib/asyncio/tools.py	264	display_awaited_by_tasks_table	FAITHFUL	yes	yes	yes	Default and keyword retries, title line (compared with CPython), 180 dashes and the padded, uncut cells are fixed.
+Lib/asyncio/tools.py	278	display_awaited_by_tasks_tree	FAITHFUL	yes	yes	yes	Default and keyword retries, one print for each tree, and for a cycle the printing function with the exception and then sys.exit(1) are fixed.
