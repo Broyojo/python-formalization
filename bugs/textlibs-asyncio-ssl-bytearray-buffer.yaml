@@ -1,0 +1,88 @@
+id: textlibs-asyncio-ssl-bytearray-buffer
+title: "asyncio: over TLS a BufferedProtocol whose get_buffer() gives a bytearray gets zeros for data"
+priority: P2
+kind: wrong-result
+status: known
+module: textlibs
+files: [Lib/asyncio/sslproto.py]
+functions: ["SSLProtocol._do_read__buffered"]
+summary: |
+  SSLProtocol reads the first TLS record into the buffer that the protocol gave, and each later one that has come with it
+  into buf[offset:]. For a memoryview that is a window on the same memory; for a bytearray it is a copy, which is thrown
+  away. buffer_updated() is told the sum of all counts, so the protocol finds its old bytes (zeros) in the place of data.
+likelihood: |
+  Low to medium: a BufferedProtocol over TLS that gives a bytearray, and two records that come together. Without TLS the
+  same protocol works, and no error is seen.
+maybe_intended: |
+  No. The documentation asks for an object that implements the buffer protocol, and it was mended on main.
+reproducer: |
+  import asyncio, ssl
+  from asyncio import sslproto
+
+  def context(side):
+      c = ssl.SSLContext(side); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+      c.maximum_version = ssl.TLSVersion.TLSv1_2
+      c.set_ciphers("aNULL:@SECLEVEL=0")          # no certificate is needed
+      return c
+
+  class App(asyncio.BufferedProtocol):
+      def __init__(self, make): self.make, self.got = make, []
+      def get_buffer(self, n): self.buf = self.make(65536); return self.buf
+      def buffer_updated(self, n): self.got.append(bytes(self.buf[:n]))
+
+  class Wire(asyncio.Transport):
+      def __init__(self, out): super().__init__(); self.out = out
+      def write(self, d): self.out.write(d)
+      def is_closing(self): return False
+      def close(self): pass
+      def _force_close(self, e): print("closed with", repr(e))
+
+  async def run(make):
+      to_server, to_client = ssl.MemoryBIO(), ssl.MemoryBIO()
+      server = context(ssl.PROTOCOL_TLS_SERVER).wrap_bio(to_server, to_client, server_side=True)
+      loop, app = asyncio.get_running_loop(), App(make)
+      p = sslproto.SSLProtocol(loop, app, context(ssl.PROTOCOL_TLS_CLIENT), loop.create_future())
+      def feed():
+          d = to_client.read()
+          if d:
+              b = p.get_buffer(len(d)); b[:len(d)] = d; p.buffer_updated(len(d))
+      p.connection_made(Wire(to_server))
+      for _ in range(4):
+          try: server.do_handshake()
+          except ssl.SSLWantReadError: pass
+          feed()
+      server.write(b"A" * 5); server.write(b"B" * 5)          # two records that come together
+      feed()
+      return b"".join(app.got)
+
+  want = b"AAAAABBBBB"
+  a = asyncio.run(run(lambda n: memoryview(bytearray(n))))
+  b = asyncio.run(run(bytearray))
+  print("memoryview:", a); print("bytearray: ", b)
+  print("REPRODUCED textlibs-asyncio-ssl-bytearray-buffer" if a == want != b else "not reproduced")
+expected: |
+  Both buffers hold AAAAABBBBB.
+observed: |
+  The memoryview does; the bytearray holds AAAAA and five zero bytes.
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev of 2026-12-06, older than the
+  fix) and python3.14 3.14.4, twice each: REPRODUCED. 3.13.13 and 3.12.13, once each: REPRODUCED. On 3.10.22 the script
+  ends with an error of its own stand-in transport, which has no abort(); the sslproto.py of 3.10 is another
+  implementation, and whether it has the fault was not looked at. No regression of 3.13 to 3.15.
+promised_by: |
+  Doc/library/asyncio-protocol.rst:620-621: "get_buffer() must return an object implementing the buffer protocol."
+cause: |
+  Lib/asyncio/sslproto.py:770: self._sslobj.read(wants - offset, buf[offset:]) with a bytearray for buf.
+possible_fix: |
+  The one of main: a memoryview of buf is cut.
+duplicates:
+  issues:
+    - "python/cpython#156275 (closed 2026-12-28): the same fault."
+    - "python/cpython#156276 (merged 2026-12-21): the fix on main."
+  queries:
+    - "gh search issues --include-prs asyncio BufferedProtocol ssl: 156275"
+    - "gh search issues --include-prs sslproto BufferedProtocol bytearray get_buffer: 142354, 109534, not this"
+    - "gh search issues --include-prs _do_read__buffered: 136881, 113214, 108903, not this"
+    - "gh search issues --include-prs asyncio ssl buffered protocol data corruption: nothing"
+  main: |
+    Lib/asyncio/sslproto.py of main, read on 2027-01-01, cuts a memoryview of the buffer ("gh-156275: a bytearray slice is
+    a copy"), so the fault is mended there; 3.15.2 has it.
