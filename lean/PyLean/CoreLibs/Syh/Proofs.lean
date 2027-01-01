@@ -83,7 +83,7 @@ theorem hooked_ok (args : List O) (kwargs : List (O × O)) (s : S) (envar : List
   rcases W.str a s with ⟨e | m, t⟩
   · exact then_error rfl
   · exact then_ok (calls_ok ..)
-theorem breakpoint_eq (args : List O) (kwargs : List (O × O)) (s : S) : breakpoint_ W args kwargs s = match W.getenv s with
+theorem breakpoint_eq (args : List O) (kwargs : List (O × O)) (s : S) : breakpoint_ W args kwargs s = match getenv_ W (ascii "PYTHONBREAKPOINT") s with
     | none => hooked_ W args kwargs s (ascii "pdb.set_trace")
     | some e => if e.length = 0 then hooked_ W args kwargs s (ascii "pdb.set_trace") else if e = [48] then (.ok W.nothing, s) else hooked_ W args kwargs s e := rfl
 theorem topmost_ok : ∀ stack : List (Option O), Handled stack (topmost_ stack)
@@ -145,12 +145,17 @@ theorem law : Law fns where
   breakpoint W args kwargs s := by
     dsimp only [fns]
     rw [breakpoint_eq]
-    refine ⟨fun h => ?_, fun h => ?_, fun e h n1 n2 => ?_⟩
-    · rcases h with h | h
+    unfold getenv_
+    refine ⟨fun h => ?_, fun i => ⟨fun h => ?_, fun e h n1 n2 => ?_⟩⟩
+    · by_cases i : W.ignoreEnv s = true
+      · rw [if_pos i]; exact hooked_ok ..
+      rw [if_neg i]
+      rcases h with h | h | h
+      · exact absurd h i
       · rw [h]; exact hooked_ok ..
       · rw [h]; exact hooked_ok ..
-    · rw [h]; rfl
-    · rw [h]; dsimp only
+    · rw [if_neg (by rw [i]; decide), h]; rfl
+    · rw [if_neg (by rw [i]; decide), h]; dsimp only
       rw [if_neg (fun x => n1 (List.length_eq_zero_iff.1 x)), if_neg n2]
       exact hooked_ok ..
   unencodable W outf o s := by
@@ -250,14 +255,18 @@ theorem last_one {b' outf o : O} {s : S} {a b : Option (R O S)} (x : Last W b' o
 include q
 theorem breakpoint_det (args : List O) (kwargs : List (O × O)) (s : S) : F.breakpoint W args kwargs s = breakpoint_ W args kwargs s := by
   have x := q.breakpoint W args kwargs s; have y := law.breakpoint W args kwargs s
-  cases h : W.getenv s with
-  | none => exact hooked_one W (x.1 (.inl h)) (y.1 (.inl h))
+  cases i : W.ignoreEnv s with
+  | true => exact hooked_one W (x.1 (.inl i)) (y.1 (.inl i))
+  | false =>
+  have x2 := x.2 i; have y2 := y.2 i
+  cases h : W.environ (ascii "PYTHONBREAKPOINT") s with
+  | none => exact hooked_one W (x.1 (.inr (.inl h))) (y.1 (.inr (.inl h)))
   | some e =>
     by_cases e0 : e = []
-    · subst e0; exact hooked_one W (x.1 (.inr h)) (y.1 (.inr h))
+    · subst e0; exact hooked_one W (x.1 (.inr (.inr h))) (y.1 (.inr (.inr h)))
     by_cases e1 : e = [48]
-    · subst e1; exact (x.2.1 h).trans (y.2.1 h).symm
-    · exact hooked_one W (x.2.2 e h e0 e1) (y.2.2 e h e0 e1)
+    · subst e1; exact (x2.1 h).trans (y2.1 h).symm
+    · exact hooked_one W (x2.2 e h e0 e1) (y2.2 e h e0 e1)
 theorem unencodable_det (outf o : O) (s : S) : F.unencodable W outf o s = unencodable_ W outf o s := by
   have x := q.unencodable W outf o s; have y := law.unencodable W outf o s
   refine then_one x y fun _ _ _ x y => then_one x y fun enc _ _ x y => then_one x y fun _ _ _ x y => then_one x y fun encoded _ _ x y => then_one x y fun b s _ x y => ?_

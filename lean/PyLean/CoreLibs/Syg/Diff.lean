@@ -1,5 +1,5 @@
 import PyLean.DiffCore
-import PyLean.CoreLibs.Syg.Model
+import PyLean.CoreLibs.Syg.Parse
 
 /-! Difftest of Syg, difftest/corelibs_syg.py: what is outside is told by the case. -/
 
@@ -39,6 +39,7 @@ def base : World String Unit where
   staticType _ := false
   preHeader _ := 0
   isTypeError e := e.1 = "TypeError" ∨ e.1 = "SubTypeError"
+  parse _ _ _ _ x := (.error ("?", []), x)
 def s0 : St String Unit := ⟨1000, (1000, 1000), [], 0, 2, 4300, 4300, 5000, fun _ => [], ()⟩
 def out {A : Type} (f : A → String) (r : Except Err A) : String := match r with | .ok v => f v | .error e => errText e
 def go (fn : String) (j : Json) : J Json := do
@@ -97,8 +98,15 @@ def go (fn : String) (j : Json) : J Json := do
     let pre ← nat "pre"
     let lookup ← pair (← o "lookup")
     let W := { base with sizeof := fun _ x => (lookup.map some, x), call := fun _ x => (call, x), ssize := fun _ x => (ssize, x), staticType := fun _ => static, preHeader := fun _ => pre }
-    let d := if (← (← o "dflt").getBool?) then some "default" else none
-    return okJ [match (getSizeOf_ W "o" d ()).1 with | .ok (.inl n) => toString n | .ok (.inr v) => v | .error e => errText e]
+    -- The objects are numbers in the table of Syg/Parse.lean: the arguments by position, then those by name, each a label; then the names, the tuple and the dict.
+    let pos ← (← (← o "args").getArr?).toList.mapM (·.getStr?)
+    let kw ← (← (← o "kwds").getArr?).toList.mapM fun p => do let a ← p.getArr?; return (← a[0]!.getStr?, ← a[1]!.getStr?)
+    let labels := pos ++ kw.map (·.2)
+    let n := labels.length
+    let tab := .none :: labels.map Parse.str ++ kw.map (fun p => Parse.str p.1) ++ [.tup none ((List.range pos.length).map (· + 1)), .dict none ((List.range kw.length).map fun i => (1 + n + i, 1 + pos.length + i))]
+    let label (i : Nat) : String := labels.getD (i - 1) "?"
+    let W := { W with parse := fun _ k f l x => let r := Parse.real tab (1 + n + kw.length) (k.map fun _ => 2 + n + kw.length) f l x; (r.1.map fun p => (label p.1, p.2.map label), r.2) }
+    return okJ [match (getSizeOf_ W "args" (if kw = [] then none else some "kwds") ()).1 with | .ok (.inl n) => toString n | .ok (.inr v) => v | .error e => errText e]
   | _ => throw "?"
 def handler : Handler := fun fn j => some (go fn j)
 end PyLean.CoreLibs.Syg.Diff

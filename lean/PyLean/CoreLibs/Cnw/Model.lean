@@ -40,18 +40,19 @@ structure World (O S : Type) where
   isBytes : O → Bool
   /-- _PyOpcode_Caches -/
   caches : Nat → Nat
-  /-- PyUnicode_Compare(a, b) == 0. For an object that is no str it is false; the TypeError that is set then is replaced by a later one. -/
+  /-- PyUnicode_Compare(a, b) == 0; the TypeError that it sets when a or b is no str (it returns -1 then) -/
   same : O → O → Bool
+  unlike : O → O → Option Err
   /-- PyTuple_New(), PyBytes_FromStringAndSize(NULL, n), NULL with a MemoryError when there is no memory -/
   newTuple : Nat → S → Option O × S
   newBytes : Nat → S → Option O × S
-  /-- _PyTuple_Resize(), _PyBytes_Resize(): the object from now on -/
-  cutTuple : O → Nat → S → Except Err O × S
-  cutBytes : O → Nat → S → Except Err O × S
+  /-- _PyTuple_Resize(), _PyBytes_Resize(): the object from now on. What is called from here on gets first the exception that is set when it is called. -/
+  cutTuple : Option Err → O → Nat → S → Except Err O × S
+  cutBytes : Option Err → O → Nat → S → Except Err O × S
   /-- _PyCode_Validate(), entry codeparts-validate -/
-  validate : Con (Option O) → St O S → Except Err Unit
+  validate : Option Err → Con (Option O) → St O S → Except Err Unit
   /-- _PyCode_New(), entry codemake-new; `none`: no answer -/
-  new : Con (Option O) → St O S → Option (Except Err O × St O S)
+  new : Option Err → Con (Option O) → St O S → Option (Except Err O × St O S)
   /-- PySys_Audit(event, format, ...) -/
   audit : T → List (Arg O) → St O S → Except Err Unit × St O S
   /-- validate_and_copy_tuple(), entry codeparts-copy-names -/
@@ -70,17 +71,21 @@ def items (s : St O S) (t : Option O) : List O := match t with | none => [] | so
 def fill_ (kind : Nat) : List O → Nat → List (Option O) × List Nat → List (Option O) × List Nat
   | [], _, a => a
   | name :: l, offset, a => fill_ kind l (offset + 1) (setInfo_ offset name kind a.1 a.2)
-/-- The inner loop over varnames (:812-820), from j on: the place, or -1 -/
-def find_ (name : O) : List O → Nat → Int
-  | [], _ => -1
-  | v :: l, j => if W.same v name = true then j else find_ name l (j + 1)
-/-- The loop over cellvars (:809-831): offset, nlocalsplus, the names and the kinds -/
-def cells_ (vars : List O) : List O → Nat × Nat × List (Option O) × List Nat → Nat × Nat × List (Option O) × List Nat
-  | [], a => a
-  | name :: l, (offset, n, names, kinds) =>
-    let argoffset := find_ W name vars 0
-    if argoffset ≥ 0 then cells_ vars l (offset, n - 1, names, kinds.set argoffset.toNat (kinds.getD argoffset.toNat 0 ||| 0x40))
-    else let r := setInfo_ offset name 0x40 names kinds; cells_ vars l (offset + 1, n, r.1, r.2)
+/-- The exception that is set after a call that sets e, or that sets none and leaves the one of before -/
+def after_ (e before : Option Err) : Option Err := match e with | some e => some e | none => before
+/-- The inner loop over varnames (:812-820), from j on: the place, or -1, and the exception that is set; the last argument is the one that is set before. The assert is not there in this build. -/
+def find_ (name : O) : List O → Nat → Option Err → Int × Option Err
+  | [], _, e => (-1, e)
+  | v :: l, j, e => if W.same v name = true then (j, e) else find_ name l (j + 1) (after_ (W.unlike v name) e)
+/-- The loop over cellvars (:809-831): offset, nlocalsplus, the names and the kinds; and the exception that is set -/
+def cells_ (vars : List O) : List O → Nat × Nat × List (Option O) × List Nat → Option Err → (Nat × Nat × List (Option O) × List Nat) × Option Err
+  | [], a, e => (a, e)
+  | name :: l, (offset, n, names, kinds), e =>
+    let r := find_ W name vars 0 e
+    let argoffset := r.1
+    let e := r.2
+    if argoffset ≥ 0 then cells_ vars l (offset, n - 1, names, kinds.set argoffset.toNat (kinds.getD argoffset.toNat 0 ||| 0x40)) e
+    else let r := setInfo_ offset name 0x40 names kinds; cells_ vars l (offset + 1, n, r.1, r.2) e
 /-- The loop over the instructions (:844-864), at most k rounds from unit i on: the kinds, or the ValueError; `none`: a kind in front of the bytes is read and written. extended_arg is a C int. -/
 def hidden_ (units : List Unit2) (n : Nat) : Nat → Nat → Int → List Nat → Option (Except Err (List Nat))
   | 0, _, _, kinds => some (.ok kinds)
@@ -96,14 +101,14 @@ def hidden_ (units : List Unit2) (n : Nat) : Nat → Nat → Int → List Nat �
         hidden_ units n k next 0 (kinds.set oparg.toNat (kinds.getD oparg.toNat 0 ||| 0x10))
       else hidden_ units n k next 0 kinds
     else some (.ok kinds)
-/-- What follows when names and kinds are there (:867-920) -/
-def finish_ (a : Args O) (nvars : Nat) (names kinds : O) (s : St O S) : Option (Except Err O × St O S) :=
+/-- What follows when names and kinds are there (:874-920); exc is the exception that is set. -/
+def finish_ (a : Args O) (nvars : Nat) (names kinds : O) (exc : Option Err) (s : St O S) : Option (Except Err O × St O S) :=
   let con : Con (Option O) := {
     filename := a.filename, name := a.name, qualname := a.qualname, flags := a.flags, code := a.code, firstlineno := a.firstlineno, linetable := a.linetable, consts := a.consts, names := a.names
     lnames := some names, lkinds := some kinds, argcount := a.argcount, posonly := a.posonly, kwonly := a.kwonly, stacksize := a.stacksize, exctable := a.exctable }
-  match W.validate con s with
+  match W.validate exc con s with
   | .error e => some (.error e, s)
-  | .ok _ => if a.nlocals ≠ nvars then some (.error ("ValueError", cs "code: co_nlocals != len(co_varnames)"), s) else W.new con s
+  | .ok _ => if a.nlocals ≠ nvars then some (.error ("ValueError", cs "code: co_nlocals != len(co_varnames)"), s) else W.new exc con s
 /-- PyUnstable_Code_NewWithPosOnlyArgs() (:768-920); file is the name __FILE__ of the source -/
 def pos_ (file : T) (a : Args O) (s : St O S) : Option (Except Err O × St O S) :=
   if bad W.isTuple a.varnames ∨ bad W.isTuple a.cellvars ∨ bad W.isTuple a.freevars then some (.error ("SystemError", file ++ cs ":787: bad argument to internal function"), s) else
@@ -118,7 +123,7 @@ def pos_ (file : T) (a : Args O) (s : St O S) : Option (Except Err O × St O S) 
     | (some tk, x) =>
       let s := { s with out := x }
       let r := fill_ 0x20 vars 0 (List.replicate total none, List.replicate total 0)
-      let (offset, n, names, kinds) := cells_ W vars cells (vars.length, total, r.1, r.2)
+      let ((offset, n, names, kinds), exc) := cells_ W vars cells (vars.length, total, r.1, r.2) none
       let r := fill_ 0x80 free offset (names, kinds)
       let h : Option (Except Err (List Nat)) :=
         if a.flags % 2 = 0 then
@@ -131,12 +136,12 @@ def pos_ (file : T) (a : Args O) (s : St O S) : Option (Except Err O × St O S) 
       | some (.error e) => some (.error e, s)
       | some (.ok kinds) =>
         if n ≠ total then
-          match W.cutTuple tn n s.out with
+          match W.cutTuple exc tn n s.out with
           | (.error e, x) => some (.error e, { s with out := x })
-          | (.ok tn, x) => match W.cutBytes tk n x with
+          | (.ok tn, x) => match W.cutBytes exc tk n x with
             | (.error e, x) => some (.error e, { s with out := x })
-            | (.ok tk, x) => finish_ W a vars.length tn tk { s with tup := put s.tup tn (r.1.take n), byt := put s.byt tk (kinds.take n), out := x }
-        else finish_ W a vars.length tn tk { s with tup := put s.tup tn r.1, byt := put s.byt tk kinds }
+            | (.ok tk, x) => finish_ W a vars.length tn tk exc { s with tup := put s.tup tn (r.1.take n), byt := put s.byt tk (kinds.take n), out := x }
+        else finish_ W a vars.length tn tk exc { s with tup := put s.tup tn r.1, byt := put s.byt tk kinds }
 /-- PyUnstable_Code_New() (:922-938): the same arguments without posonlyargcount -/
 def plain_ (file : T) (a : Args O) (s : St O S) : Option (Except Err O × St O S) := pos_ W file { a with posonly := 0 } s
 

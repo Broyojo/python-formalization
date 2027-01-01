@@ -58,6 +58,8 @@ structure World (O S : Type) where
   staticType : O → Bool
   preHeader : O → Nat
   isTypeError : Err → Bool
+  /-- PyArg_ParseTupleAndKeywords(args, kwds, format, kwlist, &o, &dflt), entry getargs-kw-format: what it stores in o and in dflt, which stays NULL (`none`) when this argument is left out -/
+  parse : O → Option O → T → List T → S → Except Err (O × Option O) × S
 
 section
 variable {O S : Type} (W : World O S)
@@ -154,11 +156,15 @@ def sizeOf_ (o : O) (s : S) : Except Err Nat × S := match W.ready o s with
         if size < 0 then (.error ("ValueError", cs "__sizeof__() should return >= 0"), s) else
         let presize := if W.staticType o = false then W.preHeader o else 0
         (.ok ((size.toNat + presize) % 2 ^ 64), s)
-/-- sys_getsizeof() (:1982-2008) after its arguments are parsed; the default is `none` when it is left out. The answer is an int or the default. -/
-def getSizeOf_ (o : O) (dflt : Option O) (s : S) : Except Err (Nat ⊕ O) × S := match sizeOf_ W o s with
-  | (.error e, s) => match dflt with
-    | some d => if W.isTypeError e = true then (.ok (.inr d), s) else (.error e, s)
-    | none => (.error e, s)
-  | (.ok n, s) => (.ok (.inl n), s)
+/-- kwlist of sys_getsizeof() (:1985) -/
+def sizeNames : List T := [cs "object", cs "default"]
+/-- sys_getsizeof() (:1982-2009): args is a tuple, kwds a dict or NULL. The answer is an int or the default. -/
+def getSizeOf_ (args : O) (kwds : Option O) (s : S) : Except Err (Nat ⊕ O) × S := match W.parse args kwds (cs "O|O:getsizeof") sizeNames s with
+  | (.error e, s) => (.error e, s)
+  | (.ok (o, dflt), s) => match sizeOf_ W o s with
+    | (.error e, s) => match dflt with
+      | some d => if W.isTypeError e = true then (.ok (.inr d), s) else (.error e, s)
+      | none => (.error e, s)
+    | (.ok n, s) => (.ok (.inl n), s)
 end
 end PyLean.CoreLibs.Syg

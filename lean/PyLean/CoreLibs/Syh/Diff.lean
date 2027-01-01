@@ -86,7 +86,8 @@ def base : World String X where
   nothing := "None"
   newline := "\n"
   builtins := "builtins"
-  getenv _ := none
+  ignoreEnv _ := false
+  environ _ _ := none
   str _ x := (.ok "", x)
   import_ _ x := (.ok "", x)
   getattr _ _ x := (.ok "", x)
@@ -158,12 +159,14 @@ def hooks (fn : String) (j : Json) : J Json := do
     let mods ← (← (← o "modules").getArr?).toList.mapM fun x => do let a ← x.getArr?; return (← a[0]!.getStr?, ← optErr a[1]!)
     let hooks ← (← (← o "hooks").getArr?).toList.mapM fun x => do let a ← x.getArr?; return ((← a[0]!.getStr?, ← a[1]!.getStr?), ← optErr a[2]!)
     let warn ← optErr (← o "warn")
+    let ignore ← (← o "ignore").getBool?
     let shown ← (← o "shown").getStr?
     let strErr ← optErr (← o "strerr")
     let called ← pair "called"
     let text (b : List Nat) : String := (String.fromUTF8? ⟨(b.map UInt8.ofNat).toArray⟩).getD (String.ofList (b.map Char.ofNat))
     let W : World String X := { base with
-      getenv := fun _ => env
+      ignoreEnv := fun _ => ignore
+      environ := fun n _ => if n = ascii "PYTHONBREAKPOINT" then env else none
       str := fun b x => (match strErr with | some e => .error e | none => .ok (text b), x)
       import_ := fun m x => (told ((mods.lookup m).getD (some ("ModuleNotFoundError", []))) m, x.say s!"import {m}")
       getattr := fun m a x => (told ((hooks.lookup (m, text a)).getD (some ("AttributeError", []))) s!"{m}.{text a}", x)

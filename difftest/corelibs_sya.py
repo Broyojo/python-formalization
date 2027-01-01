@@ -4,7 +4,9 @@ The functions for C code work on a dict of the test in the place of the dict of 
 modules and objects that note what is done to them and raise when the case says so; the case tells the model what these things answer. All settings are put back after each call."""
 
 import builtins
+import ctypes
 import os
+import subprocess
 import sys
 import traceback
 import types
@@ -18,6 +20,8 @@ NULL = shim.NULL
 COUNT = {}
 RESULT = {}
 LOG = []
+# What -E and -I set at the start; Py_GETENV() reads it.
+IGNORE = ctypes.c_int.in_dll(ctypes.pythonapi, "Py_IgnoreEnvironmentFlag")
 ATTRS = ["getAttr", "getAttrString", "getOptional", "getOptionalString", "getObject", "setObject", "setAttr", "setObjectStr", "setString", "clear"]
 
 
@@ -436,6 +440,10 @@ def breakpointhook(rng):
     if rng.random() < 0.05:
         env = b"print"
     c["env"] = None if env is None else list(env)
+    c["ignore"] = ignore = rng.random() < 0.12
+    if ignore and env is not None and rng.random() < 0.3:
+        env = b"0"
+        c["env"] = list(env)
     args = tuple(rng.choice([[], [1], ["a", None]]))
     kwargs = {k: "v" + k for k in rng.choice([[], ["k"], ["header", "x"]])}
     result = error(rng) if rng.random() < 0.15 else rng.choice(["got", "None"])
@@ -467,6 +475,9 @@ def breakpointhook(rng):
     c["modules"] = [[n, None] for n in ("pdb", "bpmod", "bpmod.sub", "builtins")] + [["bp_raises", tell(moderr)]]
     c["hooks"] = [[n, h, None] for n in mods for h in ("set_trace", "hook")] + [[n, "fails", tell(fails)] for n in mods] + [["bpmod", "sub", None]]
     c["strerr"] = None
+    asked = env
+    if ignore:
+        env = b"pdb.set_trace"
     shown = b"" if env is None else env
     c["shown"] = shown.decode("utf-8", "replace")
     if env == b"\xff.hook":
@@ -501,17 +512,19 @@ def breakpointhook(rng):
     keep, oldout = Keep(), sys.stdout
     try:
         sys.modules.update(mods)
-        if env is None:
+        if asked is None:
             os.environb.pop(b"PYTHONBREAKPOINT", None)
         else:
-            os.environb[b"PYTHONBREAKPOINT"] = env
+            os.environb[b"PYTHONBREAKPOINT"] = asked
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("error" if failing else "always")
             builtins.__import__ = watch
             sys.stdout = keep
+            before, IGNORE.value = IGNORE.value, ignore
             try:
                 r, good = outcome(lambda: sys.__breakpointhook__(*args, **kwargs))
             finally:
+                IGNORE.value = before
                 builtins.__import__ = real
                 sys.stdout = oldout
         r += [str(x.message) for x in w]
@@ -537,6 +550,14 @@ def breakpointhook(rng):
     return c, r, good
 
 
+def switches():
+    """The same with a python3 that is started with -E or -I, and without: '0' switches the hook off only without them."""
+    for flag, want in ((None, "None"), ("-E", "hook"), ("-I", "hook")):
+        code = "import pdb, sys; pdb.set_trace = lambda *a, **k: 'hook'; print(sys.breakpointhook())"
+        r = subprocess.run([sys.executable] + ([flag] if flag else []) + ["-c", code], env=dict(os.environ, PYTHONBREAKPOINT="0"), capture_output=True, text=True, timeout=60)
+        assert r.stdout == want + "\n", (flag, r)
+
+
 def gen_case(rng):
     k = rng.choice(["attrs"] * 10 + ["displayhook"] * 5 + ["unencodable"] * 2 + ["excepthook", "exception", "exception", "excInfo", "excInfo", "unraisablehook", "exit"] + ["breakpoint"] * 4)
     if k == "attrs":
@@ -559,6 +580,7 @@ def run_python(c):
 
 
 if __name__ == "__main__":
+    switches()
     try:
         common.main(gen_case, run_python)
     finally:

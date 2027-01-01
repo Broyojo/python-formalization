@@ -85,6 +85,7 @@ def conOf (c : Con (Option String)) : Option (Con String) := do
   return { filename := ← c.filename, name := ← c.name, qualname := ← c.qualname, flags := c.flags, code := ← c.code, firstlineno := c.firstlineno, linetable := ← c.linetable, consts := ← c.consts, names := ← c.names, lnames := ← c.lnames, lkinds := ← c.lkinds, argcount := c.argcount, posonly := c.posonly, kwonly := c.kwonly, stacksize := c.stacksize, exctable := ← c.exctable }
 def isT (E : Env) (o : String) : Bool := ["tuple", "tsub"].contains (info E o).sort
 def isB (E : Env) (o : String) : Bool := (info E o).sort = "bytes"
+def tpName (E : Env) (o : String) : T := match (info E o).sort with | "str" => cs "str" | "sub" => cs "Sub" | _ => (namesW E).typeName o
 def isS (E : Env) (o : String) : Bool := ["str", "sub"].contains (info E o).sort
 def file : T := cs "Objects/codeobject.c"
 def W2 (E : Env) (self : Option (Code String)) (code : String) : World String X where
@@ -92,14 +93,15 @@ def W2 (E : Env) (self : Option (Code String)) (code : String) : World String X 
   isBytes := isB E
   caches n := E.caches.getD n 0
   same a b := isS E a && isS E b && (info E a).text == (info E b).text
+  unlike a b := if isS E a && isS E b then none else some ("TypeError", cs "Can't compare " ++ (tpName E a).take 100 ++ cs " and " ++ (tpName E b).take 100)
   newTuple := (namesW E).newTuple
   newBytes n x := (some (if n = 0 then "b:" else s!"#b{x.next}"), { x with next := x.next + 1 })
-  cutTuple o _ x := (.ok o, x)
-  cutBytes o _ x := (.ok o, x)
-  validate c s :=
+  cutTuple _ o _ x := (.ok o, x)
+  cutBytes _ o _ x := (.ok o, x)
+  validate _ c s :=
     let slot {A : Type} (f : String → Bool) (g : String → A) (o : Option String) : Cin.Slot A := match o with | none => .null | some o => if f o then .good (g o) else .wrong
     Cin.validate_ file { argcount := c.argcount, posonly := c.posonly, kwonly := c.kwonly, stacksize := c.stacksize, flags := c.flags, code := slot (isB E) (fun o => ((s.byt o).length, true)) c.code, consts := slot (isT E) (fun _ => ()) c.consts, names := slot (isT E) (fun _ => ()) c.names, lnames := slot (isT E) (fun o => (s.tup o).length) c.lnames, lkinds := slot (isB E) s.byt c.lkinds, name := slot (isS E) (fun _ => ()) c.name, qualname := slot (isS E) (fun _ => ()) c.qualname, filename := slot (isS E) (fun _ => ()) c.filename, linetable := slot (isB E) (fun _ => ()) c.linetable, exctable := slot (isB E) (fun _ => ()) c.exctable }
-  new c s := (conOf c).bind fun c => Cmk.new_ (W1 E) 30 c s
+  new exc c s := (conOf c).bind fun c => Cmk.new_ (match exc with | none => W1 E | some e => { W1 E with toTuple := fun _ x => (.error e, x) }) 30 c s
   audit e l s := (if E.auditfail then .error ("Refused", cs "audit") else .ok (), { s with out := { s.out with log := s.out.log.push ("audit " ++ (if e = cs "code.__new__" then "" else "? ") ++ " ".intercalate (l.map fun | .obj o => (o.map (rend s)).getD "NULL" | .int n => toString n)) } })
   copy t s := match Cin.names_ (namesW E) ((s.tup t).filterMap id) s.out with
     | (.error e, x) => (.error e, { s with out := x })

@@ -47,9 +47,10 @@ def fns : Fns := ⟨fun W => breakpoint_ W, fun W => unencodable_ W, fun W => di
 
 structure Law (F : Fns) : Prop where
   breakpoint : ∀ {O S : Type} (W : World O S) args kwargs s, let r := F.breakpoint W args kwargs s
-    (W.getenv s = none ∨ W.getenv s = some [] → Hooked W (ascii "pdb.set_trace") args kwargs s r) ∧
-    (W.getenv s = some [48] → r = (.ok W.nothing, s)) ∧
-    ∀ envar, W.getenv s = some envar → envar ≠ [] → envar ≠ [48] → Hooked W envar args kwargs s r
+    let value := W.environ (ascii "PYTHONBREAKPOINT") s
+    (W.ignoreEnv s = true ∨ value = none ∨ value = some [] → Hooked W (ascii "pdb.set_trace") args kwargs s r) ∧
+    (W.ignoreEnv s = false → (value = some [48] → r = (.ok W.nothing, s)) ∧
+      ∀ envar, value = some envar → envar ≠ [] → envar ≠ [48] → Hooked W envar args kwargs s r)
   unencodable : ∀ {O S : Type} (W : World O S) outf o s, let r := F.unencodable W outf o s
     Then (W.encoding outf s) r someErr fun enc s => Then (W.utf8 enc s) r someErr fun enc s => Then (W.repr o s) r someErr fun repr s =>
     Then (W.encode repr enc (cs "backslashreplace") s) r someErr fun encoded s => Then (W.buffer outf s) r someErr fun buffer s =>

@@ -18,6 +18,10 @@ def plusNames (vars cells free : List O) : List O := vars ++ own W vars cells ++
 /-- co_localspluskinds: 32 for a variable, 96 for one that is a cell too, 64 for the other cells, 128 for a free name -/
 def plusKinds (vars cells free : List O) : List Nat :=
   ((List.range vars.length).map fun i => if i ∈ cells.filterMap (place W vars) then 96 else 32) ++ (own W vars cells).map (fun _ => 64) ++ free.map fun _ => 128
+/-- The exceptions of the comparisons for the cell c: it is compared with the variables one after the other, up to the one that is the same -/
+def errors (vars : List O) (c : O) : List Err := (vars.takeWhile fun v => !W.same v c).filterMap fun v => W.unlike v c
+/-- The exception that is set after all comparisons: the last one -/
+def pending (vars cells : List O) : Option Err := (cells.flatMap (errors W vars)).getLast?
 def int32 (n : Int) : Int := (n + 2 ^ 31) % 2 ^ 32 - 2 ^ 31
 /-- l has the arguments of the instructions LOAD_FAST_AND_CLEAR (84) from unit i on, each with the EXTENDED_ARG (67) in front of it, as C ints; ext is what those in front of unit i say. -/
 inductive Clears (caches : Nat → Nat) (units : List Unit2) : Nat → Int → List Int → Prop
@@ -27,21 +31,21 @@ inductive Clears (caches : Nat → Nat) (units : List Unit2) : Nat → Int → L
   | other {i op a : Nat} {ext : Int} {l : List Int} : units[i]? = some (op, a) → op ≠ 67 → op ≠ 84 → Clears caches units (i + 1 + caches op) 0 l → Clears caches units i ext l
 /-- The kinds of which those in l are hidden ones too: 16 -/
 def hide (kinds : List Nat) (l : List Int) : List Nat := kinds.zipIdx.map fun (k, i) => if (i : Int) ∈ l then k ||| 16 else k
-/-- r is what comes when the tuple tn has the names and the bytes object tk the kinds: the checks, and then _PyCode_New(). -/
-def Ends (a : Args O) (nvars : Nat) (tn tk : O) (s : St O S) (r : Option (Except Err O × St O S)) : Prop :=
+/-- r is what comes when the tuple tn has the names and the bytes object tk the kinds, and the exception exc is set: the checks, and then _PyCode_New(). -/
+def Ends (a : Args O) (nvars : Nat) (tn tk : O) (exc : Option Err) (s : St O S) (r : Option (Except Err O × St O S)) : Prop :=
   let con : Con (Option O) := ⟨a.filename, a.name, a.qualname, a.flags, a.code, a.firstlineno, a.linetable, a.consts, a.names, some tn, some tk, a.argcount, a.posonly, a.kwonly, a.stacksize, a.exctable⟩
-  (∀ e, W.validate con s = .error e → r = some (.error e, s)) ∧
-  (W.validate con s = .ok () → (a.nlocals ≠ nvars → r = some (.error ("ValueError", cs "code: co_nlocals != len(co_varnames)"), s)) ∧ (a.nlocals = nvars → r = W.new con s))
+  (∀ e, W.validate exc con s = .error e → r = some (.error e, s)) ∧
+  (W.validate exc con s = .ok () → (a.nlocals ≠ nvars → r = some (.error ("ValueError", cs "code: co_nlocals != len(co_varnames)"), s)) ∧ (a.nlocals = nvars → r = W.new exc con s))
 /-- What the tuple o and the bytes object b hold from now on -/
 def holding_ (s : St O S) (o : O) (names : List O) (b : O) (kinds : List Nat) (x : S) : St O S := { s with tup := fun t => if t = o then names.map some else s.tup t, byt := fun t => if t = b then kinds else s.byt t, out := x }
 /-- r is what comes with these names and kinds, where `total` places were made for them: they are cut when a cell was a variable. -/
-def Sized (a : Args O) (nvars total : Nat) (names : List O) (kinds : List Nat) (tn tk : O) (s : St O S) (x : S) (r : Option (Except Err O × St O S)) : Prop :=
-  (names.length = total → Ends W a nvars tn tk (holding_ s tn names tk kinds x) r) ∧
+def Sized (a : Args O) (nvars total : Nat) (names : List O) (kinds : List Nat) (tn tk : O) (exc : Option Err) (s : St O S) (x : S) (r : Option (Except Err O × St O S)) : Prop :=
+  (names.length = total → Ends W a nvars tn tk exc (holding_ s tn names tk kinds x) r) ∧
   (names.length ≠ total →
-    (∀ e y, W.cutTuple tn names.length x = (.error e, y) → r = some (.error e, { s with out := y })) ∧
-    ∀ tn' y, W.cutTuple tn names.length x = (.ok tn', y) →
-      (∀ e z, W.cutBytes tk names.length y = (.error e, z) → r = some (.error e, { s with out := z })) ∧
-      ∀ tk' z, W.cutBytes tk names.length y = (.ok tk', z) → Ends W a nvars tn' tk' (holding_ s tn' names tk' kinds z) r)
+    (∀ e y, W.cutTuple exc tn names.length x = (.error e, y) → r = some (.error e, { s with out := y })) ∧
+    ∀ tn' y, W.cutTuple exc tn names.length x = (.ok tn', y) →
+      (∀ e z, W.cutBytes exc tk names.length y = (.error e, z) → r = some (.error e, { s with out := z })) ∧
+      ∀ tk' z, W.cutBytes exc tk names.length y = (.ok tk', z) → Ends W a nvars tn' tk' exc (holding_ s tn' names tk' kinds z) r)
 def IsTuple (t : Option O) : Prop := ∃ o, t = some o ∧ W.isTuple o = true
 /-- The items of the tuple t, none of them NULL -/
 def Items (s : St O S) (t : Option O) (l : List O) : Prop := ∃ o, t = some o ∧ W.isTuple o = true ∧ s.tup o = l.map some
@@ -71,15 +75,16 @@ structure Law (F : Fns) : Prop where
       let total := vars.length + cells.length + free.length
       let names := plusNames W vars cells free
       let kinds := plusKinds W vars cells free
+      let exc := pending W vars cells
       (∀ x, W.newTuple total s.out = (none, x) → r = some (.error ("MemoryError", []), { s with out := x })) ∧
       ∀ tn x1, W.newTuple total s.out = (some tn, x1) →
       (∀ x, W.newBytes total x1 = (none, x) → r = some (.error ("MemoryError", []), { s with out := x })) ∧
       ∀ tk x2, W.newBytes total x1 = (some tk, x2) →
-      (a.flags % 2 = 1 → Sized W a vars.length total names kinds tn tk s x2 r) ∧
+      (a.flags % 2 = 1 → Sized W a vars.length total names kinds tn tk exc s x2 r) ∧
       (a.flags % 2 = 0 →
         (a.code = none ∨ (∃ c, a.code = some c ∧ W.isBytes c = false) → r = none) ∧
         ∀ c l, a.code = some c → W.isBytes c = true → Clears W.caches (unitsOf (s.byt c)) 0 0 l →
-          ((∀ p : Int, p ∈ l → 0 ≤ p ∧ p < names.length) → Sized W a vars.length total names (hide kinds l) tn tk s x2 r) ∧
+          ((∀ p : Int, p ∈ l → 0 ≤ p ∧ p < names.length) → Sized W a vars.length total names (hide kinds l) tn tk exc s x2 r) ∧
           ∀ pre p post, l = pre ++ p :: post → (∀ p : Int, p ∈ pre → 0 ≤ p ∧ p < names.length) →
             ((names.length : Int) ≤ p → r = some (.error ("ValueError", cs "code: LOAD_FAST_AND_CLEAR oparg " ++ cs (toString p) ++ cs " out of range"), { s with out := x2 })) ∧ (p < 0 → r = none))
   plain : ∀ {O S : Type} [DecidableEq O] (W : World O S) file (a : Args O) s, F.plain W file a s = F.pos W file { a with posonly := 0 } s

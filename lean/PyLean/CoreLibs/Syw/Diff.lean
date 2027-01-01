@@ -29,13 +29,13 @@ def go (fn : String) (j : Json) : J Json := do
   let pending ← optErr (← o "pending")
   let noAttr : Err := ("AttributeError", cs "'NoneType' object has no attribute 'write'")
   let W : World String Unit X := {
-    attr := fun k x => (if lost then .error ("RuntimeError", cs "lost") else .ok (String.ofList k), x)
-    write := fun f u x => if none_ then (.error noAttr, x) else
+    attr := fun _ k x => (if lost then .error ("RuntimeError", cs "lost") else .ok (String.ofList k), x)
+    write := fun e f u x => if e.isSome then (.error ("SystemError", cs "a result with an exception set"), x) else if none_ then (.error noAttr, x) else
       (match (writes[x.writes]?).getD none with | some e => .error e | none => .ok (), { x with writes := x.writes + 1, log := x.log.push s!"{f} {u}" })
-    str := fun b x => (match String.fromUTF8? ⟨(b.map UInt8.ofNat).toArray⟩ with | some s => .ok s | none => .error ("UnicodeDecodeError", []), x)
+    str := fun _ b x => (match String.fromUTF8? ⟨(b.map UInt8.ofNat).toArray⟩ with | some s => .ok s | none => .error ("UnicodeDecodeError", []), x)
     printf := fun _ => some all
-    format := fun _ x => (match ferr with | some e => .error e | none => .ok text, x)
-    utf8 := fun u x => (match uerr with | some e => .error e | none => .ok (u.toUTF8.toList.map (·.toNat)), x)
+    format := fun _ _ x => (match ferr with | some e => .error e | none => .ok text, x)
+    utf8 := fun _ u x => (match uerr with | some e => .error e | none => .ok (u.toUTF8.toList.map (·.toNat)), x)
     puts := fun b fp x => if fp = .stdout then { x with cout := x.cout ++ b } else { x with cerr := x.cerr ++ b } }
   let s : St X := ⟨pending, {}⟩
   let fin (r : String) (s : St X) : Json := Json.mkObj [("ok", .arr ((#[r, match s.exc with | none => "-" | some e => if e.1 = "UnicodeDecodeError" then e.1 else errText e, toString s.out.cout, toString s.out.cerr] ++ s.out.log).map .str))]

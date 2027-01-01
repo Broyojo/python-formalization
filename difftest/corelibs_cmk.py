@@ -351,6 +351,18 @@ def gen_case(rng):
         cells = names(rng, rng.choice([0, 0, 1, 2, 3]), ok)
         free = names(rng, rng.choice([0, 0, 1, 2]), ok)
         objs = [units(rng), (None, text(rng), (text(rng),)), names(rng, rng.randrange(3), ok), v, free, cells, text(rng), text(rng), text(rng), rng.choice(TABLES), rng.choice([b"", b"zz", BSub(b"q")])]
+        if rng.random() < 0.3:
+            objs[1] = tuple(constant(rng, 2, []) for _ in range(rng.choice([1, 2, 3])))
+        if fn != "code" and rng.random() < 0.12:
+            # A name that is no str stands among names that it is compared with, and a frozenset can be among the constants.
+            v = list(objs[3]) or ["a"]
+            cells = list(objs[5]) or ["b"]
+            for l in rng.choice([[v], [cells], [v, cells]]):
+                l[rng.randrange(len(l))] = rng.choice([1, None, b"a", Long(), ("a",), 2.5])
+            objs[3], objs[5] = tuple(v), tuple(cells)
+            ints[3] = len(v)
+            if rng.random() < 0.5:
+                objs[1] += (frozenset([1, "a"][:rng.randrange(3)]),)
         if rng.random() < 0.04:
             objs[6 + rng.randrange(3)] = Sub(text(rng))
         c["auditfail"] = rng.random() < 0.04
@@ -378,7 +390,10 @@ def gen_case(rng):
             vals = ints + objs
             some = rng.choice([0, 0.1, 0.3, 1]) if ok else rng.choice([0.1, 0.3, 1])
             pick = [rng.random() < some for _ in keys]
-            if pick[10] and rng.random() < 0.8:
+            if (pick[10] or any(not isinstance(x, str) for x in objs[3] + objs[5])) and rng.random() < 0.8:
+                pick[10] = True
+                if any(not isinstance(x, str) for x in objs[3] + objs[5]):
+                    pick[8] = pick[12] = True
                 pick[:4] = [True] * 4
                 pick[5] = True
             args = {"co_" + k: v for k, v, p in zip(keys, vals, pick) if p}

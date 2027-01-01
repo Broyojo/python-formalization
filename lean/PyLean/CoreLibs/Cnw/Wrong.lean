@@ -12,19 +12,20 @@ set_option synthInstance.maxSize 2000
 set_option synthInstance.maxHeartbeats 400000
 /-- The rest of the state: a number, where 90 refuses memory and 80 is an audit hook that raises; what the audit hooks got; what _PyCode_New() got, with the names and the kinds. -/
 abbrev X := Nat × List (Arg Nat) × Option (Con (Option Nat) × List (Option Nat) × List Nat)
-/-- The tuples; each other object holds nothing. 12 is a name that is the same as 2. -/
-def T0 (o : Nat) : List Nat := if o = 10 then [1, 2, 3] else if o = 11 then [5, 12] else if o = 12 then [4] else if o = 32 then [1, 2, 3] else if o = 64 then [5, 12] else if o = 128 then [4] else []
+/-- The tuples; each other object holds nothing. 12 is a name that is the same as 2; 98 is no str, and the constructor W0.new answers with the exception that is set then, as the real one does with a frozenset among the constants. -/
+def T0 (o : Nat) : List Nat := if o = 14 then [1, 98, 3] else if o = 10 then [1, 2, 3] else if o = 11 then [5, 12] else if o = 12 then [4] else if o = 32 then [1, 2, 3] else if o = 64 then [5, 12] else if o = 128 then [4] else []
 def W0 : World Nat X where
   isTuple o := o % 2 = 0 ∨ o = 11 ∨ o = 111
   isBytes o := 30 ≤ o
   caches n := if n = 128 then 1 else 0
   same a b := a % 10 = b % 10
+  unlike a b := if a = 98 ∨ b = 98 then some ("TypeError", cs "x") else none
   newTuple _ x := (if x.1 = 90 then none else some 50, x)
   newBytes _ x := (some 60, x)
-  cutTuple _ _ x := (.ok 51, x)
-  cutBytes _ _ x := (.ok 61, x)
-  validate c _ := if c.stacksize = 7 then .error ("ValueError", cs "x") else .ok ()
-  new c s := some (.ok 70, { s with out := (s.out.1, s.out.2.1, some (c, (c.lnames.map s.tup).getD [], (c.lkinds.map s.byt).getD [])) })
+  cutTuple _ _ _ x := (.ok 51, x)
+  cutBytes _ _ _ x := (.ok 61, x)
+  validate _ c _ := if c.stacksize = 7 then .error ("ValueError", cs "x") else .ok ()
+  new exc c s := if let some e := exc then some (.error e, s) else some (.ok 70, { s with out := (s.out.1, s.out.2.1, some (c, (c.lnames.map s.tup).getD [], (c.lkinds.map s.byt).getD [])) })
   audit _ l s := (if s.out.1 = 80 then .error ("E", []) else .ok (), { s with out := (s.out.1, l, s.out.2.2) })
   copy t s := (.ok (t + 100), { s with tup := Cln.put s.tup (t + 100) (s.tup t) })
   getCode _ s := (.ok 33, s)
@@ -45,12 +46,18 @@ theorem pos_use : seen (pos_ W0 [] a0 (s0 1)) = some (.ok 70, 1, [], some (⟨so
 
 /-! ### PyUnstable_Code_NewWithPosOnlyArgs(): a cell that is a variable has two places; no kind is hidden; a free name is a cell; co_nlocals is not compared; no memory without an error; the ValueError of LOAD_FAST_AND_CLEAR with another text; a tuple that is NULL passes as an empty one -/
 theorem pos_wrong1 : ¬Law { fns with pos := fun W => pos_ { W with same := fun _ _ => false } } := fun q => absurd (congrArg seen (pos_det q W0 [] a0 (s0 1) (full 1))) (by decide +kernel)
-theorem pos_wrong2 : ¬Law { fns with pos := fun W f a => pos_ { W with new := fun c => W.new { c with flags := a.flags }} f { a with flags := a.flags + (1 - a.flags % 2) } } := fun q => absurd (congrArg seen (pos_det q W0 [] a0 (s0 1) (full 1))) (by decide +kernel)
-theorem pos_wrong3 : ¬Law { fns with pos := fun W => pos_ { W with new := fun c s => W.new c { s with byt := fun o => (s.byt o).map fun k => if k = 128 then 64 else k } } } := fun q => absurd (congrArg seen (pos_det q W0 [] a0 (s0 1) (full 1))) (by decide +kernel)
+theorem pos_wrong2 : ¬Law { fns with pos := fun W f a => pos_ { W with new := fun e c => W.new e { c with flags := a.flags }} f { a with flags := a.flags + (1 - a.flags % 2) } } := fun q => absurd (congrArg seen (pos_det q W0 [] a0 (s0 1) (full 1))) (by decide +kernel)
+theorem pos_wrong3 : ¬Law { fns with pos := fun W => pos_ { W with new := fun e c s => W.new e c { s with byt := fun o => (s.byt o).map fun k => if k = 128 then 64 else k } } } := fun q => absurd (congrArg seen (pos_det q W0 [] a0 (s0 1) (full 1))) (by decide +kernel)
 theorem pos_wrong4 : ¬Law { fns with pos := fun W f a s => pos_ W f { a with nlocals := (items s a.varnames).length } s } := fun q => absurd (congrArg seen (pos_det q W0 [] { a0 with nlocals := 2 } (s0 1) (full 1))) (by decide +kernel)
 theorem pos_wrong5 : ¬Law { fns with pos := fun W f a s => (pos_ W f a s).map fun r => (match r.1 with | .error _ => .error ("", []) | r => r, r.2) } := fun q => absurd (congrArg seen (pos_det q W0 [] a0 (s0 90) (full 90))) (by decide +kernel)
 theorem pos_wrong6 : ¬Law { fns with pos := fun W f a s => (pos_ W f a s).map fun r => (match r.1 with | .error ("ValueError", _) => .error ("ValueError", cs "code: LOAD_FAST_AND_CLEAR oparg 0 out of range") | r => r, r.2) } := fun q => absurd (congrArg seen (pos_det q W0 [] { a0 with code := some 31 } (s0 1) (full 1))) (by decide +kernel)
 theorem pos_wrong7 : ¬Law { fns with pos := fun W f a => pos_ W f { a with cellvars := a.cellvars.orElse fun _ => a.varnames } } := fun q => absurd (congrArg seen (pos_det q W0 [] { a0 with cellvars := none } (s0 1) (full 1))) (by decide +kernel)
+
+/-- A variable that is no str: the TypeError of its comparison with a cell stays, and comes out of this call. -/
+theorem pos_use2 : (seen (pos_ W0 [] { a0 with varnames := some 14, flags := 1 } (s0 1))).map (·.1) = some (.error ("TypeError", cs "x")) := by decide +kernel
+/-! No TypeError is set for a name that is no str; it is dropped before the code object is made -/
+theorem pos_wrong8 : ¬Law { fns with pos := fun W => pos_ { W with unlike := fun _ _ => none } } := fun q => absurd (congrArg seen (pos_det q W0 [] { a0 with varnames := some 14, flags := 1 } (s0 1) (full 1))) (by decide +kernel)
+theorem pos_wrong9 : ¬Law { fns with pos := fun W => pos_ { W with new := fun _ => W.new none } } := fun q => absurd (congrArg seen (pos_det q W0 [] { a0 with varnames := some 14, flags := 1 } (s0 1) (full 1))) (by decide +kernel)
 
 /-! ### PyUnstable_Code_New(): posonlyargcount is taken over; each argument is one by position only; no keyword-only ones -/
 theorem plain_wrong1 : ¬Law { fns with plain := fun W => pos_ W } := fun q => absurd (congrArg seen (plain_det q W0 rfl [] a0 (s0 1))) (by decide +kernel)

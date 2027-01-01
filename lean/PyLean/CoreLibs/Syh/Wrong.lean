@@ -18,7 +18,8 @@ def W0 : World Nat S0 where
   nothing := 0
   newline := 1
   builtins := 2
-  getenv s := s.2.1
+  ignoreEnv s := s.1 = 4
+  environ n s := if n = ascii "PYTHONBREAKPOINT" then s.2.1 else none
   str b s := (.ok (if b = [120] then 9 else 10 + b.length), s)
   import_ m s := (if m = 9 then .error ("ImportError", []) else .ok (100 + m), put s [1, m])
   getattr m a s := (if a = [121] then .error ("AttributeError", []) else if a = [122] then .error ("KeyError", []) else .ok 50, put s (2 :: m :: a))
@@ -47,11 +48,17 @@ theorem displayhook_use2 : displayhook_ W0 7 (s0 0 none) = some (.ok 0, 0, none,
 
 /-! ### breakpointhook(): the keyword arguments are lost; 0 gives the default; an AttributeError comes out; the first dot divides; each error of the import gives the warning; a name without a dot is a module -/
 theorem breakpoint_wrong1 : ¬Law { fns with breakpoint := fun W a _ => breakpoint_ W a [] } := fun q => absurd (breakpoint_det q W0 [3] [(5, 6)] (s0 0 none)) (by decide +kernel)
-theorem breakpoint_wrong2 : ¬Law { fns with breakpoint := fun W => breakpoint_ { W with getenv := fun s => if W.getenv s = some [48] then none else W.getenv s } } := fun q => absurd (breakpoint_det q W0 [] [] (s0 0 (some [48]))) (by decide +kernel)
+theorem breakpoint_wrong2 : ¬Law { fns with breakpoint := fun W => breakpoint_ { W with environ := fun n s => if W.environ n s = some [48] then none else W.environ n s } } := fun q => absurd (breakpoint_det q W0 [] [] (s0 0 (some [48]))) (by decide +kernel)
 theorem breakpoint_wrong3 : ¬Law { fns with breakpoint := fun W => breakpoint_ { W with isAttributeError := fun _ => false } } := fun q => absurd (breakpoint_det q W0 [] [] (s0 0 (some [97, 46, 121]))) (by decide +kernel)
 theorem breakpoint_wrong4 : ¬Law { fns with breakpoint := fun W => breakpoint_ { W with str := fun b => W.str (b.takeWhile (· ≠ 46)) } } := fun q => absurd (breakpoint_det q W0 [] [] (s0 0 (some [97, 46, 98, 46, 99]))) (by decide +kernel)
 theorem breakpoint_wrong5 : ¬Law { fns with breakpoint := fun W => breakpoint_ { W with isAttributeError := fun _ => true } } := fun q => absurd (breakpoint_det q W0 [] [] (s0 0 (some [97, 46, 122]))) (by decide +kernel)
 theorem breakpoint_wrong6 : ¬Law { fns with breakpoint := fun W => breakpoint_ { W with builtins := W.nothing } } := fun q => absurd (breakpoint_det q W0 [] [] (s0 0 (some [97]))) (by decide +kernel)
+
+/-- With -E the variable is not seen: '0' does not switch the hook off. -/
+theorem breakpoint_use2 : (breakpoint_ W0 [3] [] (s0 4 (some [48]))).1 = .ok 60 := by decide +kernel
+/-! getenv() and not Py_GETENV(); another variable -/
+theorem breakpoint_wrong7 : ¬Law { fns with breakpoint := fun W => breakpoint_ { W with ignoreEnv := fun _ => false } } := fun q => absurd (breakpoint_det q W0 [] [] (s0 4 (some [48]))) (by decide +kernel)
+theorem breakpoint_wrong8 : ¬Law { fns with breakpoint := fun W => breakpoint_ { W with environ := fun _ => W.environ (ascii "PYTHON_BREAKPOINT") } } := fun q => absurd (breakpoint_det q W0 [] [] (s0 0 (some [48]))) (by decide +kernel)
 
 /-! ### sys_displayhook_unencodable(): another error handler; the buffer is not used; the str is written as repr(); an error of the buffer is passed over -/
 theorem unencodable_wrong1 : ¬Law { fns with unencodable := fun W => unencodable_ { W with encode := fun r e _ => W.encode r e (cs "replace") } } := fun q => absurd (unencodable_det q W0 6 7 (s0 0 none)) (by decide +kernel)

@@ -97,9 +97,12 @@ structure Law (F : Fns) : Prop where
     ∀ t, W.ready o s = (.ok (), t) → (∀ e u, W.sizeof o t = (.error e, u) → r = (.error e, u)) ∧
       (∀ u, W.sizeof o t = (.ok none, u) → r = (.error ("TypeError", cs "Type " ++ cutUtf8 100 (W.typeName o) ++ cs " doesn't define __sizeof__"), u)) ∧
       ∀ m u, W.sizeof o t = (.ok (some m), u) → (∀ e v, W.call m u = (.error e, v) → r = (.error e, v)) ∧ ∀ res v, W.call m u = (.ok res, v) → Size W o res v r
-  getSizeOf : ∀ {O S : Type} (W : World O S) o s, (∀ n t, F.sizeOf W o s = (.ok n, t) → ∀ d, F.getSizeOf W o d s = (.ok (.inl n), t)) ∧
-    ∀ e t, F.sizeOf W o s = (.error e, t) → F.getSizeOf W o none s = (.error e, t) ∧
-      ∀ d, (W.isTypeError e = true → F.getSizeOf W o (some d) s = (.ok (.inr d), t)) ∧ (W.isTypeError e = false → F.getSizeOf W o (some d) s = (.error e, t))
+  getSizeOf : ∀ {O S : Type} (W : World O S) args kwds s0, let r := F.getSizeOf W args kwds s0
+    let parsed := W.parse args kwds (cs "O|O:getsizeof") [cs "object", cs "default"] s0
+    (∀ e s, parsed = (.error e, s) → r = (.error e, s)) ∧
+    ∀ o dflt s, parsed = (.ok (o, dflt), s) → (∀ n t, F.sizeOf W o s = (.ok n, t) → r = (.ok (.inl n), t)) ∧
+      ∀ e t, F.sizeOf W o s = (.error e, t) → (dflt = none → r = (.error e, t)) ∧
+        ∀ d, dflt = some d → (W.isTypeError e = true → r = (.ok (.inr d), t)) ∧ (W.isTypeError e = false → r = (.error e, t))
 
 section
 variable {O S : Type}
@@ -232,11 +235,15 @@ theorem law : Law fns where
     refine ⟨fun h => if_pos h, fun h => ?_⟩
     rw [if_neg (by omega)]
     exact ⟨fun h => by rw [if_pos h], fun h => by rw [if_neg (by rw [h]; decide)]; rfl⟩
-  getSizeOf W o s := by
-    dsimp only [fns]; unfold getSizeOf_
-    refine ⟨fun _ _ h _ => by rw [h], fun _ _ h => ?_⟩
+  getSizeOf W args kwds s0 := by
+    dsimp only [fns]; unfold getSizeOf_ sizeNames
+    rcases W.parse args kwds (cs "O|O:getsizeof") [cs "object", cs "default"] s0 with ⟨e | ⟨o, dflt⟩, s⟩
+    · exact ⟨fun _ _ h => by cases h; rfl, fun _ _ _ h => by cases h⟩
+    refine ⟨fun _ _ h => by (cases h), fun _ _ _ h => ?_⟩
+    cases h; dsimp only
+    refine ⟨fun _ _ h => by rw [h], fun _ _ h => ?_⟩
     rw [h]
-    exact ⟨rfl, fun d => ⟨fun h => if_pos h, fun h => if_neg (by rw [h]; decide)⟩⟩
+    exact ⟨fun h => by rw [h], fun d h => by rw [h]; exact ⟨fun h => if_pos h, fun h => if_neg (by rw [h]; decide)⟩⟩
 end
 
 /-! ### Wrong functions, in a world where objects are numbers: 0 is None, 1 a str, 2 an object of another type, 3 sys.flags, 4 new ones. The rest of the state is a number that counts calls. -/
@@ -267,6 +274,7 @@ def W0 : World Nat Nat where
   staticType o := o = 2
   preHeader _ := 16
   isTypeError e := e.1 = "TypeError"
+  parse a k f l x := (if f ≠ cs "O|O:getsizeof" ∨ l.map List.length ≠ [6, 7] then .error ("TypeError", cs "another call") else if a = 0 then .error ("TypeError", cs "missing") else .ok (a, k), x)
 def s0 (n : Nat) : St Nat Nat := ⟨1000, (1000, 990), [(1000, 999)], 0, 2, 4300, 4300, 5000, fun o => if o = 3 then (List.range 18).map some else [], n⟩
 /-- The state as it can be compared: the numbers, and the items of 3 and 4 -/
 def Seen : Type := List Int × List (Int × Int) × List (List (Option Nat))
@@ -342,13 +350,16 @@ theorem setDigits_wrong4 : ¬Law { fns with setDigits := fun _ n s => some (.ok 
 theorem setDigitsPy_wrong1 : ¬Law { fns with setDigitsPy := fun W _ => setDigitsPy_ W 0 } := fun q => absurd (congrArg (Option.map seenR) ((q.setDigitsPy W0 1000 (s0 0)).2.2 _ rfl)) (by decide +kernel)
 theorem setDigitsPy_wrong2 : ¬Law { fns with setDigitsPy := fun W n s => (setDigitsPy_ W n s).map fun r => (.ok W.nothing, r.2) } := fun q => absurd (congrArg (Option.map seenR) ((q.setDigitsPy W0 1 (s0 0)).2.1 _ _ rfl)) (by decide +kernel)
 theorem setDigitsPy_wrong3 : ¬Law { fns with setDigitsPy := fun W n s => (setDigitsPy_ W n s).map fun r => (r.1, s) } := fun q => absurd (congrArg (Option.map seenR) ((q.setDigitsPy W0 1000 (s0 0)).2.2 _ rfl)) (by decide +kernel)
-/-! The size: the pre-header is left out, or counted for a static type; a negative size passes; the name of the type is not cut; an exception of the call gives 0. The default: for each exception; None when it is left out; always when it is given -/
+/-! The size: the pre-header is left out, or counted for a static type; a negative size passes; the name of the type is not cut; an exception of the call gives 0. The default: for each exception; None when it is left out; always when it is given; its keyword is `dflt`; it has to be given; an error of the arguments gives None -/
 theorem sizeOf_wrong1 : ¬Law { fns with sizeOf := fun W => sizeOf_ { W with preHeader := fun _ => 0 } } := fun q => absurd ((((((q.sizeOf W0 1 0).2 0 rfl).2.2 1 0 rfl).2 1 1 rfl).2 40 1 rfl).2 (by decide) |>.1 rfl) (by decide +kernel)
 theorem sizeOf_wrong2 : ¬Law { fns with sizeOf := fun W => sizeOf_ { W with staticType := fun _ => false } } := fun q => absurd ((((((q.sizeOf W0 2 0).2 0 rfl).2.2 2 0 rfl).2 2 1 rfl).2 40 1 rfl).2 (by decide) |>.2 rfl) (by decide +kernel)
 theorem sizeOf_wrong3 : ¬Law { fns with sizeOf := fun W => sizeOf_ { W with ssize := fun o s => match W.ssize o s with | (.ok n, s) => (.ok (max n 0), s) | r => r } } := fun q => absurd ((((((q.sizeOf W0 7 0).2 0 rfl).2.2 7 0 rfl).2 7 1 rfl).2 (-5) 1 rfl).1 (by decide)) (by decide +kernel)
 theorem sizeOf_wrong4 : ¬Law { fns with sizeOf := fun W => sizeOf_ { W with typeName := fun _ => cs "a" } } := fun q => absurd (((q.sizeOf W0 5 0).2 0 rfl).2.1 0 rfl) (by decide +kernel)
-theorem getSizeOf_wrong1 : ¬Law { fns with getSizeOf := fun W => getSizeOf_ { W with isTypeError := fun _ => true } } := fun q => absurd ((((q.getSizeOf W0 6 0).2 ("ValueError", []) 0 rfl).2 3).2 rfl) (by decide +kernel)
-theorem getSizeOf_wrong2 : ¬Law { fns with getSizeOf := fun W o d => getSizeOf_ W o (some (d.getD W.nothing)) } := fun q => absurd ((q.getSizeOf W0 8 0).2 ("TypeError", []) 1 rfl).1 (by decide +kernel)
-theorem getSizeOf_wrong3 : ¬Law { fns with getSizeOf := fun W o d s => match d with | some d => (.ok (.inr d), (getSizeOf_ W o none s).2) | none => getSizeOf_ W o none s } := fun q => absurd ((q.getSizeOf W0 1 0).1 56 1 rfl (some 3)) (by decide +kernel)
+theorem getSizeOf_wrong1 : ¬Law { fns with getSizeOf := fun W => getSizeOf_ { W with isTypeError := fun _ => true } } := fun q => absurd (((((q.getSizeOf W0 6 (some 3) 0).2 6 (some 3) 0 (by decide +kernel)).2 ("ValueError", []) 0 rfl).2 3 rfl).2 rfl) (by decide +kernel)
+theorem getSizeOf_wrong2 : ¬Law { fns with getSizeOf := fun W o d => getSizeOf_ W o (some (d.getD W.nothing)) } := fun q => absurd ((((q.getSizeOf W0 8 none 0).2 8 none 0 (by decide +kernel)).2 ("TypeError", []) 1 rfl).1 rfl) (by decide +kernel)
+theorem getSizeOf_wrong3 : ¬Law { fns with getSizeOf := fun W o d s => match d with | some d => (.ok (.inr d), (getSizeOf_ W o none s).2) | none => getSizeOf_ W o none s } := fun q => absurd (((q.getSizeOf W0 1 (some 3) 0).2 1 (some 3) 0 (by decide +kernel)).1 56 1 rfl) (by decide +kernel)
+theorem getSizeOf_wrong4 : ¬Law { fns with getSizeOf := fun W => getSizeOf_ { W with parse := fun a k f _ => W.parse a k f [cs "object", cs "dflt"] } } := fun q => absurd (((q.getSizeOf W0 1 (some 3) 0).2 1 (some 3) 0 (by decide +kernel)).1 56 1 rfl) (by decide +kernel)
+theorem getSizeOf_wrong5 : ¬Law { fns with getSizeOf := fun W => getSizeOf_ { W with parse := fun a k _ => W.parse a k (cs "OO:getsizeof") } } := fun q => absurd (((q.getSizeOf W0 1 none 0).2 1 none 0 (by decide +kernel)).1 56 1 rfl) (by decide +kernel)
+theorem getSizeOf_wrong6 : ¬Law { fns with getSizeOf := fun W a k s => match getSizeOf_ W a k s with | (.error ("TypeError", _), s) => (.ok (.inr W.nothing), s) | r => r } := fun q => absurd ((q.getSizeOf W0 0 none 0).1 ("TypeError", cs "missing") 0 (by decide +kernel)) (by decide +kernel)
 end Wrong
 end PyLean.CoreLibs.Syg

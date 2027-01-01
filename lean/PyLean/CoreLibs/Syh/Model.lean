@@ -16,8 +16,9 @@ structure World (O S : Type) where
   newline : O
   /-- the str 'builtins' -/
   builtins : O
-  /-- getenv("PYTHONBREAKPOINT"): the bytes, `none` when it is not set -/
-  getenv : S → Option (List Nat)
+  /-- Py_IgnoreEnvironmentFlag is set, as by -E and -I; getenv(name): the bytes, `none` when it is not set -/
+  ignoreEnv : S → Bool
+  environ : List Nat → S → Option (List Nat)
   /-- PyUnicode_FromStringAndSize() -/
   str : List Nat → S → Except Err O × S
   /-- PyImport_Import(), PyObject_GetAttrString(), PyObject_Vectorcall() with the positional and the keyword arguments -/
@@ -63,6 +64,8 @@ def ascii (s : String) : List Nat := s.toList.map Char.toNat
 section
 variable {O S : Type} (W : World O S)
 abbrev R (O S : Type) := Except Err O × S
+/-- Py_GETENV() (Python/initconfig.c:712-722) -/
+def getenv_ (name : List Nat) (s : S) : Option (List Nat) := if W.ignoreEnv s = true then none else W.environ name s
 /-- The label warn of sys_breakpointhook() (:655-668) -/
 def warn_ (envar : List Nat) (s : S) : R O S := match W.warn (cs "Ignoring unimportable $PYTHONBREAKPOINT: \"") envar (cs "\"") s with
   | (.error e, s) => (.error e, s)
@@ -81,7 +84,7 @@ def breakpoint_ (args : List O) (kwargs : List (O × O)) (s : S) : R O S :=
         | (.error e, s) => (.error e, s)
         | (.ok modulepath, s) => found modulepath b s
       else warn_ W envar s
-  match W.getenv s with
+  match getenv_ W (ascii "PYTHONBREAKPOINT") s with
   | none => go (ascii "pdb.set_trace")
   | some e => if e.length = 0 then go (ascii "pdb.set_trace") else if e = [48] then (.ok W.nothing, s) else go e
 /-- sys_displayhook_unencodable() (:679-740): 0 or -1; `none`: a str that is NULL is given up. -/

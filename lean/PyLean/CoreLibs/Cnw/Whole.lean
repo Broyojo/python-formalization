@@ -18,15 +18,16 @@ theorem pos_ok (file : T) (a : Args O) (s : St O S) : let r := pos_ W file a s
       let total := vars.length + cells.length + free.length
       let names := plusNames W vars cells free
       let kinds := plusKinds W vars cells free
+      let exc := pending W vars cells
       (∀ x, W.newTuple total s.out = (none, x) → r = some (.error ("MemoryError", []), { s with out := x })) ∧
       ∀ tn x1, W.newTuple total s.out = (some tn, x1) →
       (∀ x, W.newBytes total x1 = (none, x) → r = some (.error ("MemoryError", []), { s with out := x })) ∧
       ∀ tk x2, W.newBytes total x1 = (some tk, x2) →
-      (a.flags % 2 = 1 → Sized W a vars.length total names kinds tn tk s x2 r) ∧
+      (a.flags % 2 = 1 → Sized W a vars.length total names kinds tn tk exc s x2 r) ∧
       (a.flags % 2 = 0 →
         (a.code = none ∨ (∃ c, a.code = some c ∧ W.isBytes c = false) → r = none) ∧
         ∀ c l, a.code = some c → W.isBytes c = true → Clears W.caches (unitsOf (s.byt c)) 0 0 l →
-          ((∀ p : Int, p ∈ l → 0 ≤ p ∧ p < names.length) → Sized W a vars.length total names (hide kinds l) tn tk s x2 r) ∧
+          ((∀ p : Int, p ∈ l → 0 ≤ p ∧ p < names.length) → Sized W a vars.length total names (hide kinds l) tn tk exc s x2 r) ∧
           ∀ pre p post, l = pre ++ p :: post → (∀ p : Int, p ∈ pre → 0 ≤ p ∧ p < names.length) →
             ((names.length : Int) ≤ p → r = some (.error ("ValueError", cs "code: LOAD_FAST_AND_CLEAR oparg " ++ cs (toString p) ++ cs " out of range"), { s with out := x2 })) ∧ (p < 0 → r = none)) := by
   dsimp only
@@ -54,11 +55,11 @@ theorem pos_ok (file : T) (a : Args O) (s : St O S) : let r := pos_ W file a s
     · exact ⟨fun _ h => by cases h; rfl, fun _ _ h => by cases h⟩
     refine ⟨fun _ h => by (cases h), fun _ _ h => ?_⟩
     cases h; dsimp only
-    rw [lo.2, lo.1]
+    rw [lo.2.2, lo.2.1, lo.1]
     dsimp only
     refine ⟨fun o => ?_, fun o => ⟨fun h => ?_, fun c l ec bc cl => ⟨fun h => ?_, fun pre p post e h => ?_⟩⟩⟩
     · rw [if_neg (by omega)]
-      exact sized_ok a vars.length _ _ _ tn tk s x2 len.1 len.2
+      exact sized_ok a vars.length _ _ _ tn tk _ s x2 len.1 len.2
     · rw [if_pos o]
       rcases h with h | ⟨c, h, b⟩
       · rw [h]
@@ -70,7 +71,7 @@ theorem pos_ok (file : T) (a : Args O) (s : St O S) : let r := pos_ W file a s
       rw [orAll_app 16 _ _ _ fun q hq => by
         obtain ⟨p, m, e⟩ := List.mem_map.1 hq
         have := h p m; rw [len.1]; omega, hide_ok _ _ fun p m => (h p m).1]
-      exact sized_ok a vars.length _ _ _ tn tk s x2 (by unfold hide; rw [List.length_map, List.length_zipIdx]; exact len.1) len.2
+      exact sized_ok a vars.length _ _ _ tn tk _ s x2 (by unfold hide; rw [List.length_map, List.length_zipIdx]; exact len.1) len.2
     · have sc := scan_out (plusNames W vars cells free).length p post pre (plusKinds W vars cells free ++ List.replicate (vars.length + cells.length + free.length - (plusNames W vars cells free).length) 0) h
       rw [if_pos o, ec]
       dsimp only

@@ -243,14 +243,17 @@ def size(rng, c):
             c["ssize"] = ["ok", str(int(r))]
     c["static"] = type(o) is type and not o.__flags__ >> 9 & 1
     c["pre"] = shim.pre(type(o))
-    d = "default"
-    how = rng.choice([0, 0, 1, 2])
-    c["dflt"] = how > 0
-    if how == 0:
-        return [outcome(lambda: sys.getsizeof(o))]
-    if how == 1:
-        return [outcome(lambda: sys.getsizeof(o, d))]
-    return [outcome(lambda: sys.getsizeof(default=d, object=o))]
+    # Most calls are as documented; the others have too many arguments, none, an unknown name or one that is given twice.
+    d = rng.choice(["the default", "None"])
+    if rng.random() < 0.8:
+        c["args"], c["kwds"] = rng.choice([(["o"], []), (["o"], []), (["o", d], []), (["o"], [["default", d]]), ([], [["object", "o"]]), ([], [["default", d], ["object", "o"]])])
+    else:
+        c["args"] = ["o", d, "x", "y"][:rng.choice([0, 0, 1, 1, 2, 3, 4])]
+        names = rng.sample(["object", "default", "dflt", "defaul", "x", "obj", "é", "n" * 300], rng.choice([0, 1, 1, 2, 3]))
+        c["kwds"] = [[n, "o" if n == "object" else "%d" % i] for i, n in enumerate(names)]
+    value = {"o": o, "None": None}
+    args, kwds = [value.get(a, a) for a in c["args"]], {k: value.get(a, a) for k, a in c["kwds"]}
+    return [outcome(lambda: sys.getsizeof(*args, **kwds))]
 
 
 def gen_case(rng):
