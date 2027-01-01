@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Python/import.c	50	55	is_interpreter_isolated	is_interpreter_isolated(PyInterpreterState *interp)	todo		
+Python/import.c	50	55	is_interpreter_isolated	is_interpreter_isolated(PyInterpreterState *interp)	todo	extmod-context	awaiting re-review
 Python/import.c	153	156	_PyImport_AcquireLock	_PyImport_AcquireLock(PyInterpreterState *interp)	modelled	impmod-lock	
 Python/import.c	159	162	_PyImport_ReleaseLock	_PyImport_ReleaseLock(PyInterpreterState *interp)	modelled	impmod-lock	
 Python/import.c	165	169	_PyImport_ReInitLock	_PyImport_ReInitLock(PyInterpreterState *interp)	modelled	impmod-lock	
@@ -36,11 +36,11 @@ Python/import.c	652	667	_PyState_AddModule	_PyState_AddModule(PyThreadState *tst
 Python/import.c	670	697	PyState_AddModule	PyState_AddModule(PyObject* module, PyModuleDef* def)	modelled	modindex-state	
 Python/import.c	700	711	PyState_RemoveModule	PyState_RemoveModule(PyModuleDef* def)	modelled	modindex-state	
 Python/import.c	716	744	_PyImport_ClearModulesByIndex	_PyImport_ClearModulesByIndex(PyInterpreterState *interp)	modelled	modindex-list	
-Python/import.c	914	924	_PyImport_ResolveNameWithPackageContext	_PyImport_ResolveNameWithPackageContext(const char *name)	todo		changed-in-3.15:
-Python/import.c	927	932	_PyImport_SwapPackageContext	_PyImport_SwapPackageContext(const char *newcontext)	todo		changed-in-3.15:
+Python/import.c	914	924	_PyImport_ResolveNameWithPackageContext	_PyImport_ResolveNameWithPackageContext(const char *name)	todo	extmod-context	awaiting re-review
+Python/import.c	927	932	_PyImport_SwapPackageContext	_PyImport_SwapPackageContext(const char *newcontext)	todo	extmod-context	awaiting re-review
 Python/import.c	936	939	_PyImport_GetDLOpenFlags	_PyImport_GetDLOpenFlags(PyInterpreterState *interp)	modelled	impstate-default	
 Python/import.c	942	945	_PyImport_SetDLOpenFlags	_PyImport_SetDLOpenFlags(PyInterpreterState *interp, int new_val)	modelled	impstate-default	
-Python/import.c	951	965	exec_builtin_or_dynamic	exec_builtin_or_dynamic(PyObject *mod) {	todo		changed-in-3.15:
+Python/import.c	951	965	exec_builtin_or_dynamic	exec_builtin_or_dynamic(PyObject *mod) {	todo	extmod-exec	awaiting re-review
 Python/import.c	976	989	_PyImport_ClearExtension	_PyImport_ClearExtension(PyObject *name, PyObject *filename)	todo		
 Python/import.c	1062	1065	extensions_lock_acquire	extensions_lock_acquire(void)	todo		
 Python/import.c	1068	1071	extensions_lock_release	extensions_lock_release(void)	todo		
@@ -67,10 +67,10 @@ Python/import.c	1433	1449	_extensions_cache_get	_extensions_cache_get(PyObject *
 Python/import.c	1453	1568	_extensions_cache_set	_extensions_cache_set(PyObject *path, PyObject *name, PyModuleDef *def, PyModInitFunction m_init, Py_ssize_t m_index, PyObject *m_dict, _Py_ext_module_origin origin, bool requires_gil)	todo		changed-in-3.15:
 Python/import.c	1571	1597	_extensions_cache_delete	_extensions_cache_delete(PyObject *path, PyObject *name)	todo		
 Python/import.c	1600	1606	_extensions_cache_clear_all	_extensions_cache_clear_all(void)	todo		
-Python/import.c	1612	1626	check_multi_interp_extensions	check_multi_interp_extensions(PyInterpreterState *interp)	todo		
-Python/import.c	1629	1640	_PyImport_CheckSubinterpIncompatibleExtensionAllowed	_PyImport_CheckSubinterpIncompatibleExtensionAllowed(const char *name)	todo		
-Python/import.c	1644	1667	_PyImport_CheckGILForModule	_PyImport_CheckGILForModule(PyObject* module, PyObject *module_name)	todo		changed-in-3.15:
-Python/import.c	1670	1689	_PyImport_EnableGILAndWarn	_PyImport_EnableGILAndWarn(PyThreadState *tstate, PyObject *module_name)	todo		changed-in-3.15: new function
+Python/import.c	1612	1626	check_multi_interp_extensions	check_multi_interp_extensions(PyInterpreterState *interp)	todo	extmod-context	awaiting re-review
+Python/import.c	1629	1640	_PyImport_CheckSubinterpIncompatibleExtensionAllowed	_PyImport_CheckSubinterpIncompatibleExtensionAllowed(const char *name)	todo	extmod-context	awaiting re-review
+Python/import.c	1644	1667	_PyImport_CheckGILForModule	_PyImport_CheckGILForModule(PyObject* module, PyObject *module_name)	excluded		platform: stands under `#ifdef Py_GIL_DISABLED` (Python/import.c:1642-1690), which the ordinary build of 3.15.2 does not define, so the function is not compiled
+Python/import.c	1670	1689	_PyImport_EnableGILAndWarn	_PyImport_EnableGILAndWarn(PyThreadState *tstate, PyObject *module_name)	excluded		platform: stands under `#ifdef Py_GIL_DISABLED` (Python/import.c:1642-1690), which the ordinary build of 3.15.2 does not define, so the function is not compiled
 Python/import.c	1693	1710	switch_to_main_interpreter	switch_to_main_interpreter(PyThreadState *tstate)	todo		
 Python/import.c	1713	1739	switch_back_from_main_interpreter	switch_back_from_main_interpreter(PyThreadState *tstate, PyThreadState *main_tstate, PyObject *tempobj)	todo		
 Python/import.c	1742	1758	get_core_module_dict	get_core_module_dict(PyInterpreterState *interp, PyObject *name, PyObject *path)	todo		
@@ -86,8 +86,8 @@ Python/import.c	2362	2403	clear_singlephase_extension	clear_singlephase_extensio
 Python/import.c	2411	2473	_PyImport_FixupBuiltin	_PyImport_FixupBuiltin(PyThreadState *tstate, PyObject *mod, const char *name, PyObject *modules)	todo		changed-in-3.15:
 Python/import.c	2478	2491	is_builtin	is_builtin(PyObject *name)	modelled	impfrozen-names	
 Python/import.c	2494	2503	lookup_inittab_entry	lookup_inittab_entry(const struct _Py_ext_module_loader_info* info)	todo	inittab-table	awaiting re-review
-Python/import.c	2506	2597	create_builtin	create_builtin( PyThreadState *tstate, PyObject *name, PyObject *spec, PyModInitFunction initfunc)	todo		changed-in-3.15:
-Python/import.c	2600	2625	PyImport_CreateModuleFromInitfunc	PyImport_CreateModuleFromInitfunc( PyObject *spec, PyObject *(*initfunc)(void))	todo		changed-in-3.15: new function
+Python/import.c	2506	2597	create_builtin	create_builtin( PyThreadState *tstate, PyObject *name, PyObject *spec, PyModInitFunction initfunc)	todo	extmod-create	awaiting re-review
+Python/import.c	2600	2625	PyImport_CreateModuleFromInitfunc	PyImport_CreateModuleFromInitfunc( PyObject *spec, PyObject *(*initfunc)(void))	todo	extmod-create	awaiting re-review
 Python/import.c	2639	2679	PyImport_ExtendInittab	PyImport_ExtendInittab(struct _inittab *newtab)	todo	inittab-table	awaiting re-review
 Python/import.c	2684	2698	PyImport_AppendInittab	PyImport_AppendInittab(const char *name, PyObject* (*initfunc)(void))	todo	inittab-table	awaiting re-review
 Python/import.c	2704	2719	init_builtin_modules_table	init_builtin_modules_table(void)	todo	inittab-table	awaiting re-review
@@ -162,7 +162,7 @@ Python/import.c	4977	4981	PyImport_GetLazyImportsMode	PyImport_GetLazyImportsMod
 Python/import.c	4996	5001	_imp_lock_held_impl	_imp_lock_held_impl(PyObject *module) /*[clinic end generated code: output=8b89384b5e1963fc input=9b088f9b217d9bdf]*/	modelled	impstate-imp	
 Python/import.c	5014	5020	_imp_acquire_lock_impl	_imp_acquire_lock_impl(PyObject *module) /*[clinic end generated code: output=1aff58cb0ee1b026 input=60e9c1b4ab471ead]*/	modelled	impstate-imp	
 Python/import.c	5031	5042	_imp_release_lock_impl	_imp_release_lock_impl(PyObject *module) /*[clinic end generated code: output=7faab6d0be178b0a input=934fb11516dd778b]*/	modelled	impstate-imp	
-Python/import.c	5080	5107	_imp_create_builtin	_imp_create_builtin(PyObject *module, PyObject *spec) /*[clinic end generated code: output=ace7ff22271e6f39 input=37f966f890384e47]*/	todo		changed-in-3.15:
+Python/import.c	5080	5107	_imp_create_builtin	_imp_create_builtin(PyObject *module, PyObject *spec) /*[clinic end generated code: output=ace7ff22271e6f39 input=37f966f890384e47]*/	todo	extmod-create	awaiting re-review
 Python/import.c	5117	5145	_imp_extension_suffixes_impl	_imp_extension_suffixes_impl(PyObject *module) /*[clinic end generated code: output=0bf346e25a8f0cd3 input=ecdeeecfcb6f839e]*/	modelled	impstate-imp	
 Python/import.c	5157	5170	_imp_init_frozen_impl	_imp_init_frozen_impl(PyObject *module, PyObject *name) /*[clinic end generated code: output=fc0511ed869fd69c input=13019adfc04f3fb3]*/	modelled	impstate-imp	
 Python/import.c	5193	5232	_imp_find_frozen_impl	_imp_find_frozen_impl(PyObject *module, PyObject *name, int withdata) /*[clinic end generated code: output=8c1c3c7f925397a5 input=30a7a50da49eca97]*/	modelled	impfrozen-imp	
@@ -173,10 +173,10 @@ Python/import.c	5335	5344	_imp_is_frozen_impl	_imp_is_frozen_impl(PyObject *modu
 Python/import.c	5353	5357	_imp__frozen_module_names_impl	_imp__frozen_module_names_impl(PyObject *module) /*[clinic end generated code: output=80609ef6256310a8 input=76237fbfa94460d2]*/	modelled	impfrozen-names	
 Python/import.c	5372	5378	_imp__override_frozen_modules_for_tests_impl	_imp__override_frozen_modules_for_tests_impl(PyObject *module, int override) /*[clinic end generated code: output=36d5cb1594160811 input=8f1f95a3ef21aec3]*/	modelled	impstate-imp	
 Python/import.c	5393	5414	_imp__override_multi_interp_extensions_check_impl	_imp__override_multi_interp_extensions_check_impl(PyObject *module, int override) /*[clinic end generated code: output=3ff043af52bbf280 input=24f23f8510a7f6e7]*/	modelled	impstate-imp	
-Python/import.c	5429	5518	_imp_create_dynamic_impl	_imp_create_dynamic_impl(PyObject *module, PyObject *spec, PyObject *file) /*[clinic end generated code: output=83249b827a4fde77 input=c31b954f4cf4e09d]*/	todo		changed-in-3.15:
-Python/import.c	5530	5534	_imp_exec_dynamic_impl	_imp_exec_dynamic_impl(PyObject *module, PyObject *mod) /*[clinic end generated code: output=f5720ac7b465877d input=9fdbfcb250280d3a]*/	todo		
-Python/import.c	5549	5553	_imp_exec_builtin_impl	_imp_exec_builtin_impl(PyObject *module, PyObject *mod) /*[clinic end generated code: output=0262447b240c038e input=7beed5a2f12a60ca]*/	todo		
+Python/import.c	5429	5518	_imp_create_dynamic_impl	_imp_create_dynamic_impl(PyObject *module, PyObject *spec, PyObject *file) /*[clinic end generated code: output=83249b827a4fde77 input=c31b954f4cf4e09d]*/	todo	extmod-create	awaiting re-review
+Python/import.c	5530	5534	_imp_exec_dynamic_impl	_imp_exec_dynamic_impl(PyObject *module, PyObject *mod) /*[clinic end generated code: output=f5720ac7b465877d input=9fdbfcb250280d3a]*/	todo	extmod-exec	awaiting re-review
+Python/import.c	5549	5553	_imp_exec_builtin_impl	_imp_exec_builtin_impl(PyObject *module, PyObject *mod) /*[clinic end generated code: output=0262447b240c038e input=7beed5a2f12a60ca]*/	todo	extmod-exec	awaiting re-review
 Python/import.c	5563	5581	_imp_source_hash_impl	_imp_source_hash_impl(PyObject *module, long key, Py_buffer *source) /*[clinic end generated code: output=edb292448cf399ea input=9aaad1e590089789]*/	modelled	impstate-imp	
 Python/import.c	5592	5604	_imp__set_lazy_attributes_impl	_imp__set_lazy_attributes_impl(PyObject *module, PyObject *modobj, PyObject *name) /*[clinic end generated code: output=3369bb3242b1f043 input=900339e013ab2b82]*/	todo	lazysub-clear	awaiting re-review
-Python/import.c	5635	5650	imp_module_exec	imp_module_exec(PyObject *module)	todo		
-Python/import.c	5671	5674	PyInit__imp	PyInit__imp(void)	todo		
+Python/import.c	5635	5650	imp_module_exec	imp_module_exec(PyObject *module)	todo	extmod-exec	awaiting re-review
+Python/import.c	5671	5674	PyInit__imp	PyInit__imp(void)	todo	extmod-exec	awaiting re-review
