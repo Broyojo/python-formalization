@@ -1,0 +1,85 @@
+id: textlibs-asyncio-proactor-double-read
+title: "asyncio, proactor: resume, pause and resume of reading in one turn start two reads into one buffer, and data is lost"
+priority: P2
+kind: data-loss
+status: new
+module: textlibs
+files: [Lib/asyncio/proactor_events.py]
+functions: ["_ProactorReadPipeTransport.resume_reading", "_ProactorReadPipeTransport._loop_reading"]
+summary: |
+  When a read has ended while reading was paused, _read_fut is None. resume_reading() then schedules _loop_reading(None).
+  A pause_reading() and another resume_reading() before that has run schedule it a second time, because _read_fut is still
+  None. Both start a read into the same bytearray, and the second one takes the place of the first in _read_fut. When the
+  first read ends, `assert self._read_fut is fut` fails in the callback: what came is never given to the protocol, and no
+  callback goes on with this read.
+likelihood: |
+  Low to medium on Windows: a protocol with flow control (StreamReader pauses at twice its limit and resumes when it is
+  read) has to pause again in the turn in which it resumed, for instance when a consumer resumes it and the data that had
+  waited fills it again at once. In that case the pause comes after the scheduled read has begun, which is harmless; the
+  fault needs all three calls before the next turn of the loop.
+
+  The reproducer runs on Linux with a stand-in for the proactor, because the real one exists on Windows only; the code of
+  the transport is that of CPython. It was not run on Windows.
+maybe_intended: |
+  No: bpo-26819 was meant to prevent the double read on resume.
+reproducer: |
+  import asyncio, socket
+  import asyncio.proactor_events as P
+
+  class Proactor:                 # stands for the IocpProactor of Windows: each read is a future that the test fills
+      def __init__(self, loop): self.loop, self.reads = loop, []
+      def recv_into(self, sock, buf):
+          self.reads.append((self.loop.create_future(), buf)); return self.reads[-1][0]
+      def come(self, n, data):    # data comes for the n-th read
+          f, buf = self.reads[n]; buf[:len(data)] = data; f.set_result(len(data))
+
+  class Proto(asyncio.Protocol):
+      def __init__(self): self.seen = []
+      def data_received(self, data): self.seen.append(bytes(data))
+      def connection_lost(self, exc): self.seen.append("connection_lost")
+
+  async def turns():
+      for _ in range(5): await asyncio.sleep(0)
+
+  async def main():
+      loop = asyncio.get_running_loop(); loop._proactor = pro = Proactor(loop); errors = []
+      loop.set_exception_handler(lambda loop, c: errors.append(type(c["exception"]).__name__))
+      a, b = socket.socketpair(); proto = Proto()
+      tr = P._ProactorSocketTransport(loop, a, proto); await turns()
+      tr.pause_reading(); pro.come(0, b"one"); await turns()       # a read ends while reading is paused
+      tr.resume_reading(); tr.pause_reading(); tr.resume_reading(); await turns()
+      started = len(pro.reads) - 1
+      same = started == 2 and pro.reads[1][1] is pro.reads[2][1]
+      pro.come(1, b"two"); await turns()
+      return started, same, proto.seen, errors
+
+  seen = asyncio.run(main()); print(seen)
+  if seen == (2, True, [b"one"], ["AssertionError"]):
+      print("REPRODUCED textlibs-asyncio-proactor-double-read")
+expected: |
+  One read is started, and the protocol gets b"one" and b"two".
+observed: |
+  (2, True, [b'one'], ['AssertionError'])
+  REPRODUCED textlibs-asyncio-proactor-double-read
+  (the same on 3.15.2, main and 3.14, twice each, and on 3.10, 3.12 and 3.13, once each, on Linux)
+promised_by: |
+  Doc/library/asyncio-protocol.rst:257-264: resume_reading() resumes the receiving end, and "the method is idempotent". Nothing
+  there allows data to be dropped.
+cause: |
+  Lib/asyncio/proactor_events.py: resume_reading() asks only `self._read_fut is None`; _loop_reading(None) does not look whether a read is going on.
+possible_fix: |
+  In _loop_reading(): return when fut is None and self._read_fut is not None. Or remember that a call is scheduled.
+duplicates:
+  issues:
+    - "python/cpython#71006 (closed, bpo-26819): a double read for a pause and resume before the first read. Its fix is the test `if self._read_fut is None`, which does not see a _loop_reading() that is scheduled and has not run."
+    - "python/cpython#163785 (open pull request): it changes where the read buffer is kept; it names neither fault in its title."
+  queries:
+    - "gh search issues --include-prs proactor pause_reading resume_reading: 71006, 17425, 76432, 7479"
+    - "gh search issues --include-prs proactor resume_reading recv_into: 163785, 76432, 4755"
+    - "gh search issues --include-prs proactor transport AssertionError _read_fut: 77875, not this"
+    - "gh search issues --include-prs _ProactorReadPipeTransport: 71006, 163785, 161076, 77974, 78015, not this"
+    - "gh search issues --include-prs proactor data_received close: 164144 (the selector loop), 163175, not this"
+    - "gh search issues --include-prs data_received after close transport: 164144, 140947, 103436, not this"
+  main: |
+    Lib/asyncio/proactor_events.py of main, read on 2027-01-01: resume_reading(), _data_received() and _loop_reading()
+    have the same bodies.

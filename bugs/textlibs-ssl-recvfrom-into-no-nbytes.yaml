@@ -1,0 +1,63 @@
+id: textlibs-ssl-recvfrom-into-no-nbytes
+title: "ssl: SSLSocket.recvfrom_into(buf) without nbytes is a TypeError, because its default None goes to socket.recvfrom_into()"
+priority: P3
+kind: wrong-exception
+status: new
+module: textlibs
+files: [Lib/ssl.py]
+functions: ["SSLSocket.recvfrom_into"]
+summary: |
+  SSLSocket.recvfrom_into(buffer, nbytes=None, flags=0) gives its arguments to socket.recvfrom_into() when the socket is
+  not encrypted (before the connection is made, after shutdown() and unwrap()). That method takes an int and no None, so
+  that the call with the buffer alone, which works for each plain socket, is a TypeError.
+likelihood: |
+  Low: recvfrom_into() is for datagram sockets, which an SSLSocket cannot be, and the state without encryption is short.
+maybe_intended: |
+  No. The default None can never work: with encryption the method raises a ValueError, and without it a TypeError.
+reproducer: |
+  import socket, ssl
+
+  def pair(tls):
+      a, b = socket.socketpair()
+      if tls:
+          c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+          a = c.wrap_socket(a, do_handshake_on_connect=False)
+      a.shutdown(socket.SHUT_WR)          # an SSLSocket is a plain socket from here on
+      b.send(b"ab")
+      return a, b
+
+  def outcome(f):
+      try: return f()
+      except Exception as e: return f"{type(e).__name__}: {e}"
+
+  seen = []
+  for tls in False, True:
+      a, b = pair(tls)
+      seen.append(outcome(lambda: a.recvfrom_into(bytearray(4))))
+      a.close(); b.close()
+  print(seen)
+  if seen == [(2, None), "TypeError: 'NoneType' object cannot be interpreted as an integer"]:
+      print("REPRODUCED textlibs-ssl-recvfrom-into-no-nbytes")
+expected: |
+  (2, None), as for the plain socket.
+observed: |
+  [(2, None), "TypeError: 'NoneType' object cannot be interpreted as an integer"]
+  REPRODUCED textlibs-ssl-recvfrom-into-no-nbytes
+  (the same on 3.15.2, main and 3.14, twice each, and on 3.10, 3.12 and 3.13, once each, on Linux)
+promised_by: |
+  Doc/library/socket.rst:1923: "recvfrom_into(buffer[, nbytes[, flags]])", with nbytes as an argument that can be left
+  out. Doc/library/ssl.rst names recv() and recv_into() for SSLSocket and not this method.
+cause: |
+  Lib/ssl.py:1378-1384: nbytes=None is handed on as it is. recv_into() (:1351-1368) replaces None before.
+possible_fix: |
+  nbytes=0 as the default, as socket.recvfrom_into() has it.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs SSLSocket recvfrom_into: 47412, 53938, not this"
+    - "gh search issues --include-prs recvfrom_into nbytes None TypeError: nothing"
+    - "gh search issues --include-prs SSLSocket recv_into empty: 146217, 102214, not this"
+    - "gh search issues --include-prs ssl recv_into zero length: nothing"
+    - "gh search issues --include-prs recv_into buffer shorter 1024 ssl: nothing that fits"
+  main: |
+    Lib/ssl.py of main, read on 2027-01-01: both methods have the same body.

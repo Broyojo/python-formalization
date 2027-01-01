@@ -1,0 +1,63 @@
+id: textlibs-ssl-recv-into-empty-buffer
+title: "ssl: SSLSocket.recv_into() with an empty buffer is a ValueError when the socket is not encrypted; a plain socket gives 0"
+priority: P3
+kind: wrong-exception
+status: new
+module: textlibs
+files: [Lib/ssl.py]
+functions: ["SSLSocket.recv_into"]
+summary: |
+  SSLSocket.recv_into(buffer) takes 1024 for nbytes when the buffer is empty. Without encryption (before the connection is
+  made, after shutdown() and unwrap()) this goes to socket.recv_into(), which refuses to read 1024 bytes into no room:
+  ValueError 'buffer too small for requested bytes'. A plain socket gives 0.
+likelihood: |
+  Low: an empty buffer and a socket that is not encrypted have to meet.
+maybe_intended: |
+  Hardly: the 1024 is the default of read(), and no buffer that is given and empty has room for it.
+reproducer: |
+  import socket, ssl
+
+  def pair(tls):
+      a, b = socket.socketpair()
+      if tls:
+          c = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+          a = c.wrap_socket(a, do_handshake_on_connect=False)
+      a.shutdown(socket.SHUT_WR)          # an SSLSocket is a plain socket from here on
+      b.send(b"ab")
+      return a, b
+
+  def outcome(f):
+      try: return f()
+      except Exception as e: return f"{type(e).__name__}: {e}"
+
+  seen = []
+  for tls in False, True:
+      a, b = pair(tls)
+      seen.append(outcome(lambda: a.recv_into(bytearray(0))))
+      a.close(); b.close()
+  print(seen)
+  if seen == [0, "ValueError: buffer too small for requested bytes"]:
+      print("REPRODUCED textlibs-ssl-recv-into-empty-buffer")
+expected: |
+  0, as for the plain socket.
+observed: |
+  [0, 'ValueError: buffer too small for requested bytes']
+  REPRODUCED textlibs-ssl-recv-into-empty-buffer
+  (the same on 3.15.2, main and 3.14, twice each, and on 3.10, 3.12 and 3.13, once each, on Linux)
+promised_by: |
+  Doc/library/socket.rst:1936-1937: "If nbytes is not specified (or 0), receive up to the size available in the given
+  buffer." Doc/library/ssl.rst:1094 says that SSLSocket has the recv_into() of socket objects, but for flags.
+cause: |
+  Lib/ssl.py:1355-1358: `if not nbytes: nbytes = 1024`, for a buffer that was given.
+possible_fix: |
+  Keep the 0 of the buffer: both socket.recv_into() and SSLObject.read() take a 0 with a buffer.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs SSLSocket recvfrom_into: 47412, 53938, not this"
+    - "gh search issues --include-prs recvfrom_into nbytes None TypeError: nothing"
+    - "gh search issues --include-prs SSLSocket recv_into empty: 146217, 102214, not this"
+    - "gh search issues --include-prs ssl recv_into zero length: nothing"
+    - "gh search issues --include-prs recv_into buffer shorter 1024 ssl: nothing that fits"
+  main: |
+    Lib/ssl.py of main, read on 2027-01-01: both methods have the same body.

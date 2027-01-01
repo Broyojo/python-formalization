@@ -1,0 +1,84 @@
+id: textlibs-asyncio-proactor-data-after-close
+title: "asyncio, proactor: data_received() is called after transport.close()"
+priority: P3
+kind: wrong-behaviour
+status: new
+module: textlibs
+files: [Lib/asyncio/proactor_events.py]
+functions: ["_ProactorReadPipeTransport._loop_reading", "_ProactorReadPipeTransport._data_received"]
+summary: |
+  A read that had ended before close() and whose callback runs after it is given to the protocol: _loop_reading() returns
+  with the comment "since close() has been called we ignore any read data", and its finally clause calls _data_received()
+  all the same. The same holds for data that waited while reading was paused, when close() follows resume_reading() in one
+  turn. _data_received() does not look at _closing. The selector transport takes its reader away in close() and gives
+  nothing more.
+likelihood: |
+  Medium on Windows for a close() that comes in the same turn of the loop as data; mostly harmless, because few protocols
+  mind one more call.
+
+  The reproducer runs on Linux with a stand-in for the proactor, because the real one exists on Windows only; the code of
+  the transport is that of CPython. It was not run on Windows.
+maybe_intended: |
+  Perhaps in part: no data is lost in this way. The comment in the source and the documentation say the opposite.
+reproducer: |
+  import asyncio, socket
+  import asyncio.proactor_events as P
+
+  class Proactor:                 # stands for the IocpProactor of Windows: each read is a future that the test fills
+      def __init__(self, loop): self.loop, self.reads = loop, []
+      def recv_into(self, sock, buf):
+          self.reads.append((self.loop.create_future(), buf)); return self.reads[-1][0]
+      def come(self, n, data):    # data comes for the n-th read
+          f, buf = self.reads[n]; buf[:len(data)] = data; f.set_result(len(data))
+
+  class Proto(asyncio.Protocol):
+      def __init__(self): self.seen = []
+      def data_received(self, data): self.seen.append(bytes(data))
+      def connection_lost(self, exc): self.seen.append("connection_lost")
+
+  async def turns():
+      for _ in range(5): await asyncio.sleep(0)
+
+  async def main():
+      loop = asyncio.get_running_loop(); loop._proactor = pro = Proactor(loop); seen = []
+      for paused in False, True:
+          pro.reads.clear(); a, b = socket.socketpair(); proto = Proto()
+          tr = P._ProactorSocketTransport(loop, a, proto); await turns()
+          if paused:
+              tr.pause_reading(); pro.come(0, b"data"); await turns(); tr.resume_reading()
+          else:
+              pro.come(0, b"data")
+          assert proto.seen == []
+          tr.close(); await turns(); seen.append(proto.seen)
+      return seen
+
+  seen = asyncio.run(main()); print(seen)
+  if seen == [[b"data", "connection_lost"]] * 2:
+      print("REPRODUCED textlibs-asyncio-proactor-data-after-close")
+expected: |
+  connection_lost() only.
+observed: |
+  [[b'data', 'connection_lost'], [b'data', 'connection_lost']]
+  REPRODUCED textlibs-asyncio-proactor-data-after-close
+  (the same on 3.15.2, main and 3.14, twice each, and on 3.10, 3.12 and 3.13, once each, on Linux)
+promised_by: |
+  Doc/library/asyncio-protocol.rst:154-156, BaseTransport.close(): "If the transport has a buffer for outgoing data,
+  buffered data will be flushed asynchronously. No more data will be received."
+cause: |
+  Lib/asyncio/proactor_events.py, _loop_reading(): `finally: if length > -1: self._data_received(data, length)` runs after the return for self._closing.
+possible_fix: |
+  `if length > -1 and not self._closing` there, and the same test at the start of _data_received().
+duplicates:
+  issues:
+    - "python/cpython#71006 (closed, bpo-26819): a double read for a pause and resume before the first read. Its fix is the test `if self._read_fut is None`, which does not see a _loop_reading() that is scheduled and has not run."
+    - "python/cpython#163785 (open pull request): it changes where the read buffer is kept; it names neither fault in its title."
+  queries:
+    - "gh search issues --include-prs proactor pause_reading resume_reading: 71006, 17425, 76432, 7479"
+    - "gh search issues --include-prs proactor resume_reading recv_into: 163785, 76432, 4755"
+    - "gh search issues --include-prs proactor transport AssertionError _read_fut: 77875, not this"
+    - "gh search issues --include-prs _ProactorReadPipeTransport: 71006, 163785, 161076, 77974, 78015, not this"
+    - "gh search issues --include-prs proactor data_received close: 164144 (the selector loop), 163175, not this"
+    - "gh search issues --include-prs data_received after close transport: 164144, 140947, 103436, not this"
+  main: |
+    Lib/asyncio/proactor_events.py of main, read on 2027-01-01: resume_reading(), _data_received() and _loop_reading()
+    have the same bodies.
