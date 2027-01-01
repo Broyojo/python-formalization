@@ -11,20 +11,13 @@ theorem list_det {l l' : List (Option O)} (n : l.length = l'.length) (h : ∀ j,
   by_cases k : j < l.length
   · exact h j k
   · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
-theorem emptied_det {r : IFr O} {l l' : List (Option O)} (h : Emptied r l) (h' : Emptied r l') : l = l' :=
-  list_det (h.1.trans h'.1.symm) fun j k => by
-    have k' : j < l'.length := by rw [h'.1, ← h.1]; exact k
-    by_cases c : j < r.sp.getD 0
-    · rw [(h.2 j k).1 c, (h'.2 j k').1 c]
-    · rw [(h.2 j k).2 (by omega), (h'.2 j k').2 (by omega)]
 theorem taken_det {r : IFr O} {o l l' : List (Option O)} (h : Taken r o l) (h' : Taken r o l') : l = l' :=
   list_det (h.1.trans h'.1.symm) fun j k => by
     have k' : j < l'.length := by rw [h'.1, ← h.1]; exact k
     by_cases c : j < r.sp.getD 0
     · rw [(h.2 j k).1 c, (h'.2 j k').1 c]
     · rw [(h.2 j k).2 (by omega), (h'.2 j k').2 (by omega)]
-theorem lost_det {f : O} {s a b : St O S} (h : Lost f s a) (h' : Lost f s b) : a = b := by
-  obtain ⟨l, x, y⟩ := h; obtain ⟨l', x', y'⟩ := h'; rw [y, y', emptied_det x x']
+theorem lost_det {f : O} {s a b : St O S} (h : Lost f s a) (h' : Lost f s b) : a = b := h.trans h'.symm
 theorem moved_det {W : World O S} {o f : O} {s a b : St O S} (h : Moved W o f s a) (h' : Moved W o f s b) : a = b := by
   obtain ⟨l, x, y⟩ := h; obtain ⟨l', x', y'⟩ := h'; rw [y, y', taken_det x x']
 theorem split_first (P : O → Prop) : ∀ l : List O, (∀ f ∈ l, P f) ∨ ∃ l1 f l2, l = l1 ++ f :: l2 ∧ (∀ g ∈ l1, P g) ∧ ¬P f := by
@@ -50,7 +43,7 @@ theorem cases_obj (s : St O S) (W : World O S) (f : O) : (∃ o, (s.ifr f).obj =
 theorem cleared_det {W : World O S} {f : O} {s a b : St O S} (h : Cleared W f s a) (h' : Cleared W f s b) : a = b := by
   rcases cases_obj s W f with ⟨o, e, k⟩ | n
   · obtain ⟨l, x, y⟩ := h.1 o e k; obtain ⟨l', x', y'⟩ := h'.1 o e k; rw [y, y', taken_det x x']
-  · obtain ⟨l, x, y⟩ := h.2 n; obtain ⟨l', x', y'⟩ := h'.2 n; rw [y, y', emptied_det x x']
+  · exact (h.2 n).trans (h'.2 n).symm
 theorem gone_det {W : World O S} {g : O} {s a b : St O S} (h : Gone W g s a) (h' : Gone W g s b) : a = b := by
   obtain ⟨x, y, z⟩ := h; obtain ⟨x', y', z'⟩ := h'; rw [z, z', cleared_det y y']
 theorem answer_det {W : World O S} {g : O} {y : Send O × St O S} {a b : Ans O × St O S} (h : Answer W g y a) (h' : Answer W g y b) : a = b := by
@@ -74,8 +67,7 @@ theorem clearExceptCode_det (W : World O S) (f : O) (s : St O S) (n : ∀ o, W.d
   have a := q.clearExceptCode W f s; have b := law.clearExceptCode W f s
   rcases cases_obj s W f with ⟨o, e, k⟩ | m
   · rw [a.1 o e k, takeOwnership_det q W o f _ (n o)]; exact (b.1 o e k).symm
-  · obtain ⟨l, x, y⟩ := a.2 m; obtain ⟨l', x', y'⟩ := b.2 m
-    rw [y, emptied_det x x']; exact y'.symm
+  · exact (a.2 m).trans (b.2 m).symm
 theorem clearFrame_det (W : World O S) (g : O) (s : St O S) (n : ∀ o, W.data o ≠ W.frameOf g) : F.clearFrame W g s = clearFrame_ W g s := gone_det (q.clearFrame W g s n) (law.clearFrame W g s n)
 /-- gi_frame_state is one of the six values. -/
 theorem genClear_det (W : World O S) (g : O) (s : St O S) (n : ∀ o, W.data o ≠ W.frameOf g) (k : (s.gens g).state ≤ 5) : F.genClear W g s = genClear_ W g s := by
@@ -110,10 +102,10 @@ omit q
 
 /-- The place i of a frame below stackpointer, NULL for one above it -/
 def place (r : IFr O) (i : Nat) : Option O := if i < r.sp.getD 0 then r.fast.getD i none else none
-/-- What the two cases mean for each variable. The frame object that someone holds has the whole frame of the generator afterwards, each place below stackpointer with what was in it (when its memory has room, as it has), the same stackpointer, f_locals and function, and no generator; a frame without such an object has nothing left. -/
+/-- What the two cases mean for each variable. The frame object that someone holds has the whole frame of the generator afterwards, each place below stackpointer with what was in it (when its memory has room, as it has), the same stackpointer, f_locals and function, and no generator; a frame without such an object has nothing below stackpointer, and each reference that stood there has been given up. -/
 theorem kept {W : World O S} {g o : O} {s s' : St O S} (h : Gone W g s s') (n : W.data o ≠ W.frameOf g) (p : s.prof ≠ some (W.frameOf g)) (e : (s.ifr (W.frameOf g)).obj = some o) (k : W.shared s.out o = true)
     (room : (s.ifr (W.frameOf g)).sp.getD 0 ≤ (s.ifr (W.data o)).fast.length) : let r := s.ifr (W.frameOf g); let r' := s'.ifr (s'.objs o).frame
-    (∀ i, place r' i = place r i) ∧ r'.sp.getD 0 = r.sp.getD 0 ∧ r'.locals = r.locals ∧ r'.func = r.func ∧ r'.code = r.code ∧ r'.owner = 2 ∧ (s'.objs o).back = (s.objs o).back ∧ (s'.objs o).tracked = true ∧ (s'.ifr (W.frameOf g)).obj = none := by
+    (∀ i, place r' i = place r i) ∧ r'.sp.getD 0 = r.sp.getD 0 ∧ r'.locals = r.locals ∧ r'.func = r.func ∧ r'.code = r.code ∧ r'.owner = 2 ∧ (s'.objs o).back = (s.objs o).back ∧ (s'.objs o).tracked = true ∧ (s'.ifr (W.frameOf g)).obj = none ∧ s'.dropped = s.dropped := by
   obtain ⟨s1, c, z⟩ := h
   have pa : passed (W.frameOf g) s = s := if_neg p
   rw [pa] at c
@@ -126,19 +118,32 @@ theorem kept {W : World O S} {g o : O} {s s' : St O S} (h : Gone W g s s') (n : 
   have fg : s'.ifr (W.frameOf g) = { (s.ifr (W.frameOf g)) with obj := none, prev := [] } := by rw [z, y]; simp [St.onGen, St.onObj, St.onFrame, Ne.symm n]
   dsimp only
   rw [ob, fg]; simp only [fr]
-  refine ⟨fun i => ?_, rfl, rfl, rfl, rfl, rfl, trivial, trivial, trivial⟩
+  refine ⟨fun i => ?_, rfl, rfl, rfl, rfl, rfl, trivial, trivial, trivial, by rw [z, y]; rfl⟩
   unfold place held; simp only [Option.getD_some]
   by_cases c : i < (s.ifr (W.frameOf g)).sp.getD 0
   · rw [if_pos c, if_pos c, List.getD_eq_getElem?_getD, (t.2 i (by rw [t.1]; omega)).1 c]; rfl
   · rw [if_neg c, if_neg c]
 theorem lost {W : World O S} {g : O} {s s' : St O S} (h : Gone W g s s') (n : ∀ o, (s.ifr (W.frameOf g)).obj = some o → W.shared s.out o = false) : let r' := s'.ifr (W.frameOf g)
-    (∀ i, place r' i = none) ∧ r'.locals = none ∧ r'.func = none ∧ r'.obj = none ∧ r'.code = (s.ifr (W.frameOf g)).code := by
+    (∀ i, place r' i = none) ∧ r'.locals = none ∧ r'.func = none ∧ r'.obj = none ∧ r'.code = (s.ifr (W.frameOf g)).code ∧ r'.fast = (s.ifr (W.frameOf g)).fast ∧
+    ∀ i v, place (s.ifr (W.frameOf g)) i = some v → v ∈ s'.dropped := by
   obtain ⟨s1, c, z⟩ := h
   have pi : (passed (W.frameOf g) s).ifr = s.ifr := by unfold passed; split <;> rfl
   have po : (passed (W.frameOf g) s).out = s.out := by unfold passed; split <;> rfl
-  obtain ⟨l, _, y⟩ := c.2 (by rw [pi, po]; exact n)
-  have fg : s'.ifr (W.frameOf g) = { (s.ifr (W.frameOf g)) with obj := none, prev := [], fast := l, sp := some 0, locals := none, func := none } := by
+  have y := c.2 (by rw [pi, po]; exact n)
+  have fg : s'.ifr (W.frameOf g) = { (s.ifr (W.frameOf g)) with obj := none, prev := [], sp := some 0, locals := none, func := none } := by
     rw [z, y]; show ((_ : St O S).ifr _) = _; rw [St.onGen]; simp only [frame_self, pi]
   dsimp only; rw [fg]
-  exact ⟨fun i => if_neg (Nat.not_lt_zero i), rfl, rfl, rfl, rfl⟩
+  refine ⟨fun i => if_neg (Nat.not_lt_zero i), rfl, rfl, rfl, rfl, rfl, fun i v h => ?_⟩
+  have m : v ∈ refs (s.ifr (W.frameOf g)) := by
+    unfold place at h; split at h
+    · next c =>
+      rw [List.getD_eq_getElem?_getD] at h
+      refine List.mem_append_left _ (List.mem_filterMap.2 ⟨some v, List.mem_reverse.2 (List.mem_iff_getElem?.2 ⟨i, ?_⟩), rfl⟩)
+      rw [List.getElem?_take_of_lt c]
+      cases k : (s.ifr (W.frameOf g)).fast[i]? with
+      | none => rw [k] at h; cases h
+      | some x => rw [k] at h; exact congrArg some h
+    · cases h
+  rw [z, y]; show v ∈ _ ++ refs ((passed (W.frameOf g) s).ifr (W.frameOf g)) ++ _
+  rw [pi]; exact List.mem_append_left _ (List.mem_append_right _ m)
 end PyLean.CoreLibs.Gcl

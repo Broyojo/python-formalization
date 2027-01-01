@@ -30,9 +30,15 @@ def sGen (s : R) (k : Nat) : String :=
   s!"S{g.state} {bit g.exc.isSome} " ++ (if g.state ≠ 5 then sIfr r else sBare r) ++
     (if s.out.held.contains k then s!" / {bit (own k s)} {sOpt n.back} {bit n.tracked}" ++ (if own k s then " " ++ sIfr (s.ifr n.frame) else "") else "")
 /-- The arguments that a frame still has: that of a generator that is not cleared, or that of a frame object that is held -/
-def alive (s : R) (gens vals : Nat) : String :=
+def living (s : R) (gens vals : Nat) : List O :=
   let l := (List.range gens).flatMap fun k => (if (s.gens s!"g{k}").state ≠ 5 then below (s.ifr s!"f{k}") else []) ++ (if s.out.held.contains k && own k s then below (s.ifr s!"d{k}") else [])
-  "alive " ++ " ".intercalate (((List.range vals).map (s!"v{·}")).filter fun v => l.contains (some v) || l.contains (some ("c:" ++ v)))
+  ((List.range vals).map (s!"v{·}")).filter fun v => l.contains (some v) || l.contains (some ("c:" ++ v))
+def alive (s : R) (gens vals : Nat) : String := "alive " ++ " ".intercalate (living s gens vals)
+/-- The arguments that die in a call, in this order: each at the last reference that is given up. A function in a variable holds the cell of the first argument, which stands in the first place and goes last. -/
+def dying (s s' : R) (gens vals : Nat) : List O :=
+  let l := (s'.dropped.drop s.dropped.length).map fun o => if o.startsWith "c:" then (o.drop 2).toString else o
+  let rec last : List O → List O | [] => [] | o :: l => if l.contains o then last l else o :: last l
+  (last l).filter fun o => o.startsWith "v" && !(living s' gens vals).contains o
 def step (W : World O Out) (o : Json) (s : R) : J (String × R) := do
   let k ← (← o.getObjVal? "g").getNat?
   let g := s!"g{k}"
@@ -84,13 +90,16 @@ def go (j : Json) : J Json := do
     s := { s with prof := prof.map (s!"f{·}"), out := { s.out with log := [] } }
     let seq := s.seq
     let slow := (← S o "op") = "close" && (s.gens s!"g{k}").state = 2 && !(patched.getD k false)
+    let whole := (← S o "op") ∈ ["close", "clear"] && (s.gens s!"g{k}").state ≠ 5 && !(s.out.held.contains k && own k s)
+    let old := s
     let (r, s') ← step W o s
     s := s'
     if slow || s.out.log.contains "thrown" || s.out.log.contains "unwind" then gone := k :: gone
     let shown := "[" ++ ", ".intercalate (s.out.log.map fun t => if t.contains '\'' then "\"" ++ t ++ "\"" else "'" ++ t ++ "'") ++ "]"
     let p := if gone.contains k then [] else [s!"{match s.prof with | none => "NULL" | some f => "G" ++ toString (num f)} +{s.seq - seq}"]
     let l := (List.range gs.length).map fun i => if gone.contains i then "lost" else sGen s i
-    out := out.push (.str (" | ".intercalate ([r, shown] ++ p ++ l ++ (if gone.isEmpty then [alive s gs.length vals] else []))))
+    out := out.push (.str (" | ".intercalate ([r, shown] ++ p ++ l ++ (if gone.contains k then [] else [s!"memory {bit ((old.ifr s!"f{k}").fast == (s.ifr s!"f{k}").fast)}"]) ++
+      (if gone.isEmpty then [alive s gs.length vals] ++ (if whole then ["died " ++ " ".intercalate (dying old s gs.length vals)] else []) else []))))
   return Json.mkObj [("ok", .arr out)]
 
 /-- A function whose frame object is held returns to those that have called it. -/

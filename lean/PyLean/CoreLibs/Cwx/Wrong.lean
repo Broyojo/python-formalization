@@ -10,7 +10,7 @@ abbrev X := List (Nat × T)
 /-- Watchers are numbers: 1 answers 0, 2 answers -1, 3 clears place 1. The rest of the state is what was called, 100 for the report. -/
 def W0 : World Nat Unit X where
   call cb e _ s := (cb == 2, (if cb = 3 then { s.1 with watchers := s.1.put 1 none } else s.1, s.2 ++ [(cb, eventName_ e)]))
-  unraisable n _ s := (s.1, s.2 ++ [(100, n)])
+  unraisable t n _ s := (s.1, s.2 ++ [(100, t), (101, n)])
 def tab (l : List (Option Nat)) (a : Fin 256) : Interp Nat := ⟨fun i => l.getD i none, a⟩
 def seen (r : Except Err Int × Interp Nat) := (r.1, (List.range 8).map r.2.watchers, r.2.active)
 def calls (r : Option (Interp Nat × X)) := r.map (·.2)
@@ -24,12 +24,13 @@ theorem eventName_wrong1 : ¬Law { fns with eventName := fun e => cs "PY_CODE_EV
 theorem eventName_wrong2 : ¬Law { fns with eventName := fun e => (eventName_ e).drop 14 } := fun q => absurd (eventName_det q .create) (by decide +kernel)
 theorem eventName_wrong3 : ¬Law { fns with eventName := fun e => eventName_ (match e with | .create => .destroy | .destroy => .create) } := fun q => absurd (eventName_det q .create) (by decide +kernel)
 
-/-! ### notify_code_watchers(): it ends at a failure; a failure is not reported; the first place alone; always the event of creation; a watcher in a place without its bit is told -/
-theorem notify_wrong1 : ¬Law { fns with notify := fun W e co s => (match s.1.watchers 0 with | some cb => (if (W.call cb e co s).1 = true then some (W.unraisable (eventName_ e) co (W.call cb e co s).2) else notify_ W e co s) | none => notify_ W e co s) } := fun q => absurd (congrArg calls (notify_det q W0 .create () (tab [some 2, some 1] 3, []))) (by decide +kernel)
-theorem notify_wrong2 : ¬Law { fns with notify := fun W e co s => notify_ { W with unraisable := fun _ _ s => s } e co s } := fun q => absurd (congrArg calls (notify_det q W0 .create () (tab [some 2, some 1] 3, []))) (by decide +kernel)
+/-! ### notify_code_watchers(): it ends at a failure; a failure is not reported; the first place alone; always the event of creation; a watcher in a place without its bit is told; another text -/
+theorem notify_wrong1 : ¬Law { fns with notify := fun W e co s => (match s.1.watchers 0 with | some cb => (if (W.call cb e co s).1 = true then some (W.unraisable (cs "Exception ignored in %s watcher callback for %R") (eventName_ e) co (W.call cb e co s).2) else notify_ W e co s) | none => notify_ W e co s) } := fun q => absurd (congrArg calls (notify_det q W0 .create () (tab [some 2, some 1] 3, []))) (by decide +kernel)
+theorem notify_wrong2 : ¬Law { fns with notify := fun W e co s => notify_ { W with unraisable := fun _ _ _ s => s } e co s } := fun q => absurd (congrArg calls (notify_det q W0 .create () (tab [some 2, some 1] 3, []))) (by decide +kernel)
 theorem notify_wrong3 : ¬Law { fns with notify := fun W e co s => notifyLoop_ W e co 1 s.1.active.val 0 s } := fun q => absurd (congrArg calls (notify_det q W0 .create () (tab [some 1, some 1] 3, []))) (by decide +kernel)
 theorem notify_wrong4 : ¬Law { fns with notify := fun W e co s => notify_ W .create co s } := fun q => absurd (congrArg calls (notify_det q W0 .destroy () (tab [some 1] 1, []))) (by decide +kernel)
 theorem notify_wrong5 : ¬Law { fns with notify := fun W e co s => notifyLoop_ W e co 8 (s.1.active.val ||| 1) 0 s } := fun q => absurd (congrArg calls (notify_det q W0 .create () (tab [some 1, some 2] 2, []))) (by decide +kernel)
+theorem notify_wrong6 : ¬Law { fns with notify := fun W e co s => notify_ { W with unraisable := fun _ => W.unraisable (cs "Exception ignored in %s watcher callback") } e co s } := fun q => absurd (congrArg calls (notify_det q W0 .create () (tab [some 2, some 1] 3, []))) (by decide +kernel)
 
 /-! ### PyCode_AddWatcher(): from the last place on; the bit is not set; seven places; another text -/
 theorem add_wrong1 : ¬Law { fns with add := fun cb t => (match t.watchers 7 with | none => (.ok 7, { watchers := t.put 7 (some cb), active := Fin.ofNat 256 (t.active.val ||| 128) }) | some _ => add_ cb t) } := fun q => absurd (congrArg seen (add_det q 1 (tab [] 0))) (by decide +kernel)
@@ -80,5 +81,13 @@ theorem sizeof_wrong1 : ¬Law { fns with sizeof := fun b n x => (sizeof_ b n x -
 theorem sizeof_wrong2 : ¬Law { fns with sizeof := fun b n x => (b + n * 2 + match x with | none => 0 | some l => 8 + 8 * l.length) } := fun q => absurd (sizeof_det q (V := Nat) 8 1 none (by decide) (by decide)) (by decide +kernel)
 theorem sizeof_wrong3 : ¬Law { fns with sizeof := fun b n x => sizeof_ b ((n + 1) / 2) x } := fun q => absurd (sizeof_det q (V := Nat) 8 8 none (by decide) (by decide)) (by decide +kernel)
 theorem sizeof_wrong4 : ¬Law { fns with sizeof := fun b n x => (sizeof_ b n x - if x.isSome then 8 else 0) } := fun q => absurd (sizeof_det q (V := Nat) 8 4 (some [none]) (by decide) (by decide)) (by decide +kernel)
+
+/-! ### _PyCode_Init(): no memory; an exit; the watchers are cleared. _PyCode_Fini(): the watchers are cleared; the bits alone; the first place alone -/
+theorem codeInit_wrong1 : ¬Law { fns with codeInit := fun s => (⟨1, none, some (cs "memory allocation failed"), 0⟩, s) } := fun q => absurd (congrArg (·.1) (q.codeInit (tab [some 1] 1, ()))) (by decide +kernel)
+theorem codeInit_wrong2 : ¬Law { fns with codeInit := fun s => (⟨2, none, none, 0⟩, s) } := fun q => absurd (congrArg (·.1) (q.codeInit (tab [some 1] 1, ()))) (by decide +kernel)
+theorem codeInit_wrong3 : ¬Law { fns with codeInit := fun s => (⟨0, none, none, 0⟩, (⟨fun _ => none, 0⟩, s.2)) } := fun q => absurd (congrArg (fun r => r.2.1.watchers 0) (q.codeInit (tab [some 1] 1, ()))) (by decide +kernel)
+theorem codeFini_wrong1 : ¬Law { fns with codeFini := fun s => (⟨fun _ => none, 0⟩, s.2) } := fun q => absurd (congrArg (fun r => r.1.watchers 0) (q.codeFini (tab [some 1] 1, ()))) (by decide +kernel)
+theorem codeFini_wrong2 : ¬Law { fns with codeFini := fun s => ({ s.1 with active := 0 }, s.2) } := fun q => absurd (congrArg (fun r => r.1.active) (q.codeFini (tab [some 1] 1, ()))) (by decide +kernel)
+theorem codeFini_wrong3 : ¬Law { fns with codeFini := fun s => ({ s.1 with watchers := s.1.put 0 none }, s.2) } := fun q => absurd (congrArg (fun r => r.1.watchers 0) (q.codeFini (tab [some 1] 1, ()))) (by decide +kernel)
 
 end PyLean.CoreLibs.Cwx.Wrong

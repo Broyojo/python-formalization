@@ -8,10 +8,10 @@ open PyLean.CoreLibs.Flp (Exc T cs)
 variable {O S : Type} [DecidableEq O]
 section
 variable (W : World O S)
-/-- Nothing is left below stackpointer, and what stands above it is as before. -/
-def Emptied (r : IFr O) (l : List (Option O)) : Prop := l.length = r.fast.length ∧ ∀ j, j < l.length → (j < r.sp.getD 0 → l[j]? = some none) ∧ (r.sp.getD 0 ≤ j → l[j]? = r.fast[j]?)
-/-- s' is s behind the loss of the variables and of the value stack of the frame f. -/
-def Lost (f : O) (s s' : St O S) : Prop := ∃ l, Emptied (s.ifr f) l ∧ s' = s.onFrame f fun r => { r with fast := l, sp := some 0, locals := none }
+/-- The references that the frame r holds in its places below stackpointer, from the top down, and then f_locals. A place with NULL has none. -/
+def refs (r : IFr O) : List O := (r.fast.take (r.sp.getD 0)).reverse.filterMap id ++ r.locals.toList
+/-- s' is s behind the loss of the variables and of the value stack of the frame f: their references are given up and stackpointer stands at the first place. The memory of the places stays as it was. -/
+def Lost (f : O) (s s' : St O S) : Prop := s' = { s.onFrame f (fun r => { r with sp := some 0, locals := none }) with dropped := s.dropped ++ refs (s.ifr f) }
 /-- The places below stackpointer of r are now in the memory l of another frame, whose other places are as before. -/
 def Taken (r : IFr O) (old l : List (Option O)) : Prop := l.length = old.length ∧ ∀ j, j < l.length → (j < r.sp.getD 0 → l[j]? = some (r.fast.getD j none)) ∧ (r.sp.getD 0 ≤ j → l[j]? = old[j]?)
 /-- A frame that is not shown to Python -/
@@ -28,12 +28,13 @@ def Linked (o : O) (prev : List O) (s s' : St O S) : Prop :=
   ((∀ p ∈ prev, Unshown W (s.ifr p)) → s' = s.onObj o fun q => { q with tracked := true }) ∧
   ∀ l1 p l2, prev = l1 ++ p :: l2 → (∀ x ∈ l1, Unshown W (s.ifr x)) → ¬Unshown W (s.ifr p) →
     (∀ b s1, objectOf W p s = (.ok b, s1) → s' = s1.onObj o fun q => { q with back := some b, tracked := true }) ∧ ∀ e s1, objectOf W p s = (.error e, s1) → s' = s1.onObj o fun q => { q with tracked := true }
-/-- s' is s after the frame of a generator has been cleared. When the frame object is referenced elsewhere it gets the frame, with the variables, and is tracked; its f_back stays. Else the variables, the value stack and the function are gone. In both cases the generator's own frame has no frame object. -/
+/-- s' is s after the frame of a generator has been cleared. When the frame object is referenced elsewhere it gets the frame, with the variables, and is tracked; its f_back stays. Else the references of the variables, of the value stack, of f_locals and of the function are given up. In both cases the generator's own frame has no frame object. -/
 def Cleared (f : O) (s s' : St O S) : Prop :=
   let bare := s.onFrame f fun r => { r with obj := none, prev := [] }
   (∀ o, (s.ifr f).obj = some o → W.shared s.out o = true → ∃ l, Taken (bare.ifr f) (bare.ifr (W.data o)).fast l ∧
     s' = (bare.onFrame (W.data o) fun _ => held W (bare.ifr f) l).onObj o fun q => { q with frame := W.data o, tracked := true }) ∧
-  ((∀ o, (s.ifr f).obj = some o → W.shared s.out o = false) → ∃ l, Emptied (s.ifr f) l ∧ s' = bare.onFrame f fun r => { r with fast := l, sp := some 0, locals := none, func := none })
+  ((∀ o, (s.ifr f).obj = some o → W.shared s.out o = false) →
+    s' = { bare.onFrame f (fun r => { r with sp := some 0, locals := none, func := none }) with dropped := s.dropped ++ refs (s.ifr f) ++ (s.ifr f).func.toList })
 /-- The profiler's note of the last frame goes on to the frame before f. -/
 def passed (f : O) (s : St O S) : St O S := if s.prof = some f then { s with prof := (s.ifr f).prev[0]?, seq := s.seq + 1 } else s
 /-- s' is s after gen_clear_frame() of the generator g. -/
@@ -74,7 +75,8 @@ structure Law (F : Fns) : Prop where
   takeOwnership : ∀ {O S : Type} [DecidableEq O] (W : World O S) o f s, W.data o ≠ f → ∃ s1, Moved W o f s s1 ∧ Linked W o (s.ifr f).prev s1 (F.takeOwnership W o f s)
   clearExceptCode : ∀ {O S : Type} [DecidableEq O] (W : World O S) f s, let bare := s.onFrame f fun r => { r with obj := none }
     (∀ o, (s.ifr f).obj = some o → W.shared s.out o = true → F.clearExceptCode W f s = F.takeOwnership W o f bare) ∧
-    ((∀ o, (s.ifr f).obj = some o → W.shared s.out o = false) → ∃ l, Emptied (s.ifr f) l ∧ F.clearExceptCode W f s = bare.onFrame f fun r => { r with fast := l, sp := some 0, locals := none, func := none })
+    ((∀ o, (s.ifr f).obj = some o → W.shared s.out o = false) →
+      F.clearExceptCode W f s = { bare.onFrame f (fun r => { r with sp := some 0, locals := none, func := none }) with dropped := s.dropped ++ refs (s.ifr f) ++ (s.ifr f).func.toList })
   clearFrame : ∀ {O S : Type} [DecidableEq O] (W : World O S) g s, (∀ o, W.data o ≠ W.frameOf g) → Gone W g s (F.clearFrame W g s)
   genClear : ∀ {O S : Type} [DecidableEq O] (W : World O S) g s, (∀ o, W.data o ≠ W.frameOf g) →
     ((s.gens g).state = 5 → F.genClear W g s = (.ok (), s)) ∧

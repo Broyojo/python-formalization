@@ -9,19 +9,13 @@ set_option linter.deprecated false
 open PyLean.CoreLibs.Flp (Exc T cs)
 
 variable {O S : Type} [DecidableEq O]
-theorem dropLoop_len : ∀ (n : Nat) (l : List (Option O)), (dropLoop_ n l).length = l.length
-  | 0, _ => rfl
-  | n + 1, l => by rw [dropLoop_, dropLoop_len n, List.length_set]
-theorem dropLoop_get : ∀ (n : Nat) (l : List (Option O)) (j : Nat), j < l.length → (j < n → (dropLoop_ n l)[j]? = some none) ∧ (n ≤ j → (dropLoop_ n l)[j]? = l[j]?)
-  | 0, l, j, _ => ⟨fun h => absurd h (by omega), fun _ => rfl⟩
-  | n + 1, l, j, h => by
-    have ih := dropLoop_get n (l.set n none) j (by rwa [List.length_set])
-    refine ⟨fun a => ?_, fun a => ?_⟩
-    · by_cases e : j = n
-      · subst e; rw [dropLoop_, ih.2 (Nat.le_refl _), List.getElem?_set_self h]
-      · exact ih.1 (by omega)
-    · rw [dropLoop_, ih.2 (by omega), List.getElem?_set_ne (by omega)]
-theorem emptied (r : IFr O) : Emptied r (dropLoop_ (r.sp.getD 0) r.fast) := ⟨dropLoop_len _ _, fun j h => dropLoop_get _ _ j (by rwa [dropLoop_len] at h)⟩
+theorem dropLoop_eq (l : List (Option O)) : ∀ (n : Nat) (d : List O), dropLoop_ l n d = d ++ (l.take n).reverse.filterMap id
+  | 0, d => by simp [dropLoop_]
+  | n + 1, d => by
+    rw [dropLoop_, dropLoop_eq l n, List.take_add_one, List.getD_eq_getElem?_getD, List.append_assoc]
+    cases l[n]? with
+    | none => simp
+    | some x => cases x <;> simp
 theorem copyLoop_len (src : List (Option O)) : ∀ (n i : Nat) (l : List (Option O)), (copyLoop_ src n i l).length = l.length
   | 0, _, _ => rfl
   | n + 1, i, l => by rw [copyLoop_, copyLoop_len src n, List.length_set]
@@ -49,7 +43,8 @@ theorem frame_congr (s : St O S) (f : O) (g g' : IFr O → IFr O) (h : g (s.ifr 
 
 section
 variable (W : World O S)
-theorem clearLocals_ok (f : O) (s : St O S) : Lost f s (clearLocals_ f s) := ⟨_, emptied _, frame_congr _ _ _ _ rfl⟩
+theorem clearLocals_ok (f : O) (s : St O S) : Lost f s (clearLocals_ f s) := by
+  unfold Lost clearLocals_ refs; simp only [dropLoop_eq, List.append_assoc]
 theorem unshown_iff (r : IFr O) : incomplete_ W r = true ↔ Unshown W r := by
   unfold incomplete_ Unshown; split
   · next h => exact ⟨fun _ => .inl h, fun _ => rfl⟩
@@ -92,19 +87,27 @@ theorem link_ok (o : O) (prev : List O) (s : St O S) : Linked W o prev s (link_ 
 theorem takeOwnership_ok (o f : O) (s : St O S) (n : W.data o ≠ f) : ∃ s1, Moved W o f s s1 ∧ Linked W o (s.ifr f).prev s1 (takeOwnership_ W o f s) :=
   ⟨_, moved_ok W o f s, take_eq W o f s n ▸ link_ok W o _ _⟩
 theorem bare_out (f : O) (s : St O S) (g : IFr O → IFr O) : (s.onFrame f g).out = s.out := rfl
+theorem dropped_eq (f : O) (s : St O S) : dropFunc_ f (clearLocals_ f s) = { s.onFrame f (fun r => { r with sp := some 0, locals := none, func := none }) with dropped := s.dropped ++ refs (s.ifr f) ++ (s.ifr f).func.toList } := by
+  have a : clearLocals_ f s = { s.onFrame f (fun r => { r with sp := some 0, locals := none }) with dropped := s.dropped ++ refs (s.ifr f) } := clearLocals_ok f s
+  have b : (({ s.onFrame f (fun r => { r with sp := some 0, locals := none }) with dropped := s.dropped ++ refs (s.ifr f) } : St O S).ifr f) = { (s.ifr f) with sp := some 0, locals := none } := frame_self s f fun r => { r with sp := some 0, locals := none }
+  rw [a]; unfold dropFunc_; rw [b]
+  exact congrArg (fun x : St O S => { x with dropped := s.dropped ++ refs (s.ifr f) ++ (s.ifr f).func.toList }) (frame_frame s f (fun r => { r with sp := some 0, locals := none }) fun r => { r with func := none })
 theorem clearExceptCode_ok (f : O) (s : St O S) : let bare := s.onFrame f fun r => { r with obj := none }
     (∀ o, (s.ifr f).obj = some o → W.shared s.out o = true → clearExceptCode_ W f s = takeOwnership_ W o f bare) ∧
-    ((∀ o, (s.ifr f).obj = some o → W.shared s.out o = false) → ∃ l, Emptied (s.ifr f) l ∧ clearExceptCode_ W f s = bare.onFrame f fun r => { r with fast := l, sp := some 0, locals := none, func := none }) := by
-  refine ⟨fun o h k => ?_, fun h => ⟨_, emptied _, ?_⟩⟩
+    ((∀ o, (s.ifr f).obj = some o → W.shared s.out o = false) →
+      clearExceptCode_ W f s = { bare.onFrame f (fun r => { r with sp := some 0, locals := none, func := none }) with dropped := s.dropped ++ refs (s.ifr f) ++ (s.ifr f).func.toList }) := by
+  refine ⟨fun o h k => ?_, fun h => ?_⟩
   · unfold clearExceptCode_; simp only [h, bare_out, k, if_true]
   · unfold clearExceptCode_
     cases e : (s.ifr f).obj with
     | none =>
-      simp only [clearLocals_, frame_frame]
-      exact frame_congr _ _ _ _ (by show IFr.mk .. = IFr.mk ..; simp only [e])
+      have k : s.onFrame f (fun r => { r with sp := some 0, locals := none, func := none }) = (s.onFrame f fun r => { r with obj := none }).onFrame f fun r => { r with sp := some 0, locals := none, func := none } := by
+        rw [frame_frame]; exact frame_congr _ _ _ _ (by simp only [e])
+      dsimp only; rw [dropped_eq]
+      exact congrArg (fun x : St O S => { x with dropped := s.dropped ++ refs (s.ifr f) ++ (s.ifr f).func.toList }) k
     | some o =>
-      simp only [bare_out, h o e, Bool.false_eq_true, if_false, clearLocals_, frame_frame]
-      exact frame_congr _ _ _ _ rfl
+      simp only [bare_out, h o e, Bool.false_eq_true, if_false]
+      rw [dropped_eq, frame_self, frame_frame]; rfl
 theorem link_nil (o : O) (s : St O S) : link_ W o [] s = s.onObj o fun q => { q with tracked := true } := rfl
 theorem cleared_ok (f : O) (s : St O S) (n : ∀ o, W.data o ≠ f) : Cleared W f s (clearExceptCode_ W f (s.onFrame f fun r => { r with prev := [] })) := by
   have o1 : ((s.onFrame f fun r => { r with prev := [] }).ifr f) = { (s.ifr f) with prev := [] } := frame_self ..
@@ -114,8 +117,7 @@ theorem cleared_ok (f : O) (s : St O S) (n : ∀ o, W.data o ≠ f) : Cleared W 
   · refine ⟨_, taken _ _, ?_⟩
     have p : ((s.onFrame f fun r => { r with obj := none, prev := [] }).ifr f).prev = [] := by rw [frame_self]
     rw [c.1 o h k, take_eq W o f _ (n o), p, link_nil]; unfold moved_; rw [obj_obj]
-  · obtain ⟨l, a, b⟩ := c.2 h
-    exact ⟨l, a, by rw [b, frame_frame]⟩
+  · rw [c.2 h, frame_frame]; rfl
 theorem clearFrame_ok (g : O) (s : St O S) (n : ∀ o, W.data o ≠ W.frameOf g) : Gone W g s (clearFrame_ W g s) := by
   refine ⟨_, cleared_ok W (W.frameOf g) (passed (W.frameOf g) s) n, ?_⟩
   unfold clearFrame_ passed; simp only [List.head?_eq_getElem?]

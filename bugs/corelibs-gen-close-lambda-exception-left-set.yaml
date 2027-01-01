@@ -1,5 +1,5 @@
 id: corelibs-gen-close-lambda-exception-left-set
-title: "close() of a lambda generator in `yield from` returns None with an exception set when the sub-iterator's close() raises"
+title: "close() of a lambda generator in `yield from` raises SystemError, or loses the exception, when the sub-iterator's close() raises"
 priority: P3
 kind: internal-error
 status: new
@@ -8,9 +8,14 @@ files: [Objects/genobject.c]
 functions: ["gen_close"]
 summary: |
   When a generator made by `lambda it: (yield from it)` waits in the `yield from` and the close() of the sub-iterator raises,
-  gen.close() returns None and leaves the exception set. The next call of a C function then reports it as
-  "SystemError: ... returned a result with an exception set", in code that has nothing to do with the generator. The same
+  gen_close() returns None and leaves the exception set. In an ordinary call, also in contextlib.closing(), the interpreter
+  checks the result, and gen.close() itself raises "SystemError: <method 'close' of 'generator' objects> returned a result
+  with an exception set", with the exception of the sub-iterator as the cause (a call of the bound method gives the same
+  error and names "<built-in method close of generator object at 0x...>"). At a
+  call site that was specialized before, as in a loop that has closed many generators, the call goes on with None and a later
+  call of a C function, which has nothing to do with the generator, raises that SystemError in its own name. The same
   generator written with `def` raises the exception of the sub-iterator, as the documentation says.
+  This is a regression: 3.10.22 and 3.12.13 raise the exception, 3.13.13, 3.14.4 and 3.15.2 do not.
 likelihood: |
   Low: it needs `yield from` directly in a lambda and a sub-iterator whose close() raises.
 maybe_intended: |
@@ -23,23 +28,42 @@ reproducer: |
           return 1
       def close(self):
           raise ValueError('close failed')
-  gen = (lambda it: (yield from it))(It())
-  next(gen)
-  got = None
+  def waiting():
+      gen = (lambda it: (yield from it))(It())
+      next(gen)
+      return gen
+  def plain():
+      yield
+  # an ordinary call
+  first = None
   try:
-      gen.close()
-      str(5)
+      waiting().close()
+  except BaseException as e:
+      first = e
+  print(type(first).__name__, first, repr(first.__cause__))
+  # the same call in a loop that has closed other generators before
+  def close_all(gens):
+      for gen in gens:
+          r = gen.close()
+      return r
+  close_all([plain() for _ in range(5000)])
+  second, passed = None, False
+  try:
+      got = close_all([waiting()])
+      passed = got is None
       sorted([])
   except BaseException as e:
-      got = e
-  print(type(got).__name__, got, repr(got.__cause__))
-  if type(got) is SystemError and type(got.__cause__) is ValueError:
+      second = e
+  print(passed, type(second).__name__, second, repr(second.__cause__))
+  if all(type(e) is SystemError and type(e.__cause__) is ValueError for e in (first, second)):
       print('REPRODUCED corelibs-gen-close-lambda-exception-left-set')
 expected: |
   ValueError close failed None
+  False ValueError close failed None
 observed: |
-  SystemError <built-in function sorted> returned a result with an exception set ValueError('close failed')
-  (which function is named depends on what is called next)
+  SystemError <method 'close' of 'generator' objects> returned a result with an exception set ValueError('close failed')
+  True SystemError <built-in method sort of list object at 0x...> returned a result with an exception set ValueError('close failed')
+  (in the second case the function is named that returns next)
 promised_by: |
   Doc/reference/expressions.rst, `yield from`: a sub-iterator's exception from close() propagates (PEP 380: "If this call results
   in an exception, it is propagated to the delegating generator"); and the invariant that _Py_CheckFunctionResult() checks.
@@ -51,7 +75,9 @@ cause: |
 possible_fix: |
   Take the fast path only when err is 0.
 duplicates:
-  issues: []
+  issues:
+    - {number: 119897, state: closed, relation: "related: a debug build of 3.12 failed an assertion in gen_close() for lambda generators, and the shortcut was taken back there"}
+    - {number: 111459, state: closed, relation: "related: the shortcut in its present form, new in 3.13"}
   queries:
     - "search/issues generator close lambda SystemError exception set: 1 result, 10497, not about this"
     - "search/issues gen.close() returned a result with an exception set: none"

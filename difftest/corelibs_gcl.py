@@ -27,6 +27,8 @@ with tempfile.TemporaryDirectory() as tmp:
     spec.loader.exec_module(shim)
 NULL = shim.NULL
 COUNT = {}
+# The arguments that have died, in this order
+died = []
 # What the end of a case finalizes reports its exceptions here.
 sys.unraisablehook = lambda u: None
 log = []
@@ -131,7 +133,7 @@ HOOK = [None]
 def start(case, action):
     """Make the generators of a case, bring them to their places, and call action(gens, refs), within the one that is running if there is one"""
     vals = [Val(i) for i in range(case["vals"])]
-    refs = [weakref.ref(v) for v in vals]
+    refs = [weakref.ref(v, lambda r, i=i: died.append("v%d" % i)) for i, v in enumerate(vals)]
     gens, inner = [], None
     for g in case["gens"]:
         it = (ItC if g["closes"] else It)(g["it"], g["bad"])
@@ -189,6 +191,10 @@ def play(case, res, gens, refs):
         shim.setprof(None if op["prof"] is None else gens[op["prof"]])
         seq = shim.getprof(g)[1]
         log.clear()
+        n = shim.bare(g)[0]
+        mem = shim.raw(g, n)
+        whole = op["op"] in ("close", "clear") and shim.genstate(g) != 5 and not (held[k] is not None and shim.own(held[k]))
+        died.clear()
         # A generator that runs on when an exception is thrown in is not looked at any more: that is the work of the interpreter.
         slow = op["op"] == "close" and shim.genstate(g) == 2 and not case["gens"][k]["patch"]
         c = COUNT.setdefault("%s of a %s, state %d" % (op["op"], case["gens"][k]["kind"], shim.genstate(g)), [0, 0])
@@ -232,8 +238,12 @@ def play(case, res, gens, refs):
             if f is not None:
                 t += " / %d %s %d" % (shim.own(f), token(shim.back(f)), gc.is_tracked(f)) + (" " + ifr(shim.objframe(f)) if shim.own(f) else "")
             out.append(t)
+        if not lost[k]:
+            out.append("memory %d" % (shim.raw(g, n) == mem))
         if not any(lost):
             out.append("alive " + " ".join("v%d" % i for i, r in enumerate(refs) if r() is not None))
+            if whole:
+                out.append("died " + " ".join(died))
         res.append(" | ".join(out))
     held = None
 

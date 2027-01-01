@@ -166,6 +166,8 @@ theorem law : Law fns where
       show sizeof_ b n (some l) = _
       unfold sizeof_; dsimp only [size, Option.isSome] at hx ⊢
       rw [if_pos rfl]; omega
+  codeInit _ := rfl
+  codeFini _ := rfl
 
 theorem extra_ext {V : Type} {a b : Extra V} (h : a.isSome = true) (k : b.isSome = true) (l : size a = size b) (e : ∀ j, j < size a → at_ a j = at_ b j) : a = b := by
   cases a with

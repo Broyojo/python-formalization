@@ -41,6 +41,16 @@ static PyObject *bare(PyObject *self, PyObject *o)
     _PyInterpreterFrame *r = &G(o)->gi_iframe;
     return Py_BuildValue("(niiii)", (Py_ssize_t)(r->stackpointer - r->localsplus), !PyStackRef_IsNull(r->f_funcobj), r->f_locals != NULL, r->frame_obj != NULL, r->previous != NULL);
 }
+/* the first n places of the memory of a generator's frame as they are, as addresses that are only compared */
+static PyObject *raw(PyObject *self, PyObject *a)
+{
+    PyObject *o;
+    int n;
+    if (!PyArg_ParseTuple(a, "Oi", &o, &n)) return NULL;
+    PyObject *l = PyList_New(n);
+    for (int i = 0; i < n; i++) PyList_SET_ITEM(l, i, PyLong_FromUnsignedLongLong(G(o)->gi_iframe.localsplus[i].bits));
+    return l;
+}
 static PyObject *close_(PyObject *self, PyObject *o)
 {
     /* An exception that is set beside an answer comes back in a tuple with it. */
@@ -57,7 +67,7 @@ static PyObject *getprof(PyObject *self, PyObject *o)
     PyThreadState *t = PyThreadState_Get();
     return Py_BuildValue("(iK)", t->last_profiled_frame == NULL ? 0 : t->last_profiled_frame == &G(o)->gi_iframe ? 1 : 2, (unsigned long long)t->last_profiled_frame_seq);
 }
-static PyMethodDef methods[] = {{"genframe", genframe, METH_O}, {"objframe", objframe, METH_O}, {"own", own, METH_O}, {"back", back, METH_O}, {"genstate", genstate, METH_O}, {"genexc", genexc, METH_O}, {"unit", unit, METH_O}, {"bare", bare, METH_O}, {"close", close_, METH_O}, {"setprof", setprof, METH_O}, {"getprof", getprof, METH_O}, {NULL}};
+static PyMethodDef methods[] = {{"genframe", genframe, METH_O}, {"objframe", objframe, METH_O}, {"own", own, METH_O}, {"back", back, METH_O}, {"genstate", genstate, METH_O}, {"genexc", genexc, METH_O}, {"unit", unit, METH_O}, {"bare", bare, METH_O}, {"raw", raw, METH_VARARGS}, {"close", close_, METH_O}, {"setprof", setprof, METH_O}, {"getprof", getprof, METH_O}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "corelibs_gcl_shim", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_corelibs_gcl_shim(void)
 {

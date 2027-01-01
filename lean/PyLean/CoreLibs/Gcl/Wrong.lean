@@ -51,8 +51,9 @@ structure Seen where
   gens : List (Gen Nat)
   prof : Option Nat × UInt64
   out : L
+  dropped : List Nat
   deriving DecidableEq
-def st (s : R) : Seen := ⟨[100, 101, 102, 103, 104, 105, 106, 108, 110, 111, 112, 300, 302, 310, 311, 312].map s.ifr, [200, 201, 202, 210, 211, 212].map s.objs, (List.range 10).map s.gens, (s.prof, s.seq), s.out⟩
+def st (s : R) : Seen := ⟨[100, 101, 102, 103, 104, 105, 106, 108, 110, 111, 112, 300, 302, 310, 311, 312].map s.ifr, [200, 201, 202, 210, 211, 212].map s.objs, (List.range 10).map s.gens, (s.prof, s.seq), s.out, s.dropped⟩
 deriving instance DecidableEq for Except
 theorem apart (g o : Nat) (n : g < 10) (h : 200 ≤ o) : W0.data o ≠ W0.frameOf g := by show o + 100 ≠ 100 + g; omega
 theorem state {a b : R} (h : a = b) (n : st a ≠ st b) : False := n (congrArg st h)
@@ -65,11 +66,14 @@ def st1 (s : R) : Seen := { st s with ifr := (st s).ifr ++ [500, 502].map s.ifr 
 theorem state1 {a b : R} (h : a = b) (n : st1 a ≠ st1 b) : False := n (congrArg st1 h)
 theorem differ1 {α : Type} {a b : α × R} (h : a = b) (n : (a.1, st1 a.2) ≠ (b.1, st1 b.2)) : False := n (by rw [h])
 
-/-! ### _PyFrame_ClearLocals(): stackpointer stays; f_locals stays; only the first place; the places above stackpointer too -/
-theorem clearLocals_wrong1 : ¬Law { fns with clearLocals := fun f s => s.onFrame f fun r => { r with fast := dropLoop_ (r.sp.getD 0) r.fast, locals := none } } := fun q => state (clearLocals_det q 101 s0) (by decide +kernel)
-theorem clearLocals_wrong2 : ¬Law { fns with clearLocals := fun f s => s.onFrame f fun r => { r with fast := dropLoop_ (r.sp.getD 0) r.fast, sp := some 0 } } := fun q => state (clearLocals_det q 101 s0) (by decide +kernel)
-theorem clearLocals_wrong3 : ¬Law { fns with clearLocals := fun f s => s.onFrame f fun r => { r with fast := r.fast.set 0 none, sp := some 0, locals := none } } := fun q => state (clearLocals_det q 101 s0) (by decide +kernel)
-theorem clearLocals_wrong4 : ¬Law { fns with clearLocals := fun f s => s.onFrame f fun r => { r with fast := r.fast.map fun _ => none, sp := some 0, locals := none } } := fun q => state (clearLocals_det q 100 s0) (by decide +kernel)
+/-! ### _PyFrame_ClearLocals(): stackpointer stays; f_locals stays; only the first place; the places above stackpointer too; NULL is written into the places, as the entry said before; from the bottom up; the reference to f_locals is not given up -/
+theorem clearLocals_wrong1 : ¬Law { fns with clearLocals := fun f s => (clearLocals_ f s).onFrame f fun r => { r with sp := (s.ifr f).sp } } := fun q => state (clearLocals_det q 101 s0) (by decide +kernel)
+theorem clearLocals_wrong2 : ¬Law { fns with clearLocals := fun f s => { clearLocals_ f s with ifr := fun x => if x = f then { s.ifr f with sp := some 0 } else s.ifr x } } := fun q => state (clearLocals_det q 101 s0) (by decide +kernel)
+theorem clearLocals_wrong3 : ¬Law { fns with clearLocals := fun f s => { clearLocals_ f s with dropped := dropLoop_ (s.ifr f).fast 1 s.dropped ++ (s.ifr f).locals.toList } } := fun q => state (clearLocals_det q 101 s0) (by decide +kernel)
+theorem clearLocals_wrong4 : ¬Law { fns with clearLocals := fun f s => { clearLocals_ f s with dropped := dropLoop_ (s.ifr f).fast (s.ifr f).fast.length s.dropped ++ (s.ifr f).locals.toList } } := fun q => state (clearLocals_det q 100 s0) (by decide +kernel)
+theorem clearLocals_wrong5 : ¬Law { fns with clearLocals := fun f s => (clearLocals_ f s).onFrame f fun r => { r with fast := r.fast.map fun _ => none } } := fun q => state (clearLocals_det q 101 s0) (by decide +kernel)
+theorem clearLocals_wrong6 : ¬Law { fns with clearLocals := fun f s => { clearLocals_ f s with dropped := s.dropped ++ ((s.ifr f).fast.take ((s.ifr f).sp.getD 0)).filterMap id ++ (s.ifr f).locals.toList } } := fun q => state (clearLocals_det q 101 s0) (by decide +kernel)
+theorem clearLocals_wrong7 : ¬Law { fns with clearLocals := fun f s => { clearLocals_ f s with dropped := dropLoop_ (s.ifr f).fast ((s.ifr f).sp.getD 0) s.dropped } } := fun q => state (clearLocals_det q 101 s0) (by decide +kernel)
 
 /-! ### take_ownership(): f_back left out; the interpreter's frame as f_back; the owner stays; the instruction stays in front of the code; the object is not tracked; the variables are not taken; f_back of a frame whose object cannot be made taken from the next one -/
 theorem takeOwnership_wrong1 : ¬Law { fns with takeOwnership := fun W o f s => link_ W o [] (copyIn_ W o f s) } := fun q => state1 (takeOwnership_det q W1 210 110 s1 (by decide)) (by decide +kernel)
@@ -80,11 +84,12 @@ theorem takeOwnership_wrong5 : ¬Law { fns with takeOwnership := fun W o f s => 
 theorem takeOwnership_wrong6 : ¬Law { fns with takeOwnership := fun W o f s => clearLocals_ (W.data o) (takeOwnership_ W o f s) } := fun q => state1 (takeOwnership_det q W1 200 100 s1 (by decide)) (by decide +kernel)
 theorem takeOwnership_wrong7 : ¬Law { fns with takeOwnership := fun W o f s => link_ W o ((s.ifr f).prev.drop 1) (copyIn_ W o f s) } := fun q => state (takeOwnership_det q W0 212 112 s0 (by decide)) (by decide +kernel)
 
-/-! ### _PyFrame_ClearExceptCode(): the frame always emptied; always given to the object; the object stays with the frame; the function stays -/
+/-! ### _PyFrame_ClearExceptCode(): the frame always emptied; always given to the object; the object stays with the frame; the function stays; the function is given up before the variables -/
 theorem clearExceptCode_wrong1 : ¬Law { fns with clearExceptCode := fun _ f s => (clearLocals_ f s).onFrame f fun r => { r with obj := none, func := none } } := fun q => state1 (clearExceptCode_det q W1 100 s1 (far 0)) (by decide +kernel)
 theorem clearExceptCode_wrong2 : ¬Law { fns with clearExceptCode := fun W f s => match (s.ifr f).obj with | some o => takeOwnership_ W o f (s.onFrame f fun r => { r with obj := none }) | none => clearExceptCode_ W f s } := fun q => state1 (clearExceptCode_det q W1 101 s1 (far 1)) (by decide +kernel)
 theorem clearExceptCode_wrong3 : ¬Law { fns with clearExceptCode := fun W f s => (clearExceptCode_ W f s).onFrame f fun r => { r with obj := (s.ifr f).obj } } := fun q => state1 (clearExceptCode_det q W1 100 s1 (far 0)) (by decide +kernel)
 theorem clearExceptCode_wrong4 : ¬Law { fns with clearExceptCode := fun W f s => (clearExceptCode_ W f s).onFrame f fun r => { r with func := (s.ifr f).func } } := fun q => state1 (clearExceptCode_det q W1 101 s1 (far 1)) (by decide +kernel)
+theorem clearExceptCode_wrong5 : ¬Law { fns with clearExceptCode := fun W f s => match (s.ifr f).obj with | none => clearLocals_ f (dropFunc_ f s) | some _ => clearExceptCode_ W f s } := fun q => state1 (clearExceptCode_det q W1 103 s1 (far 3)) (by decide +kernel)
 
 /-! ### gen_clear_frame(): the variables dropped though someone holds the frame object, as the entry said before; nothing dropped; the exception state stays; the profiler's note stays; the frame before stays -/
 theorem clearFrame_wrong1 : ¬Law { fns with clearFrame := fun W g s => clearFrame_ W g (s.onFrame (W.frameOf g) fun r => { r with obj := none }) } := fun q => state1 (clearFrame_det q W1 0 s1 (far 0)) (by decide +kernel)

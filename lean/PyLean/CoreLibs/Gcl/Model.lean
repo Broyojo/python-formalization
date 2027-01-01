@@ -30,7 +30,7 @@ structure Gen (O : Type) where
   state : Nat
   exc : Option O
   deriving DecidableEq
-/-- prof, seq: last_profiled_frame and last_profiled_frame_seq of the thread -/
+/-- prof, seq: last_profiled_frame and last_profiled_frame_seq of the thread. dropped: the references that the variables, the value stack, f_locals and the function of a frame have given up, one after the other; the references that are given up elsewhere are not noted. -/
 structure St (O S : Type) where
   ifr : O → IFr O
   objs : O → FObj O
@@ -38,6 +38,7 @@ structure St (O S : Type) where
   prof : Option O
   seq : UInt64
   out : S
+  dropped : List O := []
 abbrev Op (O S α : Type) := St O S → Except (Exc O) α × St O S
 /-- What gen_send_ex2() gives: PYGEN_RETURN with a value, PYGEN_NEXT with a value, or PYGEN_ERROR with the exception that is set, if there is one -/
 inductive Send (O : Type) | ret (v : O) | next (v : O) | err (e : Option (Exc O))
@@ -80,11 +81,15 @@ def St.onGen (s : St O S) (o : O) (g : Gen O → Gen O) : St O S := { s with gen
 
 section
 variable (W : World O S)
-/-- _PyFrame_ClearLocals() (Python/frame.c:92-104): the loop takes away what stands below stackpointer, from the top on. -/
-def dropLoop_ : Nat → List (Option O) → List (Option O)
-  | 0, l => l
-  | n + 1, l => dropLoop_ n (l.set n none)
-def clearLocals_ (f : O) (s : St O S) : St O S := s.onFrame f fun r => { r with fast := dropLoop_ (r.sp.getD 0) r.fast, sp := some 0, locals := none }
+/-- _PyFrame_ClearLocals() (Python/frame.c:92-104): the loop gives up the references of the places below stackpointer, from the top on. PyStackRef_XCLOSE() does nothing for NULL, and it writes nothing: the old pointers stay in the memory. Py_CLEAR() gives up f_locals and writes NULL. -/
+def dropLoop_ (l : List (Option O)) : Nat → List O → List O
+  | 0, d => d
+  | n + 1, d => dropLoop_ l n (d ++ (l.getD n none).toList)
+def clearLocals_ (f : O) (s : St O S) : St O S :=
+  let r := s.ifr f
+  { s.onFrame f (fun r => { r with sp := some 0, locals := none }) with dropped := dropLoop_ r.fast (r.sp.getD 0) s.dropped ++ r.locals.toList }
+/-- PyStackRef_CLEAR(frame->f_funcobj) (:127) -/
+def dropFunc_ (f : O) (s : St O S) : St O S := { s.onFrame f (fun r => { r with func := none }) with dropped := s.dropped ++ (s.ifr f).func.toList }
 
 /-- _PyFrame_Copy() (Include/internal/pycore_interpframe.h:133-160): the loop over the places below stackpointer, from i on -/
 def copyLoop_ (src : List (Option O)) : Nat → Nat → List (Option O) → List (Option O)
@@ -118,8 +123,8 @@ def clearExceptCode_ (f : O) (s : St O S) : St O S := match (s.ifr f).obj with
   | some o =>
     let s := s.onFrame f fun r => { r with obj := none }
     if W.shared s.out o = true then takeOwnership_ W o f s
-    else (clearLocals_ f s).onFrame f fun r => { r with func := none }
-  | none => (clearLocals_ f s).onFrame f fun r => { r with func := none }
+    else dropFunc_ f (clearLocals_ f s)
+  | none => dropFunc_ f (clearLocals_ f s)
 
 /-- gen_clear_frame() (Objects/genobject.c:166-175) -/
 def clearFrame_ (g : O) (s : St O S) : St O S :=

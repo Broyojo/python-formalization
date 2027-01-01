@@ -111,4 +111,6 @@ namespace PyLean.CoreLibs.Slt
 theorem module_slots : ∀ id : Nat, id < 111 → (resolveMod id = id ∧ id ≠ 0 ∧ ¬Nested id) →
     (dupHandling id = .allow ↔ id = 85 ∨ id = 109) ∧ (dupHandling id ≠ .deprecated) ∧
     (nullHandling id = .allow ↔ id = 86 ∨ id = 87 ∨ id = 102) ∧ (nullHandling id = .deprecated ↔ id = 84) ∧ (mustBeStatic id = true ↔ id = 103) := by decide +kernel
+/-- The slots with a pointer or a function that may be NULL without a warning: Py_tp_doc, Py_tp_token, Py_slot_subslots, Py_tp_slots, Py_mod_slots -/
+theorem null_free : ∀ id : Nat, id < 111 → ((nullHandling id = .allow ∧ (dtype id = .ptr ∨ dtype id = .func)) ↔ id = 56 ∨ id = 83 ∨ id = 92 ∨ id = 93 ∨ id = 94) := by decide +kernel
 end PyLean.CoreLibs.Slt

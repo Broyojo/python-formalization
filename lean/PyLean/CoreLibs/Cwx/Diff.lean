@@ -29,7 +29,7 @@ def world (acts : List Act) : World Nat Unit X where
     match acts[cb]? with
     | none => (false, s)
     | some a => (a.fails, (if a.what = "clear" then (clear_ a.a s.1).2 else if a.what = "swap" then swap a.a a.b s.1 else s.1, s.2))
-  unraisable n _ s := (s.1, s.2 ++ [s!"Exception ignored in {String.ofList n} watcher callback for CODE"])
+  unraisable t n _ s := (s.1, s.2 ++ [((String.ofList t).replace "%s" (String.ofList n)).replace "%R" "CODE"])
 def showT (t : Interp Nat) : String := s!"{(List.range 8).map fun i => match t.watchers i with | none => "-" | some c => toString c} {t.active}"
 def ptr (n : Nat) : Option Nat := if n = 0 then none else some n
 def showP : Option Nat → String | none => "0" | some n => toString n

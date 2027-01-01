@@ -24,8 +24,8 @@ def Interp.put {C : Type} (t : Interp C) (i : Nat) (c : Option C) : Nat → Opti
 structure World (C O X : Type) where
   /-- A callback; true when it answers a negative int -/
   call : C → Event → O → Interp C × X → Bool × (Interp C × X)
-  /-- PyErr_FormatUnraisable("Exception ignored in %s watcher callback for %R", name, co) -/
-  unraisable : T → O → Interp C × X → Interp C × X
+  /-- PyErr_FormatUnraisable(format, name, co) -/
+  unraisable : T → T → O → Interp C × X → Interp C × X
 /-- The loop of notify_code_watchers() (:47-62): n is how many bits of the uint8_t are left. `none`: a NULL pointer is called. -/
 def notifyLoop_ {C O X : Type} (W : World C O X) (event : Event) (co : O) : Nat → Nat → Nat → Interp C × X → Option (Interp C × X)
   | 0, _, _, s => some s
@@ -36,7 +36,7 @@ def notifyLoop_ {C O X : Type} (W : World C O X) (event : Event) (co : O) : Nat 
       | none => none
       | some cb =>
         let r := W.call cb event co s
-        let s := if r.1 = true then W.unraisable (eventName_ event) co r.2 else r.2
+        let s := if r.1 = true then W.unraisable (cs "Exception ignored in %s watcher callback for %R") (eventName_ event) co r.2 else r.2
         notifyLoop_ W event co n (bits >>> 1) (i + 1) s
     else notifyLoop_ W event co n (bits >>> 1) (i + 1) s
 /-- notify_code_watchers() (:40-63) -/
@@ -63,6 +63,17 @@ def clear_ {C : Type} (id : Int) (t : Interp C) : Except Err Int × Interp C :=
   match validate_ t id with
   | .error e => (.error e, t)
   | .ok _ => (.ok 0, { watchers := t.put id.toNat none, active := Fin.ofNat 256 (t.active.val &&& (255 ^^^ (1 <<< id.toNat))) })
+
+/-- PyStatus (Include/cpython/initconfig.h:10-19): _type (0 OK, 1 an error, 2 an exit), func, err_msg, exitcode -/
+structure Status where
+  type : Nat
+  func : Option T
+  msg : Option T
+  exitcode : Int
+  deriving DecidableEq
+/-- _PyCode_Init() (:3254-3266) and _PyCode_Fini() (:3268-3281) without Py_GIL_DISABLED -/
+def codeInit_ {C X : Type} (s : Interp C × X) : Status × (Interp C × X) := (⟨0, none, none, 0⟩, s)
+def codeFini_ {C X : Type} (s : Interp C × X) : Interp C × X := s
 
 /-- co_extra: NULL, or ce_extras with ce_size as its length; a pointer is `none` for NULL. -/
 abbrev Extra (V : Type) := Option (List (Option V))
