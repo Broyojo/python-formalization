@@ -1,4 +1,4 @@
-/* The C side of difftest/corelibs_imt.py. imt_source.h has the text of the functions for the table of built-in modules, cut out of Python/import.c of CPython 3.15.2 by the test. PyImport_Inittab and inittab_copy are variables of this file, INITTAB is the field of the runtime, which is put back after each case. Memory comes from malloc() and realloc(), as it does there, or is refused as the case says. An initfunc is a number that is never called. */
+/* The C side of difftest/corelibs_imt.py. imt_source.h has the text of the functions for the table of built-in modules, cut out of Python/import.c of CPython 3.15.2 by the test. PyImport_Inittab and inittab_copy are variables of this file, INITTAB is the field of the runtime, which is put back after each case. Memory comes from malloc() and realloc(), as it does there, or is refused as the case says. An initfunc is a number that is never called. The names stand in buffers of this file; a name is told by the number of its buffer, or -1 when it is in none of them. */
 #define Py_BUILD_CORE 1
 #define PY_SSIZE_T_CLEAN 1
 #define PyImport_Inittab here_Inittab
@@ -49,40 +49,49 @@ static int here_append(PyObject *l, PyObject *o) { return appendfails-- == 0 ? (
 #undef PyUnicode_FromString
 #undef PyList_Append
 
-/* A table made from a list of (bytes, number) */
+static char bufs[16][80];
+static int fill(PyObject *l)
+{
+    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(l); i++) { char *p; Py_ssize_t n; if (i >= 16 || PyBytes_AsStringAndSize(PyList_GET_ITEM(l, i), &p, &n) < 0 || n >= 80) { PyErr_SetString(PyExc_ValueError, "buffers"); return -1; } memcpy(bufs[i], p, n + 1); }
+    return 0;
+}
+static long number(const char *p) { for (int i = 0; i < 16; i++) if (p == bufs[i]) return i; return -1; }
+/* A table made from a list of (number of a buffer, number) */
 static struct _inittab *table(PyObject *l)
 {
     Py_ssize_t n = PyList_GET_SIZE(l);
     struct _inittab *t = malloc((n + 1) * sizeof(*t));
     memset(t, 0, (n + 1) * sizeof(*t));
-    for (Py_ssize_t i = 0; i < n; i++) { PyObject *x = PyList_GET_ITEM(l, i); t[i].name = PyBytes_AS_STRING(PyTuple_GET_ITEM(x, 0)); t[i].initfunc = (PyObject *(*)(void))PyLong_AsVoidPtr(PyTuple_GET_ITEM(x, 1)); }
+    for (Py_ssize_t i = 0; i < n; i++) { PyObject *x = PyList_GET_ITEM(l, i); t[i].name = bufs[PyLong_AsLong(PyTuple_GET_ITEM(x, 0))]; t[i].initfunc = (PyObject *(*)(void))PyLong_AsVoidPtr(PyTuple_GET_ITEM(x, 1)); }
     return t;
 }
 static PyObject *list(struct _inittab *t)
 {
     if (!t) Py_RETURN_NONE;
     PyObject *l = PyList_New(0);
-    for (; t->name; t++) { PyObject *x = Py_BuildValue("(yN)", t->name, PyLong_FromVoidPtr((void *)t->initfunc)); PyList_Append(l, x); Py_DECREF(x); }
+    for (; t->name; t++) { PyObject *x = Py_BuildValue("(lN)", number(t->name), PyLong_FromVoidPtr((void *)t->initfunc)); PyList_Append(l, x); Py_DECREF(x); }
     if (t->initfunc) Py_FatalError("the end of a table");
     return l;
 }
-/* run(which, base, more or None, internal or None, new, name or None, initfunc, (memory, new list, str, append)): (result, exception or None, PyImport_Inittab, whether inittab_copy is this, INITTAB, calls). When more is not None, the table is extended by it first, by PyImport_ExtendInittab() itself. */
+/* run(which, base, more or None, internal or None, new, number of the buffer of the name or -1 for NULL, name to look for, initfunc, (memory, new list, str, append), buffers, buffers later): (result, exception or None, PyImport_Inittab, whether inittab_copy is this, INITTAB, calls). When more is not None, the table is extended by it first, by PyImport_ExtendInittab() itself. Then the buffers are written anew. */
 static PyObject *run(PyObject *self, PyObject *args)
 {
-    PyObject *base, *more, *internal, *new; const char *name; Py_ssize_t size; int which; long init; int m, a, b, c;
+    PyObject *base, *more, *internal, *new, *b1, *b2; const char *name, *look; Py_ssize_t size; int which, at; long init; int m, a, b, c;
     PyObject *volatile out = NULL;
-    if (!PyArg_ParseTuple(args, "iOOOOz#l(iiii)", &which, &base, &more, &internal, &new, &name, &size, &init, &m, &a, &b, &c)) return NULL;
+    if (!PyArg_ParseTuple(args, "iOOOOiy#l(iiii)OO", &which, &base, &more, &internal, &new, &at, &look, &size, &init, &m, &a, &b, &c, &b1, &b2) || fill(b1) < 0) return NULL;
+    name = at < 0 ? NULL : bufs[at];
     struct _inittab *volatile was = _PyRuntime.imports.inittab, *volatile first = table(base), *volatile t = table(new);
     calls = PyList_New(0);
     memoryfails = 0;
     here_Inittab = first; inittab_copy = NULL;
     _PyRuntime.imports.inittab = NULL;
     if (more != Py_None) { struct _inittab *x = table(more); if (tested_extend(x)) abort(); free(x); PyList_SetSlice(calls, 0, 1, NULL); }
+    if (fill(b2) < 0) return NULL;
     _PyRuntime.imports.inittab = internal == Py_None ? NULL : table(internal);
     memoryfails = m; newfails = a; strfails = b; appendfails = c;
     if (setjmp(fatal)) out = PyUnicode_FromString(fataltext);
     else switch (which) {
-    case 0: { struct _Py_ext_module_loader_info info = {0}; info.name = PyUnicode_DecodeUTF8(name, strlen(name), "surrogatepass"); struct _inittab *p = lookup_inittab_entry(&info); out = p ? PyLong_FromSsize_t(p - _PyRuntime.imports.inittab) : NULL; Py_DECREF(info.name); break; }
+    case 0: { struct _Py_ext_module_loader_info info = {0}; info.name = PyUnicode_DecodeUTF8(look, size, "surrogatepass"); struct _inittab *p = lookup_inittab_entry(&info); out = p ? PyLong_FromSsize_t(p - _PyRuntime.imports.inittab) : NULL; Py_DECREF(info.name); break; }
     case 1: out = PyLong_FromLong(tested_extend(t)); break;
     case 2: out = PyLong_FromLong(tested_append(name, (PyObject *(*)(void))init)); break;
     case 3: out = PyLong_FromLong(init_builtin_modules_table()); break;
