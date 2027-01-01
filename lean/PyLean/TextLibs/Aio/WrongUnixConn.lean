@@ -62,6 +62,8 @@ theorem ucHear_wrong18 : ¬Law UcHear (fun a => ucHear { a with path := none }) 
 theorem ucHear_wrong19 : ¬Law UcHear (fun a => seeA "family" (.ok (.int 1)) (ucHear a)) := refutedBy ucHear_iff uhQ (ucW [] [("family", .ok (.int 2))])
 /-- An empty path is let through. -/
 theorem ucHear_wrong20 : ¬Law UcHear (fun a => do match ← tryL (ucHear a) ["IndexError"] with | .inl _ => return .none | .inr v => return v) := refutedBy ucHear_iff uhA (ucW [] [] [("os.fspath", [.ok (st "")])])
+/-- The traceback shows the OSError of bind() too. -/
+theorem ucHear_wrong21 : ¬Law UcHear (fun a => ns "__suppress_context__" (ucHear a)) := refutedBy ucHear_iff uhA (ucW [("bind", [ose])] [] [("errno", [.ok (.int 98)])])
 theorem ucStop_wrong1 : ¬Law UcStop (fun a => sk "os.unlink" (ucStop a)) := refutedBy ucStop_iff (me1, V.obj 21) ucW
 /-- The file of another server is removed. -/
 theorem ucStop_wrong2 : ¬Law UcStop (fun a => hear "[]" (.ok (.int 77)) (ucStop a)) := refutedBy ucStop_iff (me1, V.obj 21) (ucW [] [] [("[]", [.ok (.int 78)])])
@@ -103,6 +105,8 @@ theorem ufStep_wrong13 : ¬Law UfStep (fun a => hear "errno" (.ok (.int 32)) (uf
 theorem ufStep_wrong14 : ¬Law UfStep (fun a => sk "_sock_add_cancellation_callback" (ufStep a)) := refutedBy ufStep_iff ({ ugA with old := .none, sent := .int 0 }) ucW
 /-- There is no way back to send(). -/
 theorem ufStep_wrong15 : ¬Law UfStep (fun a => argM "set_exception" (fun _ => [oseV]) (ufStep a)) := refutedBy ufStep_iff ({ ugA with sent := .int 0 }) (ucW [] [] [("os.sendfile", [ose])])
+/-- The first error is not told. -/
+theorem ufStep_wrong16 : ¬Law UfStep (fun a => ns "__cause__" (ufStep a)) := refutedBy ufStep_iff ugA (ucW [] [] [("os.sendfile", [ose]), ("errno", [.ok (.int 107)])])
 /-- The offset is counted from where the file stands. -/
 theorem ufPlace_wrong1 : ¬Law UfPlace (fun a => argF "os.lseek" (fun l => l.take 2 ++ [.int 1]) (ufPlace a)) := refutedBy ufPlace_iff (me1, V.int 9, V.int 5) ucW
 theorem ufPlace_wrong2 : ¬Law UfPlace (fun a => ufPlace (a.1, a.2.2, a.2.1)) := refutedBy ufPlace_iff (me1, V.int 9, V.int 5) ucW

@@ -20,6 +20,25 @@ for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
 Y.ERRNO[0] = r_(22, 22, 22, 98, 98, 107, 107, 5, 5, 13, 9, None)
 L = M._UnixSelectorEventLoop
+
+
+class NoBase(type):
+    """A class that is not seen as one derived from ConnectionError, whose name it has"""
+    mro = lambda cls: [cls, *ConnectionError.__mro__[1:]]
+
+
+class Lost(ConnectionError, metaclass=NoBase):
+    """The ConnectionError of the module: that its __cause__ is set is written down."""
+    errno = property(lambda self: Y.NOW[0].call("errno", (self,), {}, Y.ERRNO[0], []))
+
+    def __setattr__(self, n, v):
+        if n == "__cause__":
+            Y.NOW[0].call("setattr", (self, n, v), {}, None, [])
+        ConnectionError.__setattr__(self, n, v)
+
+
+Lost.__name__ = Lost.__qualname__ = "ConnectionError"
+Y.CLASSES[Lost] = Lost
 for c in (signal.Handlers,):
     T.VALUES[c] = lambda x: U.val(int(x))
 
@@ -83,7 +102,7 @@ GONE = [FileNotFoundError, FileNotFoundError, PermissionError, OSError, ValueErr
 end = lambda w: X(w, {"close": nothing(OSError), "detach": meth(r_(11, X), [OSError])})
 kid = lambda w: X(w, {"get_pid": meth(r_(4242, None, X), [RuntimeError]), "close": nothing(RuntimeError, OSError), "_wait": meth(X, [RuntimeError])})
 kid_loop = lambda w: X(w, {"get_debug": meth(given_flag, [RuntimeError]), "is_closed": meth(r_(False, False, True, X), [RuntimeError]), **{n: nothing(RuntimeError, OSError) for n in ("_add_reader", "_remove_reader")}, "call_soon_threadsafe": nothing(RuntimeError, RuntimeError, ValueError)})
-SENT = [*[BlockingIOError] * 3, InterruptedError, OSError, OSError, BrokenPipeError, ConnectionResetError, TypeError, *EXIT]
+SENT = [*[BlockingIOError] * 3, InterruptedError, OSError, OSError, BrokenPipeError, Lost, ConnectionResetError, TypeError, *EXIT]
 
 
 def out(w):
@@ -104,7 +123,7 @@ def out(w):
             getpid=fn("os.getpid", 4242, []), pidfd_open=fn("os.pidfd_open", r_(7, 8), [OSError, OSError, PermissionError, ValueError]), close=fn("os.close", None, [OSError]))
     sg = NS(set_wakeup_fd=fn("signal.set_wakeup_fd", r_(-1, 5), SIG), signal=fn("signal.signal", r_(None, 0, X), [OSError, OSError, OSError, ValueError, TypeError]), siginterrupt=fn("signal.siginterrupt", None, [OSError, ValueError]), valid_signals=fn("signal.valid_signals", lambda w: Signals(w), []),
             SIGINT=signal.SIGINT, SIG_DFL=signal.SIG_DFL, default_int_handler=named("signal.default_int_handler"))
-    return V.Both(Y.out(w), Patch((M, "os", os), (M, "signal", sg), (M, "logger", NS(debug=log("debug"), info=log("info"), warning=log("warning"), error=log("error"))), (M, "isinstance", isinstance_), (M, "hasattr", lambda o, n: w.call("hasattr", (named("os") if o is os else o, n), {}, r_(True, True, True, False), [])), (M, "sys", System(w)),
+    return V.Both(Y.out(w), Patch((M, "ConnectionError", Lost), (M, "os", os), (M, "signal", sg), (M, "logger", NS(debug=log("debug"), info=log("info"), warning=log("warning"), error=log("error"))), (M, "isinstance", isinstance_), (M, "hasattr", lambda o, n: w.call("hasattr", (named("os") if o is os else o, n), {}, r_(True, True, True, False), [])), (M, "sys", System(w)),
                                   (M, "warnings", NS(warn=fn("warnings.warn", None, [ResourceWarning]))), (M, "coroutines", NS(iscoroutine=fn("coroutines.iscoroutine", r_(*[False] * 9, True, X), []), _iscoroutinefunction=fn("coroutines._iscoroutinefunction", r_(*[False] * 9, True, X), []))),
                                   (M, "subprocess", NS(PIPE=-1, Popen=fn("subprocess.Popen", lambda w: X(w), [OSError, FileNotFoundError, ValueError]))), (M, "open", fn("open", X, [OSError, ValueError])), (M, "itertools", NS(count=fn("itertools.count", X, []))), (M, "next", fn("next", r_(0, 1, 27, X), [RuntimeError])), (M, "threading", NS(Thread=fn("threading.Thread", lambda w: X(w, {"start": nothing(RuntimeError)}), [TypeError]))),
                                   (M, "_UnixSubprocessTransport", fn("_UnixSubprocessTransport", kid, [OSError, OSError, RuntimeError, *EXIT])), (M, "events", NS(get_running_loop=fn("events.get_running_loop", kid_loop, [RuntimeError]), Handle=fn("events.Handle", hand, [TypeError]))), (M, "_sighandler_noop", named("_sighandler_noop")), (M, "bytearray", bytearray_), (M, "memoryview", fn("memoryview", Y.Part, [TypeError])), (M, "stat", NS(**{n: fn("stat." + n, flag, [TypeError]) for n in ("S_ISSOCK", "S_ISFIFO", "S_ISCHR")})),
@@ -192,7 +211,19 @@ DIAL = dict(ssl=told_of("has_ssl", r_(*[None] * 5, X, X, X, True, False, 0)), so
 somewhere = told_of("has_path", given(some, .85))
 add("aucDial", N.co(L.create_unix_connection, 2, **opt(**DIAL)), W.is_awaited, X, **me, **opt(path=somewhere, **DIAL), weight=12)
 HOST = dict(sock=go_with("has_path", unix, .06, .85), backlog=r_(100, 1, 0, None, X), ssl=told_of("has_ssl", r_(*[None] * 18, *[X] * 6, True, False, 0)), ssl_handshake_timeout=time_, ssl_shutdown_timeout=time_, start_serving=r_(True, False, None, X), cleanup_socket=r_(True, False, None, X))
-add("aucHost", N.co(L.create_unix_server, 2, **opt(**HOST)), W.is_awaited, X, **me, **opt(path=somewhere, **HOST), weight=16)
+
+
+def hosted(o, *a, **k):
+    """create_unix_server(); that an OSError of its own was raised `from None` is written down behind it."""
+    try:
+        return N.co(L.create_unix_server, 2, **opt(**HOST))(o, *a, **k)
+    except OSError as e:
+        if type(e) is OSError and e.__suppress_context__:
+            o.w.call("setattr", (e, "__suppress_context__", True), {}, None, [])
+        raise
+
+
+add("aucHost", hosted, W.is_awaited, X, **me, **opt(path=somewhere, **HOST), weight=16)
 add("aucStop", L._stop_serving, unix, **me, weight=6)
 
 # ---- sendfile

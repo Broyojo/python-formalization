@@ -60,36 +60,36 @@ def ufEnd (a : SendfileBy) (m : String) (v : V) (k : Names) : L V := do let _ �
 def UfEnd (a : SendfileBy) (m : String) (v : V) (k : Names) (w : World) (s : S) (y : R V) : Prop := MethK a.self "_sock_sendfile_update_filepos" [a.file,a.offset] k w s y fun _ s => MethK a.fut m [v] k w s y fun _ s => y = (.ok (.none), s)
 theorem ufEnd_iff {a m v k w s y} : UfEnd a m v k w s y ↔ Gives (ufEnd a m v k) w s y := by
   unfold UfEnd ufEnd; exact step_iff (fun _ h => methK_iff' h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure
-/-- The rest is sent when the socket fd can be written (:409-413, :443-448). -/
+/-- The rest is sent when the socket fd can be written (:403-407, :445-449). -/
 def ufLater (a : SendfileBy) (fd : V) (k : Names) : L V := do let _ ← whenL (decide (a.old = .none)) (do let _ ← me a.self "_sock_add_cancellation_callback" [a.fut,a.sock] k; return ()); let w' ← rd a.self "add_writer"; let f ← rd a.self "_sock_sendfile_native_impl"; let _ ← app w' [fd,f,a.fut,fd,a.sock,a.file,a.offset,a.count,a.block,a.sent] k; return .none
 def UfLater (a : SendfileBy) (fd : V) (k : Names) (w : World) (s : S) (y : R V) : Prop := Behind (WhenL (decide (a.old = .none)) (fun s z' => MethK a.self "_sock_add_cancellation_callback" [a.fut,a.sock] k w s z' fun _ s => z' = (.ok (()), s)) s) y fun _ s => ReadP a.self "add_writer" w s y fun w' s => ReadP a.self "_sock_sendfile_native_impl" w s y fun f s => Called w' [fd,f,a.fut,fd,a.sock,a.file,a.offset,a.count,a.block,a.sent] k w s y fun _ s => y = (.ok (.none), s)
 theorem ufLater_iff {a fd k w s y} : UfLater a fd k w s y ↔ Gives (ufLater a fd k) w s y := by
   unfold UfLater ufLater; exact behind_iff (fun _ => whenL_iff fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => gives_pure
 /-- ConnectionError("socket is not connected", errno.ENOTCONN): the first argument is its errno and the second, 107 on Linux, its strerror. -/
 def lostX : X := builtinX "ConnectionError" ["OSError"] (cs "[Errno socket is not connected] 107")
-/-- The OSError e, or a ConnectionError in its place when the connection was lost after the first call (:415-425) -/
-def ufLost (a : SendfileBy) (e : X) : L X := do if a.old = .none then return e else do let i ← fn "errno" [excObj e] (handling e); if numOf i = some 107 ∧ e.mro.head? ≠ some (cs "ConnectionError") then return lostX else return e
-def UfLost (a : SendfileBy) (e : X) (w : World) (s : S) (y : R X) : Prop := (a.old = .none → y = (.ok (e), s)) ∧ (¬a.old = .none → On (w.ask "errno" [excObj e] s (handling e)) y fun i s => (numOf i = some 107 ∧ e.mro.head? ≠ some (cs "ConnectionError") → y = (.ok (lostX), s)) ∧ (¬(numOf i = some 107 ∧ e.mro.head? ≠ some (cs "ConnectionError")) → y = (.ok (e), s)))
+/-- The OSError e, or a ConnectionError in its place when the connection was lost after the first call (:409-419), whose __cause__ is then e -/
+def ufLost (a : SendfileBy) (e : X) : L X := do if a.old = .none then return e else do let i ← fn "errno" [excObj e] (handling e); if numOf i = some 107 ∧ e.mro.head? ≠ some (cs "ConnectionError") then do let _ ← sets (excObj lostX) "__cause__" (excObj e); return lostX else return e
+def UfLost (a : SendfileBy) (e : X) (w : World) (s : S) (y : R X) : Prop := (a.old = .none → y = (.ok (e), s)) ∧ (¬a.old = .none → On (w.ask "errno" [excObj e] s (handling e)) y fun i s => (numOf i = some 107 ∧ e.mro.head? ≠ some (cs "ConnectionError") → Put (excObj lostX) "__cause__" (excObj e) w s y fun s => y = (.ok (lostX), s)) ∧ (¬(numOf i = some 107 ∧ e.mro.head? ≠ some (cs "ConnectionError")) → y = (.ok (e), s)))
 theorem ufLost_iff {a e w s y} : UfLost a e w s y ↔ Gives (ufLost a e) w s y := by
-  unfold UfLost ufLost; exact gives_if (gives_pure) (step_iff (fun _ h => on_iff h) fun _ _ => gives_if (gives_pure) (gives_pure))
-/-- os.sendfile() raised e, an OSError (:414-437). -/
+  unfold UfLost ufLost; exact gives_if (gives_pure) (step_iff (fun _ h => on_iff h) fun _ _ => gives_if (step_iff (fun _ h => put_iff h) fun _ _ => gives_pure) (gives_pure))
+/-- os.sendfile() raised e, an OSError (:408-431). -/
 def ufFailed (a : SendfileBy) (e : X) : L V := do let x ← ufLost a e; let b ← lift (eqNum a.sent 0); let b ← lift (truthM b); if b = true then ufEnd a "set_exception" (excObj (noSend (cs "os.sendfile call failed"))) (handling e) else ufEnd a "set_exception" (excObj x) (handling e)
 def UfFailed (a : SendfileBy) (e : X) (w : World) (s : S) (y : R V) : Prop := Behind (UfLost a e w s) y fun x s => EqNum a.sent 0 w s y fun b s => Truth b w s y fun b s => (b = true → UfEnd a "set_exception" (excObj (noSend (cs "os.sendfile call failed"))) (handling e) w s y) ∧ (¬b = true → UfEnd a "set_exception" (excObj x) (handling e) w s y)
 theorem ufFailed_iff {a e w s y} : UfFailed a e w s y ↔ Gives (ufFailed a e) w s y := by
   unfold UfFailed ufFailed; exact behind_iff (fun _ => ufLost_iff) fun _ _ => step_iff (fun _ h => eqNum_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (ufEnd_iff) (ufEnd_iff)
-/-- os.sendfile() sent n bytes (:443-449). -/
+/-- os.sendfile() sent n bytes (:437-449). -/
 def ufWent (a : SendfileBy) (fd n : V) : L V := do let b ← lift (eqNum n 0); let b ← lift (truthM b); if b = true then ufEnd a "set_result" a.sent [] else do let o ← lift (plusM "+=" a.offset n); let t ← lift (plusM "+=" a.sent n); ufLater { a with offset := o, sent := t } fd []
 def UfWent (a : SendfileBy) (fd n : V) (w : World) (s : S) (y : R V) : Prop := EqNum n 0 w s y fun b s => Truth b w s y fun b s => (b = true → UfEnd a "set_result" a.sent [] w s y) ∧ (¬b = true → PlusAt "+=" a.offset n w s y fun o s => PlusAt "+=" a.sent n w s y fun t s => UfLater { a with offset := o, sent := t } fd [] w s y)
 theorem ufWent_iff {a fd n w s y} : UfWent a fd n w s y ↔ Gives (ufWent a fd n) w s y := by
   unfold UfWent ufWent; exact step_iff (fun _ h => eqNum_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (ufEnd_iff) (step_iff (fun _ h => plusAt_iff h) fun _ _ => step_iff (fun _ h => plusAt_iff h) fun _ _ => ufLater_iff)
-/-- One os.sendfile() (:403-449) -/
+/-- One os.sendfile() (:400-449) -/
 def ufTry (a : SendfileBy) (fd : V) : L V := do match ← tryL (α := V) (fn "os.sendfile" [fd,a.file,a.offset,a.block] [] >>= fun n => return n) ["BaseException"] with | .inl e => (do if blocksX e = true then ufLater a fd (handling e) else do if e.is "OSError" = true then ufFailed a e else do if exitsX e = true then fail e else ufEnd a "set_exception" (excObj e) (handling e)) | .inr n => (ufWent a fd n)
 def UfTry (a : SendfileBy) (fd : V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => On (w.ask "os.sendfile" [fd,a.file,a.offset,a.block] s []) z' fun n s => z' = (.ok (n), s)) ["BaseException"] y (fun e s => (blocksX e = true → UfLater a fd (handling e) w s y) ∧ (¬(blocksX e = true) → (e.is "OSError" = true → UfFailed a e w s y) ∧ (¬(e.is "OSError" = true) → (exitsX e = true → y = (.error e, s)) ∧ (¬(exitsX e = true) → UfEnd a "set_exception" (excObj e) (handling e) w s y)))) (fun n s => UfWent a fd n w s y)
 theorem ufTry_iff {a fd w s y} : UfTry a fd w s y ↔ Gives (ufTry a fd) w s y := by
   unfold UfTry ufTry; exact caught_iff (fun _ => step_iff (fun _ h => on_iff h) fun _ _ => gives_pure) (fun _ _ => gives_if (ufLater_iff) (gives_if (ufFailed_iff) (gives_if (gives_raise) (ufEnd_iff)))) (fun _ _ => ufWent_iff)
 /-- `sys.maxsize//2 + 1`, where sys.maxsize is 2**63 - 1 -/
 def blockMax : Int := 4611686018427387904
-/-- min(blocksize, sys.maxsize//2 + 1) (:401) -/
+/-- min(blocksize, sys.maxsize//2 + 1) (:398) -/
 def ufCut (k : V) : L V := do let b ← lift (ltZ (.int blockMax) k); let b ← lift (truthM b); if b = true then return .int blockMax else return k
 def UfCut (k : V) (w : World) (s : S) (y : R V) : Prop := LtZ (.int blockMax) k w s y fun b s => Truth b w s y fun b s => (b = true → y = (.ok (.int blockMax), s)) ∧ (¬b = true → y = (.ok (k), s))
 theorem ufCut_iff {k w s y} : UfCut k w s y ↔ Gives (ufCut k) w s y := by

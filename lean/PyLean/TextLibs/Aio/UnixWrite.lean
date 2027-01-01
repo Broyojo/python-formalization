@@ -32,7 +32,7 @@ def uwHears (sock fifo named : V) : L Bool := do let b ← lift (truthM sock); i
 def UwHears (sock fifo named : V) (w : World) (s : S) (y : R Bool) : Prop := Truth sock w s y fun b s => (b = true → y = (.ok (true), s)) ∧ (¬b = true → Truth fifo w s y fun b s => (b = true → Behind (UwPlat () w s) y fun t s => (starts (cs "aix") t = true → y = (.ok (false), s)) ∧ (¬(starts (cs "aix") t = true) → Truth named w s y fun b s => y = (.ok (!b), s))) ∧ (¬b = true → y = (.ok (false), s)))
 theorem uwHears_iff {sock fifo named w s y} : UwHears sock fifo named w s y ↔ Gives (uwHears sock fifo named) w s y := by
   unfold UwHears uwHears; exact step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (behind_iff (fun _ => uwPlat_iff) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => truth_iff h) fun _ _ => gives_pure)) (gives_pure))
-/-- `is_char or is_fifo or is_socket` (:648) -/
+/-- `is_char or is_fifo or is_socket` (:647) -/
 def uwFits (c f q : V) : L Bool := do let b ← lift (truthM c); if b = true then return true else do let b ← lift (truthM f); if b = true then return true else lift (truthM q) >>= fun b => return b
 def UwFits (c f q : V) (w : World) (s : S) (y : R Bool) : Prop := Truth c w s y fun b s => (b = true → y = (.ok (true), s)) ∧ (¬b = true → Truth f w s y fun b s => (b = true → y = (.ok (true), s)) ∧ (¬b = true → Truth q w s y fun b s => y = (.ok (b), s)))
 theorem uwFits_iff {c f q w s y} : UwFits c f q w s y ↔ Gives (uwFits c f q) w s y := by
@@ -84,7 +84,7 @@ def uwDead (o : V) : L Bool := do let l ← flagL o "_conn_lost"; if l = true th
 def UwDead (o : V) (w : World) (s : S) (y : R Bool) : Prop := Behind (FlagL o "_conn_lost" w s) y fun l s => (l = true → y = (.ok (true), s)) ∧ (¬l = true → Behind (FlagL o "_closing" w s) y fun c s => y = (.ok (c), s))
 theorem uwDead_iff {o w s y} : UwDead o w s y ↔ Gives (uwDead o) w s y := by
   unfold UwDead uwDead; exact behind_iff (fun _ => flagL_iff) fun _ _ => gives_if (gives_pure) (behind_iff (fun _ => flagL_iff) fun _ _ => gives_pure)
-/-- A write after the end (:725-730): the sixth and each later one is told in the log (constants.LOG_THRESHOLD_FOR_CONNLOST_WRITES is 5). -/
+/-- A write after the end (:725-730): one that finds _conn_lost >= 5 is told in the log (constants.LOG_THRESHOLD_FOR_CONNLOST_WRITES is 5). -/
 def uwLate (o : V) : L V := do let n ← rd o "_conn_lost"; let b ← lift (geM n (.int 5)); let b ← lift (truthM b); let _ ← whenL b (do let _ ← fn "logger.warning" [st "pipe closed by peer or os.write(pipe, data) raised exception."] []; return ()); let _ ← stUp o; return .none
 def UwLate (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_conn_lost" w s y fun n s => GeM n (.int 5) w s y fun b s => Truth b w s y fun b s => Behind (WhenL b (fun s z' => On (w.ask "logger.warning" [st "pipe closed by peer or os.write(pipe, data) raised exception."] s []) z' fun _ s => z' = (.ok (()), s)) s) y fun _ s => Behind (StUp o w s) y fun _ s => y = (.ok (.none), s)
 theorem uwLate_iff {o w s y} : UwLate o w s y ↔ Gives (uwLate o) w s y := by
