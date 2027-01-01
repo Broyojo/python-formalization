@@ -207,7 +207,7 @@ RECORD = {}
 
 def init(case):
     if case["level"] not in RECORD:
-        RECORD[case["level"]] = subprocess.run([sys.executable, *["-O"] * case["level"], "-c", "print(__debug__)"], capture_output=True, text=True).stdout.strip() == "True"
+        RECORD[case["level"]] = subprocess.run([sys.executable, *["-O"] * case["level"], "-c", "print(__debug__)"], capture_output=True, text=True, check=True).stdout.strip() == "True"
     if case["name"] == "all":  # in the order of the dictionary, without what the interpreter adds later
         names = list(vars(builtins))
         return {"ok": names[names.index("None"):names.index("__debug__") + 1]}

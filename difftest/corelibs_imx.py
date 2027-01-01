@@ -114,7 +114,7 @@ def check():
     for code, text in (("remove(p)", "_modules_by_index_clear_one: invalid module index"), ("d.m_index = 10**9; remove(p)", "_modules_by_index_clear_one: Module index out of bounds."), ("add(x, None)", "PyState_AddModule: module definition is NULL"), ("init(p); add(x, p); add(x, p)", "PyState_AddModule: module 0x")):
         r = subprocess.run([sys.executable, "-c", head + code], capture_output=True, text=True)
         line = next(l for l in r.stderr.splitlines() if l.startswith("Fatal"))
-        assert r.returncode < 0 and line.startswith("Fatal Python error: " + text), r.stderr
+        assert r.returncode < 0 and (line == "Fatal Python error: " + text or "0x" in text and line.startswith("Fatal Python error: " + text)), r.stderr
         assert "0x" not in text or line.endswith(" already added")
 
 

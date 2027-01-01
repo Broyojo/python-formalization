@@ -8,13 +8,13 @@ import importlib.machinery
 import importlib.util
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import types
 from pathlib import Path
 
 import common
+from corelibs_child import child
 from corelibs_cln import SRC, build
 
 NAMES = ["is_interpreter_isolated", "_PyImport_ResolveNameWithPackageContext", "_PyImport_SwapPackageContext", "exec_builtin_or_dynamic", "check_multi_interp_extensions", "_PyImport_CheckSubinterpIncompatibleExtensionAllowed", "create_builtin", "PyImport_CreateModuleFromInitfunc", "_imp_create_builtin",
@@ -250,13 +250,14 @@ def check():
         seen = []
         sys.addaudithook(lambda e, a: seen.append(a) if e == "import" and len(a) == 5 else None)
         s = importlib.util.find_spec("_testmultiphase")
-        if s and s.origin and s.origin.endswith(".so"):
+        if 1:
+            assert s.origin.endswith(".so")
             m = _imp.create_dynamic(s)
             assert seen[-1] == ("_testmultiphase", s.origin, None, None, None) and m.__name__ == "_testmultiphase", seen
             assert _imp.create_dynamic(s, None).__name__ == "_testmultiphase" and _imp.exec_dynamic(m) == 0
             print("the extension module has run")
     '''
-    print(subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip())
+    child(["-c", code], "the extension module has run")
 
 
 DEFINITION = {}

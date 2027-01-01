@@ -1,16 +1,17 @@
 """Extension modules with single-phase initialisation, Python/import.c: lean/PyLean/CoreLibs/Irx against the C functions.
 
-The text of the functions is cut out of import.c as it is and compiled in corelibs_irx_shim.c with stand-ins for what they call, so that each call can fail and a thread state of another interpreter can be given. Before the cases, check() uses python3 itself: _testsinglephase in the main interpreter and in others, _testinternalcapi.clear_extension(), a module with PyModExport_*(), and the entries of sys and builtins."""
+The text of the functions is cut out of import.c as it is and compiled in corelibs_irx_shim.c with stand-ins for what they call, so that each call can fail and a thread state of another interpreter can be given. Before the cases, check() uses python3 itself: _testsinglephase in the main interpreter and in others, _testinternalcapi.clear_extension(), modules of _testmultiphase with PyModExport_*(), and, by the lines of -v, that sys and builtins are in the cache."""
 
+import importlib.util
 import os
 import re
-import subprocess
 import sys
 import tempfile
 import types
 from pathlib import Path
 
 import common
+from corelibs_child import child
 from corelibs_cln import SRC, build
 
 STRUCTS = [r"^typedef struct cached_m_dict \{.*?^\} \*cached_m_dict_t;\n", r"^struct extensions_cache_value \{.*?^\};\n", r"^struct singlephase_global_update \{.*?^\};\n", r"^static int clear_singlephase_extension\([^;]*;\n"]
@@ -245,7 +246,7 @@ CHECK = '''if 1:
     assert make("_testsinglephase_with_reinit") is not d and sys.modules["_testsinglephase_with_reinit"] is not d
     e = make("_testsinglephase_with_state")
     assert e.sum(1, 2) == 3 and e.__file__ == spec.origin
-    # a path without UTF-8 in the other interpreter is no matter; an interpreter that refuses such modules
+    # an interpreter that refuses such modules, and one that allows them
     import _interpreters
     i = _interpreters.create("isolated")
     x = _interpreters.exec(i, "import _testsinglephase")
@@ -261,16 +262,33 @@ CHECK = '''if 1:
         make("_testsinglephase_raise_exception")
     except RuntimeError as q:
         assert str(q) == "evil"
+    else:
+        raise AssertionError
+    # a function PyModExport_*(): slots; NULL with an exception and without one
+    multi = importlib.util.find_spec("_testmultiphase").origin
+    m = make("_test_from_modexport", multi)
+    assert type(m) is type(sys) and m.__name__ == "_test_from_modexport" and make("_test_from_modexport", multi) is not m
+    for name, kind, text in (("_test_from_modexport_null", SystemError, "module export hook for module '_test_from_modexport_null' failed without setting an exception"), ("_test_from_modexport_exception", ValueError, "failed as requested")):
+        try:
+            make(name, multi)
+        except Exception as q:
+            assert type(q) is kind and str(q) == text, q
+        else:
+            raise AssertionError
+    # sys and builtins are in the cache: python3 -v says so
+    import builtins
+    assert _imp.create_builtin(importlib.machinery.ModuleSpec("builtins", None)) is builtins and _imp.create_builtin(importlib.machinery.ModuleSpec("sys", None)) is sys
     print("the single-phase modules have run")
 '''
 
 
 def check():
-    """python3 itself, where it has the modules for tests"""
-    r = subprocess.run([sys.executable, "-c", CHECK], capture_output=True, text=True)
-    print(r.stdout.strip() or r.stderr[-1500:])
-    r = subprocess.run([sys.executable, "-v", "-c", CHECK], capture_output=True, text=True)
-    print(sorted(set(re.findall(r"import \S+ # previously loaded \(.*?[^/]*\)", r.stderr)))[:1])
+    """python3 itself, which has the modules for tests"""
+    last = "the single-phase modules have run"
+    child(["-c", CHECK], last)
+    so = importlib.util.find_spec("_testsinglephase").origin
+    want = [("_testsinglephase", so)] * 2 + [("_testsinglephase_with_reinit", so), ("_testsinglephase", so), ("builtins", "builtins"), ("sys", "sys")]
+    child(["-v", "-c", CHECK], last, lambda x: "previously loaded" in x, ["import %s # previously loaded (%r)" % x for x in want])
 
 
 if __name__ == "__main__":

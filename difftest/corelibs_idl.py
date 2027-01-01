@@ -10,6 +10,7 @@ import types
 from pathlib import Path
 
 import common
+from corelibs_child import child
 from corelibs_cln import build
 
 shim = build("corelibs_idl_shim")
@@ -241,13 +242,15 @@ CHECK = r'''if 1:
         _imp.create_builtin(N(name="\xe4"))
     except UnicodeEncodeError as e:
         assert e.encoding == "ascii"
+    else:
+        raise AssertionError
     for o in (N(name="a"), N(origin=so)):
         try:
             _imp.create_dynamic(o)
         except AttributeError:
             pass
         else:
-            assert 0
+            raise AssertionError
     print("the init functions have run")
 '''
 
@@ -258,8 +261,7 @@ def check():
     with tempfile.TemporaryDirectory() as tmp:
         Path(tmp, "x.c").write_text(SOURCE.replace("ZNAME", "z\xe4".encode("punycode").decode().replace("-", "_")).replace("YNAME", "y\xe4".encode("punycode").decode().replace("-", "_")))
         subprocess.run(["gcc", "-shared", "-fPIC", "-w", "-I" + sysconfig.get_paths()["include"], tmp + "/x.c", "-o", tmp + "/x.so"], check=True)
-        r = subprocess.run([sys.executable, "-c", CHECK, tmp + "/x.so"], capture_output=True, text=True)
-        print(r.stdout.strip() or r.stderr[-1500:])
+        child(["-c", CHECK, tmp + "/x.so"], "the init functions have run")
 
 
 if __name__ == "__main__":

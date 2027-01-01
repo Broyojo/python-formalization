@@ -555,7 +555,7 @@ def switches():
     for flag, want in ((None, "None"), ("-E", "hook"), ("-I", "hook")):
         code = "import pdb, sys; pdb.set_trace = lambda *a, **k: 'hook'; print(sys.breakpointhook())"
         r = subprocess.run([sys.executable] + ([flag] if flag else []) + ["-c", code], env=dict(os.environ, PYTHONBREAKPOINT="0"), capture_output=True, text=True, timeout=60)
-        assert r.stdout == want + "\n", (flag, r)
+        assert r.returncode == 0 and r.stdout == want + "\n", (flag, r)
 
 
 def gen_case(rng):

@@ -4,12 +4,12 @@ The text of the functions is cut out of import.c as it is and compiled in coreli
 
 import os
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 import common
+from corelibs_child import child
 from corelibs_cln import SRC, build
 
 NAMES = ["bootstrap_imp", "init_importlib", "init_importlib_external", "_PyImport_Init", "_PyImport_Fini", "_PyImport_Fini2", "_PyImport_InitCore", "_PyImport_IsInitialized", "_PyImport_ClearCore", "_PyImport_FiniCore", "init_zipimport", "_PyImport_InitExternal", "_PyImport_FiniExternal"]
@@ -132,10 +132,11 @@ LINES = ["import _frozen_importlib # frozen", "import _imp # builtin", "# instal
 
 def check():
     """python3 itself"""
-    r = subprocess.run([sys.executable, "-I", "-S", "-c", CHECK], capture_output=True, text=True)
-    print(r.stdout.strip() or r.stderr[-1500:])
-    r = subprocess.run([sys.executable, "-I", "-S", "-v", "-c", CHECK], capture_output=True, text=True)
-    print([l for l in r.stderr.splitlines() if l in LINES])
+    last = "the import state is there"
+    child(["-I", "-S", "-c", CHECK], last)
+    # sys.meta_path is cleared once more, by _PyImport_FiniCore(); before that finalize_modules() clears it with other attributes of sys
+    want = ["import _frozen_importlib # frozen", "import _imp # builtin", "# installing zipimport hook", "# installed zipimport hook", "# clear sys.path_importer_cache", "# clear sys.path_hooks", "# clear sys.meta_path", "# clear sys.meta_path", "# clear sys.modules"]
+    child(["-I", "-S", "-v", "-c", CHECK], last, lambda x: x in LINES, want)
 
 
 if __name__ == "__main__":

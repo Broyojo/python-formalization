@@ -4,12 +4,12 @@ The text of the functions is cut out of import.c as it is and compiled in coreli
 
 import os
 import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 import common
+from corelibs_child import child
 from corelibs_cln import SRC, build
 
 STRUCTS = [r"^typedef struct cached_m_dict \{.*?^\} \*cached_m_dict_t;\n", r"^struct extensions_cache_value \{.*?^\};\n", r"^static PyObject \* get_core_module_dict\([^;]*;\n", r"^struct hashtable_next_match_def_data \{.*?^\};\n", r"^#define HTSEP ':'\n"]
@@ -151,26 +151,21 @@ def check():
     code = '''if 1:
         import importlib.util, sys, _imp
         s = importlib.util.find_spec("_testsinglephase")
-        if s and s.origin and s.origin.endswith(".so"):
+        if 1:
+            assert s.origin.endswith(".so")
             m = _imp.create_dynamic(s)
             m.later, sys.modules[s.name] = 1, m
             assert _imp.create_dynamic(s) is m
             del sys.modules[s.name]
             n = _imp.create_dynamic(s)
             assert n is not m and not hasattr(n, "later") and n.error is m.error and n.__dict__.keys() - m.__dict__.keys() == set()
-            try:
-                import _testinternalcapi
-                _testinternalcapi.clear_extension(s.name, s.origin)
-                del sys.modules[s.name]
-                assert _imp.create_dynamic(s).error is not m.error
-                print("the cache has been cleared")
-            except ImportError:
-                pass
+            import _testinternalcapi
+            _testinternalcapi.clear_extension(s.name, s.origin)
+            del sys.modules[s.name]
+            assert _imp.create_dynamic(s).error is not m.error
             print("the extension module has run")
     '''
-    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
-    print(r.stdout.strip(), r.stderr.strip()[-600:])
-    assert r.returncode == 0
+    child(["-c", code], "the extension module has run")
 
 
 if __name__ == "__main__":

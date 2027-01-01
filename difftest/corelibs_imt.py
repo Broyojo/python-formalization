@@ -103,11 +103,9 @@ def check():
         Path(tmp, "p.c").write_text(PROGRAM)
         v = sysconfig.get_config_var("LDVERSION")
         r = subprocess.run(["gcc", "-w", "-I" + sysconfig.get_paths()["include"], tmp + "/p.c", "-o", tmp + "/p", "-L" + lib, "-Wl,-rpath," + lib, "-lpython" + v, "-lm", "-ldl", "-lpthread"] + (sysconfig.get_config_var("LIBS") or "").split(), capture_output=True, text=True)
-        if r.returncode:
-            print("no program in C can be linked:", r.stderr.strip().splitlines()[-1][:150])
-        else:
-            subprocess.run([tmp + "/p", sys.executable], check=True)
-            print("the program in C has run")
+        assert r.returncode == 0, r.stderr[-1500:]
+        subprocess.run([tmp + "/p", sys.executable], check=True)
+        print("the program in C has run")
 
 
 if __name__ == "__main__":
