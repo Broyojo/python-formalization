@@ -1,8 +1,69 @@
 file	line	name	verdict	mirror	property	settled	reason
 Python/import.c	257	import_get_module	FAITHFUL	yes	yes	yes	importGetModule is the PyMapping_GetOptionalItem lookup on the modules dict (an exact dict with str keys cannot raise; sys.modules as one dict is stated scope); the twin theorem and its refutations run it on hits, misses and None entries.
 Python/import.c	290	_PyImport_DiscardLazyModule	FAITHFUL	yes	yes	yes	setLazyAttributes' discard mirrors PySet_Discard of a str on LAZY_MODULES (NULL only outside the interpreter's lifetime); ParentBinding pins that the name is gone from sys.lazy_modules afterwards.
-Python/import.c	313	import_ensure_initialized	HOLLOW	yes	no	yes	EnsureInitializedTwin is a field read on both sides proved by rfl; the C body's error paths (PyObject_GetOptionalAttr on __spec__ or _initializing raising, PyObject_IsTrue failing, the _lock_unlock_module call failing) and its -1 return are neither modelled nor stated.
+Python/import.c	313	import_ensure_initialized	FAITHFUL	yes	yes	yes	Look-up of __spec__, the question to it, the wait, each failure, and the importtime=2 lines with the once-only header agree with C.
 Python/import.c	3761	resolve_name	FAITHFUL	yes	yes	yes	resolvePackageC/resolveTail mirror :3761-3910 check order and messages (NULL and non-dict globals, None package as NULL, string checks, spec.parent compare and DeprecationWarning, ImportWarning fallback, FindChar loop); ResolveNameTwins and the twin refutation with bug importsys-twin-argument-checks exercise it.
 Python/import.c	3981	_PyImport_GetAbsName	FAITHFUL	yes	yes	yes	getAbsName mirrors :3981-3992 (resolve_name for level > 0, else 'Empty module name' for ''); used by the proven except-tail twin theorem.
 Python/import.c	3996	PyImport_ImportModuleLevelObject	HOLLOW	no	yes	yes	the 3.15 fast-path branch `!initializing && has_lazy_submodules && _PyImport_ClearLazySubmodule(abs_name, 1)` (:4058-4064), which binds pending lazy submodules, is scoped out by assuming no lazy import ever ran, so the changed-in-3.15 part of the body is not mirrored.
 Python/import.c	5592	_imp__set_lazy_attributes_impl	HOLLOW	no	yes	yes	only the _PyImport_DiscardLazyModule half is modelled; _PyImport_ClearLazySubmodule(name, 0), the part that clears or keeps pending lazy submodules, is assumed to return at once by scoping out every lazy import.
+Python/import.c	153	_PyImport_AcquireLock	FAITHFUL	yes	yes	yes	One-call body: exactly one lock of the import lock; nothing, twice and unlock are refuted.
+Python/import.c	159	_PyImport_ReleaseLock	FAITHFUL	yes	yes	yes	One-call body: exactly one unlock of the import lock; nothing, twice and lock are refuted.
+Python/import.c	165	_PyImport_ReInitLock	FAITHFUL	yes	yes	yes	One-field body: only the owner field becomes the current thread.
+Python/import.c	177	_PyImport_InitModules	FAITHFUL	yes	yes	yes	The new dict or NULL goes into the field and out, as in C.
+Python/import.c	188	_PyImport_GetModules	FAITHFUL	yes	yes	yes	One-field body: the field as it is, NULL too, and no change of state.
+Python/import.c	194	_PyImport_GetModulesRef	FAITHFUL	yes	yes	yes	Lock, read, None for NULL, unlock, in this order.
+Python/import.c	208	_PyImport_ClearModules	FAITHFUL	yes	yes	yes	Field becomes NULL; the hypothesis modules != NULL is stated and holds for the only caller, finalize_modules().
+Python/import.c	214	get_modules_dict	FAITHFUL	yes	yes	yes	Field, fatal error or RuntimeError with the exact texts, chosen by fatal.
+Python/import.c	234	PyImport_GetModuleDict	FAITHFUL	yes	yes	yes	get_modules_dict() with fatal true; a replaced sys.modules does not change it (run).
+Python/import.c	241	_PyImport_SetModule	FAITHFUL	yes	yes	yes	Fatal without modules, else the number of PyObject_SetItem() with its arguments.
+Python/import.c	249	_PyImport_SetModuleString	FAITHFUL	yes	yes	yes	Fatal without modules, else the number of PyMapping_SetItemString() with its arguments.
+Python/import.c	272	_PyImport_InitLazyModules	FAITHFUL	yes	yes	yes	Dict, then set, both stored, the set returned also when the dict failed, as in C.
+Python/import.c	283	_PyImport_ClearLazyModules	FAITHFUL	yes	yes	yes	Two-field body: both become NULL and nothing else changes.
+Python/import.c	299	get_importtime_name	FAITHFUL	yes	yes	yes	Exception put aside, utf-8 with backslashreplace, own failure dropped, old exception set again.
+Python/import.c	363	PyImport_GetModule	FAITHFUL	yes	yes	yes	First look-up, None, failure of the wait, second look-up by identity and the trimming agree with C; None, 5, an int key and a missing name were run.
+Python/import.c	404	import_add_module_lock_held	FAITHFUL	yes	yes	yes	Look-up, module check, new module, store, and each failure are as in C.
+Python/import.c	426	import_add_module	FAITHFUL	yes	yes	yes	RuntimeError for NULL modules, else the function above for the modules.
+Python/import.c	441	PyImport_AddModuleRef	FAITHFUL	yes	yes	yes	str of the name with its failure, then import_add_module().
+Python/import.c	455	PyImport_AddModuleObject	FAITHFUL	yes	yes	yes	Weak reference, own reference dropped, then its target or the RuntimeError unless an exception is set.
+Python/import.c	492	PyImport_AddModule	FAITHFUL	yes	yes	yes	str of the name with its failure, then PyImport_AddModuleObject().
+Python/import.c	510	remove_module	FAITHFUL	yes	yes	yes	Exception put aside, PyDict_Pop or DelItem by exact type, KeyError dropped only for the mapping, and the chaining agree with C.
+Python/import.c	936	_PyImport_GetDLOpenFlags	FAITHFUL	yes	yes	yes	The law fixes the stored number and an unchanged state; sys.getdlopenflags() agrees.
+Python/import.c	942	_PyImport_SetDLOpenFlags	FAITHFUL	yes	yes	yes	The law fixes the one field that changes, for every number; sys.setdlopenflags(12345) agrees.
+Python/import.c	2478	is_builtin	FAITHFUL	yes	yes	yes	First entry with the name gives 1 or -1 by its initfunc, else 0; python3 gives -1 exactly for sys and builtins.
+Python/import.c	2982	resolve_module_alias	FAITHFUL	yes	yes	yes	First alias, NULL original, NULL pointer and the unchanged pointer are all fixed; the aliases of python3 agree.
+Python/import.c	3001	use_frozen	FAITHFUL	yes	yes	yes	Override above, below and equal to 0 against the configuration is fixed as an equivalence; overrides 1, 0, -1 and -X frozen_modules=off agree.
+Python/import.c	3017	list_frozen_module_names	FAITHFUL	yes	yes	yes	Order of the tables, the switch, the look for custom names only and each failure are fixed; run with the three overrides and a custom table.
+Python/import.c	3108	set_frozen_error	FAITHFUL	yes	yes	yes	Each status has its text, name and NULL path, and the failed text is told with a NULL message; that PyErr_SetImportError() then sets a TypeError is a missing sentence about an exotic name.
+Python/import.c	3142	look_up_frozen	FAITHFUL	yes	yes	yes	First entry in bootstrap, custom, then stdlib and test only when enabled; a custom os hides the stdlib one and a custom zipimport does not hide bootstrap.
+Python/import.c	3199	find_frozen	FAITHFUL	yes	yes	yes	Zeroed info, bad names with the cleared exception, negative size, alias and each status are fixed, also for a NULL info; run with a custom table.
+Python/import.c	3248	unmarshal_frozen_code	FAITHFUL	yes	yes	yes	Failure of marshal becomes the ImportError, a non-code object the TypeError, else the object; garbage, NULL object, int and None agree.
+Python/import.c	3543	get_path_importer	FAITHFUL	yes	yes	yes	All checks, the None stored first, order, ImportError against others and the stored answer are fixed by the law; the English on a shortened list is too broad, for an exotic hook only.
+Python/import.c	3595	PyImport_GetImporter	FAITHFUL	yes	yes	yes	The two attributes of sys in order, each NULL, then get_path_importer(); missing attributes give the lost sys.X errors.
+Python/import.c	3619	_PyImport_InitDefaultImportFunc	FAITHFUL	yes	yes	yes	Both look-ups, what is stored after each, and -1 for missing and failed are fixed.
+Python/import.c	3638	_PyImport_IsDefaultImportFunc	FAITHFUL	yes	yes	yes	Identity with the first stored function, 1 or 0, state unchanged.
+Python/import.c	3644	_PyImport_IsDefaultLazyImportFunc	FAITHFUL	yes	yes	yes	Identity with the second stored function, 1 or 0, state unchanged.
+Python/import.c	3653	PyImport_ImportModule	FAITHFUL	yes	yes	yes	The str is made, its failure is NULL, then PyImport_Import(); names that are missing or not UTF-8 agree.
+Python/import.c	3678	PyImport_ImportModuleNoBlock	FAITHFUL	yes	yes	yes	Category, exact text, stack level and the warning as an error are fixed; both ways agree with python3.
+Python/import.c	4586	PyImport_ImportModuleLevel	FAITHFUL	yes	yes	yes	All five arguments are passed on as they are after the str; fromlist, level 1 and level -1 agree.
+Python/import.c	4604	PyImport_ReloadModule	FAITHFUL	yes	yes	yes	Loaded importlib, its absence and an exception of the look-up are kept apart, then the method reload; all but the last were run.
+Python/import.c	4635	PyImport_Import	FAITHFUL	yes	yes	yes	Globals with and without, builtins as dict, subclass and module, both KeyErrors, the arguments of the call and the result from the modules are fixed; each was run, also without a Python frame.
+Python/import.c	4901	PyImport_ImportModuleAttr	FAITHFUL	yes	yes	yes	The attribute of the imported module, each NULL passes; found and missing attributes agree.
+Python/import.c	4913	PyImport_ImportModuleAttrString	FAITHFUL	yes	yes	yes	Order of the two str and no import when one fails are fixed; a bad attribute text wins over a missing module, as in python3.
+Python/import.c	4931	PyImport_SetLazyImportsFilter	FAITHFUL	yes	yes	yes	NULL and None clear, a callable is stored, else ValueError and the old filter stays; agrees with python3.
+Python/import.c	4957	PyImport_GetLazyImportsFilter	FAITHFUL	yes	yes	yes	The stored object itself or NULL with an unchanged state; agrees by identity.
+Python/import.c	4967	PyImport_SetLazyImportsMode	FAITHFUL	yes	yes	yes	Each number is stored and 0 is the answer; numbers outside the enum agree.
+Python/import.c	4977	PyImport_GetLazyImportsMode	FAITHFUL	yes	yes	yes	The stored number with an unchanged state; agrees with python3.
+Python/import.c	4996	_imp_lock_held_impl	FAITHFUL	yes	yes	yes	True or False by the lock of any thread; run from the owner and from another thread.
+Python/import.c	5014	_imp_acquire_lock_impl	FAITHFUL	yes	yes	yes	One call of _PyImport_AcquireLock() and None; nested use agrees.
+Python/import.c	5031	_imp_release_lock_impl	FAITHFUL	yes	yes	yes	Only the owner releases, else the exact RuntimeError with nothing unlocked; run from another thread too.
+Python/import.c	5117	_imp_extension_suffixes_impl	FAITHFUL	yes	yes	yes	New list, order of the table, and each failure are fixed; agrees with python3.
+Python/import.c	5157	_imp_init_frozen_impl	FAITHFUL	yes	yes	yes	Negative, 0 and positive answers are kept apart with their results; missing, built-in, bad, frozen and excluded names agree.
+Python/import.c	5193	_imp_find_frozen_impl	FAITHFUL	yes	yes	yes	None, error and tuple by status, the read-only view, the package mark and the original name are fixed; aliases and __hello_only__ agree.
+Python/import.c	5245	_imp_get_frozen_object_impl	FAITHFUL	yes	yes	yes	None, buffers, no bytes without the release, a refused buffer and other objects are fixed; each text agrees with python3.
+Python/import.c	5297	_imp_is_frozen_package_impl	FAITHFUL	yes	yes	yes	OKAY and EXCLUDED answer, the others raise by status; a custom table with each status agrees.
+Python/import.c	5319	_imp_is_builtin_impl	FAITHFUL	yes	yes	yes	The int of is_builtin() for the table of the runtime, which is fixed by its own law.
+Python/import.c	5335	_imp_is_frozen_impl	FAITHFUL	yes	yes	yes	True only for OKAY and no exception else; each status agrees.
+Python/import.c	5353	_imp__frozen_module_names_impl	FAITHFUL	yes	yes	yes	It is list_frozen_module_names() alone, which its own law fixes.
+Python/import.c	5372	_imp__override_frozen_modules_for_tests_impl	FAITHFUL	yes	yes	yes	The number is stored in the right field and None is the answer; agrees with python3.
+Python/import.c	5393	_imp__override_multi_interp_extensions_check_impl	FAITHFUL	yes	yes	yes	Both refusals with their texts and the old number as the answer; run in the main interpreter and in another one.
+Python/import.c	5563	_imp_source_hash_impl	FAITHFUL	yes	yes	yes	The key modulo 2**64, the source and the eight bytes with the lowest first are fixed for every _Py_KeyedHash(); an own siphash13 agrees with python3.

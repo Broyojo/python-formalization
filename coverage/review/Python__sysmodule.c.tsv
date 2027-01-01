@@ -85,3 +85,43 @@ Python/sysmodule.c	2144	sys__current_frames_impl	FAITHFUL	yes	yes	yes	One-call b
 Python/sysmodule.c	2160	sys__current_exceptions_impl	FAITHFUL	yes	yes	yes	One-call body: the answer, exception and state of _PyThread_CurrentExceptions() are handed on; one English sentence on threads without a frame is only noted.
 Python/sysmodule.c	2181	sys_call_tracing_impl	FAITHFUL	yes	yes	yes	One-call body: func and args in this order, with answer, exception and state handed on.
 Python/sysmodule.c	2609	sys__getframemodulename_impl	FAITHFUL	yes	yes	yes	Event with depth first, complete frames only, None for each missing thing and the dropped exception are fixed; agrees with runs.
+Python/sysmodule.c	1569	get_hash_info	FAITHFUL	yes	yes	yes	nine items in order with the values of the headers, each failure ends with NULL; agrees with sys.hash_info as run
+Python/sysmodule.c	2058	sys_getallocatedblocks_impl	FAITHFUL	yes	yes	yes	gives the number of the one call unchanged
+Python/sysmodule.c	2076	sys_getunicodeinternedsize_impl	FAITHFUL	yes	yes	yes	each nonzero flag takes the immortal count and 0 the full one
+Python/sysmodule.c	2197	sys__debugmallocstats_impl	FAITHFUL	yes	yes	yes	both stats calls on stderr, the line end only for a nonzero answer, and the build without pymalloc are fixed in order
+Python/sysmodule.c	2223	sys__clear_type_cache_impl	FAITHFUL	yes	yes	yes	category, exact text, level 1, NULL before the clearing for a negative answer, and None are fixed; run with error, always and ignore
+Python/sysmodule.c	2245	sys__clear_internal_caches_impl	FAITHFUL	yes	yes	yes	the order executors, TLBC, types and the failure in the middle are fixed for each build
+Python/sysmodule.c	2271	sys_is_finalizing_impl	FAITHFUL	yes	yes	yes	True or False by the finalizing thread state, state untouched
+Python/sysmodule.c	2578	sys__dump_tracelets_impl	FAITHFUL	yes	yes	yes	open with 'wb', dump, close in each case, then the check of the number; the emptied file was run
+Python/sysmodule.c	2638	sys__get_cpu_count_config_impl	FAITHFUL	yes	yes	yes	gives the field unchanged; -1 and 3 were run
+Python/sysmodule.c	2652	sys__baserepl_impl	FAITHFUL	yes	yes	yes	all arguments and the flags are fixed and the number is ignored; None after an error was run
+Python/sysmodule.c	2668	sys__is_gil_enabled_impl	FAITHFUL	yes	yes	yes	1 or the answer of the call, by the macro
+Python/sysmodule.c	2812	sys_set_lazy_imports_filter_impl	FAITHFUL	yes	yes	yes	object handed on, NULL for a negative number, else None; None, callable and int were run
+Python/sysmodule.c	2831	sys_get_lazy_imports_filter_impl	FAITHFUL	yes	yes	yes	the same object comes out, and None for NULL
+Python/sysmodule.c	2860	sys_set_lazy_imports_impl	FAITHFUL	yes	yes	yes	type check, both texts with their modes, both errors and a failing setter are fixed; subclasses, NUL and wrong types were run
+Python/sysmodule.c	2898	sys_get_lazy_imports_impl	FAITHFUL	yes	yes	yes	both modes, the failing str and the RuntimeError for each other number are fixed
+Python/sysmodule.c	3065	_alloc_preinit_entry	FAITHFUL	yes	yes	yes	runtime, entry, copy in order, and the entry is freed when the copy fails
+Python/sysmodule.c	3085	_append_preinit_entry	FAITHFUL	yes	yes	yes	the walk is mirrored and proven to put the entry at the end; -1 leaves the list
+Python/sysmodule.c	3107	_clear_preinit_entries	FAITHFUL	yes	yes	yes	list emptied, text then entry freed for each in order
+Python/sysmodule.c	3122	_PySys_ReadPreinitWarnOptions	HOLLOW	yes	no	yes	the law and mirror get one unnamed list and have no second one, so they do not say which of _preinit_warnoptions and _preinit_xoptions is read and cleared; the same body over the other static (copy-paste of its twin) has the same mirror and passes
+Python/sysmodule.c	3140	_PySys_ReadPreinitXOptions	HOLLOW	yes	no	yes	the law and mirror get one unnamed list and have no second one, so they do not say which of _preinit_warnoptions and _preinit_xoptions is read and cleared; the same body over the other static (copy-paste of its twin) has the same mirror and passes
+Python/sysmodule.c	4295	_jit_is_available_impl	FAITHFUL	yes	yes	yes	1 or 0 by the macro alone
+Python/sysmodule.c	4313	_jit_is_enabled_impl	FAITHFUL	yes	yes	yes	gives the bool field interp->jit alone
+Python/sysmodule.c	4327	_jit_is_active_impl	FAITHFUL	yes	yes	yes	1 or 0 by the current executor alone
+Python/sysmodule.c	4458	makepathobject	FAITHFUL	yes	yes	yes	both loops are mirrored and the parts are fixed for each text, empty ones too, with each failure; run through PySys_SetPath()
+Python/sysmodule.c	4491	PySys_SetPath	FAITHFUL	yes	yes	yes	divides at ':', stores under path, both fatal texts are fixed; run with empty parts
+Python/sysmodule.c	4505	make_sys_argv	FAITHFUL	yes	yes	yes	new list of argc items in order with each failure
+Python/sysmodule.c	4524	PySys_SetArgvEx	FAITHFUL	yes	yes	yes	replacement of missing arguments, order of calls and all five fatal errors are fixed; the callee that computes path0 is outside and has its own row
+Python/sysmodule.c	4571	PySys_SetArgv	FAITHFUL	yes	yes	yes	passes 1 exactly when Py_IsolatedFlag is 0; run with and without -I
+Python/sysmodule.c	2995	list_builtin_module_names	FAITHFUL	yes	yes	yes	List, PyList_Sort, PyList_AsTuple in order, with both failure paths; the _det theorem leaves one answer.
+Python/sysmodule.c	3015	list_stdlib_module_names	FAITHFUL	yes	yes	yes	Tuple filled in table order, stop at the first str that fails, then frozenset called with format (O); a cut table, the bare tuple and ignored failures are refuted.
+Python/sysmodule.c	3585	set_flags_from_config	FAITHFUL	yes	yes	yes	All 22 fields agree with the C list in order, negation, hash rule, bool against int, and gil by build; -X dev, -P, -I, -B, PYTHONHASHSEED and others were run.
+Python/sysmodule.c	3641	make_flags	FAITHFUL	yes	yes	yes	New sys.flags sequence, filled by the function above, NULL for either failure.
+Python/sysmodule.c	3680	make_version_info	FAITHFUL	yes	yes	yes	Items 3, 15, 2, final, 0, NULL items stored and the exception looked at only at the end, as in C.
+Python/sysmodule.c	3744	make_impl_info	FAITHFUL	yes	yes	yes	Keys, order, values (hexversion 51315440) and each failure agree with the C body and with sys.implementation.
+Python/sysmodule.c	3821	make_abi_info	FAITHFUL	yes	yes	yes	The four keys, their order and build conditions agree with the C body and with sys.abi_info.
+Python/sysmodule.c	4033	_PySys_InitCore	FAITHFUL	yes	yes	yes	Every SET_SYS and type step is there in C order with the two error texts and the last look at the exception; the order of sys.__dict__ agrees.
+Python/sysmodule.c	4164	_PySys_UpdateConfig	FAITHFUL	yes	yes	yes	Each conditional and unconditional step, the new flags and dont_write_bytecode are in C order, and each failure gives -1.
+Python/sysmodule.c	4259	_PySys_SetPreliminaryStderr	FAITHFUL	yes	yes	yes	One printer for fileno(stderr), two stores in order, one error text for each failure.
+Python/sysmodule.c	4352	_PySys_Create	FAITHFUL	yes	yes	yes	All steps in C order, the separate text for the module sys, the two passed-on statuses, and sysmod only on success.
+Python/sysmodule.c	4440	_PySys_FiniTypes	FAITHFUL	yes	yes	yes	The four types are finished in C order; the platform parts are named as left out.

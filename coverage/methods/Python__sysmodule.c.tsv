@@ -50,7 +50,7 @@ Python/sysmodule.c	1395	1402	sys_set_coroutine_origin_tracking_depth_impl	sys_se
 Python/sysmodule.c	1411	1415	sys_get_coroutine_origin_tracking_depth_impl	sys_get_coroutine_origin_tracking_depth_impl(PyObject *module) /*[clinic end generated code: output=3699f7be95a3afb8 input=335266a71205b61a]*/	modelled	syssettings-origin-depth	
 Python/sysmodule.c	1439	1494	sys_set_asyncgen_hooks	sys_set_asyncgen_hooks(PyObject *self, PyObject *args, PyObject *kw)	modelled	systrace-asyncgen-set	
 Python/sysmodule.c	1511	1535	sys_get_asyncgen_hooks_impl	sys_get_asyncgen_hooks_impl(PyObject *module) /*[clinic end generated code: output=53a253707146f6cf input=3676b9ea62b14625]*/	modelled	systrace-asyncgen-get	
-Python/sysmodule.c	1569	1603	get_hash_info	get_hash_info(PyThreadState *tstate)	todo	sysquick-hash-info	awaiting re-review: new entry
+Python/sysmodule.c	1569	1603	get_hash_info	get_hash_info(PyThreadState *tstate)	modelled	sysquick-hash-info	
 Python/sysmodule.c	1615	1619	sys_getrecursionlimit_impl	sys_getrecursionlimit_impl(PyObject *module) /*[clinic end generated code: output=d571fb6b4549ef2e input=1c6129fd2efaeea8]*/	modelled	syssettings-recursion-limit	
 Python/sysmodule.c	1649	1692	_sys_getwindowsversion_from_kernel32	_sys_getwindowsversion_from_kernel32(void)	excluded		platform: compiled only when MS_WINDOWS is defined (#ifdef at line 1621); not in the Linux build this project models
 Python/sysmodule.c	1717	1790	sys_getwindowsversion_impl	sys_getwindowsversion_impl(PyObject *module) /*[clinic end generated code: output=1ec063280b932857 input=73a228a328fee63a]*/	excluded		platform: compiled only when MS_WINDOWS is defined (inside an MS_WINDOWS-only preprocessor branch of Python/sysmodule.c); not in the Linux build this project models
@@ -64,16 +64,16 @@ Python/sysmodule.c	1932	1980	_PySys_GetSizeOf	_PySys_GetSizeOf(PyObject *o)	mode
 Python/sysmodule.c	1983	2008	sys_getsizeof	sys_getsizeof(PyObject *self, PyObject *args, PyObject *kwds)	modelled	syssettings-sizeof	
 Python/sysmodule.c	2029	2033	sys_getrefcount_impl	sys_getrefcount_impl(PyObject *module, PyObject *object) /*[clinic end generated code: output=5fd477f2264b85b2 input=bf474efd50a21535]*/	modelled	syssettings-object-questions	
 Python/sysmodule.c	2041	2047	sys_gettotalrefcount_impl	sys_gettotalrefcount_impl(PyObject *module) /*[clinic end generated code: output=4103886cf17c25bc input=53b744faa5d2e4f6]*/	excluded		platform: compiled only when Py_REF_DEBUG is defined, a debug build (#ifdef at line 2035); not in the Linux build this project models
-Python/sysmodule.c	2058	2064	sys_getallocatedblocks_impl	sys_getallocatedblocks_impl(PyObject *module) /*[clinic end generated code: output=f0c4e873f0b6dcf7 input=dab13ee346a0673e]*/	todo	sysquick-numbers	awaiting re-review: new entry
-Python/sysmodule.c	2076	2085	sys_getunicodeinternedsize_impl	sys_getunicodeinternedsize_impl(PyObject *module, int _only_immortal) /*[clinic end generated code: output=29a6377a94a14f70 input=0330b3408dd5bcc6]*/	todo	sysquick-numbers	awaiting re-review: new entry
+Python/sysmodule.c	2058	2064	sys_getallocatedblocks_impl	sys_getallocatedblocks_impl(PyObject *module) /*[clinic end generated code: output=f0c4e873f0b6dcf7 input=dab13ee346a0673e]*/	modelled	sysquick-numbers	
+Python/sysmodule.c	2076	2085	sys_getunicodeinternedsize_impl	sys_getunicodeinternedsize_impl(PyObject *module, int _only_immortal) /*[clinic end generated code: output=29a6377a94a14f70 input=0330b3408dd5bcc6]*/	modelled	sysquick-numbers	
 Python/sysmodule.c	2105	2132	sys__getframe_impl	sys__getframe_impl(PyObject *module, int depth) /*[clinic end generated code: output=d438776c04d59804 input=c1be8a6464b11ee5]*/	modelled	sysframes-getframe	
 Python/sysmodule.c	2144	2148	sys__current_frames_impl	sys__current_frames_impl(PyObject *module) /*[clinic end generated code: output=d2a41ac0a0a3809a input=e1ce34f43501e0d6]*/	modelled	sysframes-tables	
 Python/sysmodule.c	2160	2164	sys__current_exceptions_impl	sys__current_exceptions_impl(PyObject *module) /*[clinic end generated code: output=2ccfd838c746f0ba input=4ba429b6cfcd736d]*/	modelled	sysframes-tables	
 Python/sysmodule.c	2181	2185	sys_call_tracing_impl	sys_call_tracing_impl(PyObject *module, PyObject *func, PyObject *funcargs) /*[clinic end generated code: output=7e4999853cd4e5a6 input=5102e8b11049f92f]*/	modelled	sysframes-tables	
-Python/sysmodule.c	2197	2208	sys__debugmallocstats_impl	sys__debugmallocstats_impl(PyObject *module) /*[clinic end generated code: output=ec3565f8c7cee46a input=33c0c9c416f98424]*/	todo	sysquick-caches	awaiting re-review: new entry
-Python/sysmodule.c	2223	2236	sys__clear_type_cache_impl	sys__clear_type_cache_impl(PyObject *module) /*[clinic end generated code: output=20e48ca54a6f6971 input=127f3e04a8d9b555]*/	todo	sysquick-caches	awaiting re-review: new entry
-Python/sysmodule.c	2245	2259	sys__clear_internal_caches_impl	sys__clear_internal_caches_impl(PyObject *module) /*[clinic end generated code: output=0ee128670a4966d6 input=253e741ca744f6e8]*/	todo	sysquick-caches	awaiting re-review: new entry
-Python/sysmodule.c	2271	2275	sys_is_finalizing_impl	sys_is_finalizing_impl(PyObject *module) /*[clinic end generated code: output=735b5ff7962ab281 input=f0df747a039948a5]*/	todo	sysquick-numbers	awaiting re-review: new entry
+Python/sysmodule.c	2197	2208	sys__debugmallocstats_impl	sys__debugmallocstats_impl(PyObject *module) /*[clinic end generated code: output=ec3565f8c7cee46a input=33c0c9c416f98424]*/	modelled	sysquick-caches	
+Python/sysmodule.c	2223	2236	sys__clear_type_cache_impl	sys__clear_type_cache_impl(PyObject *module) /*[clinic end generated code: output=20e48ca54a6f6971 input=127f3e04a8d9b555]*/	modelled	sysquick-caches	
+Python/sysmodule.c	2245	2259	sys__clear_internal_caches_impl	sys__clear_internal_caches_impl(PyObject *module) /*[clinic end generated code: output=0ee128670a4966d6 input=253e741ca744f6e8]*/	modelled	sysquick-caches	
+Python/sysmodule.c	2271	2275	sys_is_finalizing_impl	sys_is_finalizing_impl(PyObject *module) /*[clinic end generated code: output=735b5ff7962ab281 input=f0df747a039948a5]*/	modelled	sysquick-numbers	
 Python/sysmodule.c	2286	2293	sys__stats_on_impl	sys__stats_on_impl(PyObject *module) /*[clinic end generated code: output=aca53eafcbb4d9fe input=43b5bfe145299e55]*/	excluded		platform: compiled only when Py_STATS is defined, a build with --enable-pystats (#ifdef at line 2278); not in the Linux build this project models
 Python/sysmodule.c	2302	2307	sys__stats_off_impl	sys__stats_off_impl(PyObject *module) /*[clinic end generated code: output=1534c1ee63812214 input=d1a84c60c56cbce2]*/	excluded		platform: compiled only when Py_STATS is defined, a build with --enable-pystats (#ifdef at line 2278); not in the Linux build this project models
 Python/sysmodule.c	2316	2321	sys__stats_clear_impl	sys__stats_clear_impl(PyObject *module) /*[clinic end generated code: output=fb65a2525ee50604 input=3e03f2654f44da96]*/	excluded		platform: compiled only when Py_STATS is defined, a build with --enable-pystats (#ifdef at line 2278); not in the Linux build this project models
@@ -84,25 +84,25 @@ Python/sysmodule.c	2425	2432	sys_deactivate_stack_trampoline_impl	sys_deactivate
 Python/sysmodule.c	2441	2450	sys_is_stack_trampoline_active_impl	sys_is_stack_trampoline_active_impl(PyObject *module) /*[clinic end generated code: output=ab2746de0ad9d293 input=29616b7bf6a0b703]*/	todo		
 Python/sysmodule.c	2460	2469	sys_is_remote_debug_enabled_impl	sys_is_remote_debug_enabled_impl(PyObject *module) /*[clinic end generated code: output=7ca3d38bdd5935eb input=7335c4a2fe8cf4f3]*/	todo		
 Python/sysmodule.c	2498	2565	sys_remote_exec_impl	sys_remote_exec_impl(PyObject *module, int pid, PyObject *script) /*[clinic end generated code: output=7d94c56afe4a52c0 input=7bd58f8da20cb74c]*/	todo		changed-in-3.15:
-Python/sysmodule.c	2578	2591	sys__dump_tracelets_impl	sys__dump_tracelets_impl(PyObject *module, PyObject *outpath) /*[clinic end generated code: output=a7fe265e2bc3b674 input=5bff6880cd28ffd1]*/	todo	sysquick-files	awaiting re-review: new entry
+Python/sysmodule.c	2578	2591	sys__dump_tracelets_impl	sys__dump_tracelets_impl(PyObject *module, PyObject *outpath) /*[clinic end generated code: output=a7fe265e2bc3b674 input=5bff6880cd28ffd1]*/	modelled	sysquick-files	
 Python/sysmodule.c	2609	2629	sys__getframemodulename_impl	sys__getframemodulename_impl(PyObject *module, int depth) /*[clinic end generated code: output=1d70ef691f09d2db input=d4f1a8ed43b8fb46]*/	modelled	sysframes-module-name	
-Python/sysmodule.c	2638	2643	sys__get_cpu_count_config_impl	sys__get_cpu_count_config_impl(PyObject *module) /*[clinic end generated code: output=36611bb5efad16dc input=523e1ade2204084e]*/	todo	sysquick-numbers	awaiting re-review: new entry
-Python/sysmodule.c	2652	2658	sys__baserepl_impl	sys__baserepl_impl(PyObject *module) /*[clinic end generated code: output=f19a36375ebe0a45 input=ade0ebb9fab56f3c]*/	todo	sysquick-files	awaiting re-review: new entry
-Python/sysmodule.c	2668	2676	sys__is_gil_enabled_impl	sys__is_gil_enabled_impl(PyObject *module) /*[clinic end generated code: output=57732cf53f5b9120 input=7e9c47f15a00e809]*/	todo	sysquick-numbers	awaiting re-review: new entry
+Python/sysmodule.c	2638	2643	sys__get_cpu_count_config_impl	sys__get_cpu_count_config_impl(PyObject *module) /*[clinic end generated code: output=36611bb5efad16dc input=523e1ade2204084e]*/	modelled	sysquick-numbers	
+Python/sysmodule.c	2652	2658	sys__baserepl_impl	sys__baserepl_impl(PyObject *module) /*[clinic end generated code: output=f19a36375ebe0a45 input=ade0ebb9fab56f3c]*/	modelled	sysquick-files	
+Python/sysmodule.c	2668	2676	sys__is_gil_enabled_impl	sys__is_gil_enabled_impl(PyObject *module) /*[clinic end generated code: output=57732cf53f5b9120 input=7e9c47f15a00e809]*/	modelled	sysquick-numbers	
 Python/sysmodule.c	2683	2712	PyUnstable_PerfMapState_Init	PyAPI_FUNC(int) PyUnstable_PerfMapState_Init(void) {	todo		
 Python/sysmodule.c	2734	2747	PyUnstable_PerfMapState_Fini	PyAPI_FUNC(void) PyUnstable_PerfMapState_Fini(void) {	todo		
 Python/sysmodule.c	2749	2793	PyUnstable_CopyPerfMapFile	PyAPI_FUNC(int) PyUnstable_CopyPerfMapFile(const char* parent_filename) {	todo		
-Python/sysmodule.c	2812	2820	sys_set_lazy_imports_filter_impl	sys_set_lazy_imports_filter_impl(PyObject *module, PyObject *filter) /*[clinic end generated code: output=10251d49469c278c input=fd51ed8df6ab54b7]*/	todo	sysquick-lazy	awaiting re-review: new entry
-Python/sysmodule.c	2831	2840	sys_get_lazy_imports_filter_impl	sys_get_lazy_imports_filter_impl(PyObject *module) /*[clinic end generated code: output=3bf73022892165af input=cf1e07cb8e203c94]*/	todo	sysquick-lazy	awaiting re-review: new entry
-Python/sysmodule.c	2860	2885	sys_set_lazy_imports_impl	sys_set_lazy_imports_impl(PyObject *module, PyObject *mode) /*[clinic end generated code: output=1ff34ba6c4feaf73 input=db3242f0ff6e5dcc]*/	todo	sysquick-lazy	awaiting re-review: new entry
-Python/sysmodule.c	2898	2910	sys_get_lazy_imports_impl	sys_get_lazy_imports_impl(PyObject *module) /*[clinic end generated code: output=4147dec48c51ae99 input=6f8dd4f2c82893f2]*/	todo	sysquick-lazy	awaiting re-review: new entry
-Python/sysmodule.c	2995	3011	list_builtin_module_names	list_builtin_module_names(void)	todo	sysinit-names	awaiting re-review: new entry
-Python/sysmodule.c	3015	3036	list_stdlib_module_names	list_stdlib_module_names(void)	todo	sysinit-names	awaiting re-review: new entry
-Python/sysmodule.c	3065	3082	_alloc_preinit_entry	_alloc_preinit_entry(const wchar_t *value)	todo	sysargv-preinit	awaiting re-review: new entry
-Python/sysmodule.c	3085	3104	_append_preinit_entry	_append_preinit_entry(_Py_PreInitEntry *optionlist, const wchar_t *value)	todo	sysargv-preinit	awaiting re-review: new entry
-Python/sysmodule.c	3107	3118	_clear_preinit_entries	_clear_preinit_entries(_Py_PreInitEntry *optionlist)	todo	sysargv-preinit	awaiting re-review: new entry
-Python/sysmodule.c	3122	3136	_PySys_ReadPreinitWarnOptions	_PySys_ReadPreinitWarnOptions(PyWideStringList *options)	todo	sysargv-preinit	awaiting re-review: new entry
-Python/sysmodule.c	3140	3154	_PySys_ReadPreinitXOptions	_PySys_ReadPreinitXOptions(PyConfig *config)	todo	sysargv-preinit	awaiting re-review: new entry
+Python/sysmodule.c	2812	2820	sys_set_lazy_imports_filter_impl	sys_set_lazy_imports_filter_impl(PyObject *module, PyObject *filter) /*[clinic end generated code: output=10251d49469c278c input=fd51ed8df6ab54b7]*/	modelled	sysquick-lazy	
+Python/sysmodule.c	2831	2840	sys_get_lazy_imports_filter_impl	sys_get_lazy_imports_filter_impl(PyObject *module) /*[clinic end generated code: output=3bf73022892165af input=cf1e07cb8e203c94]*/	modelled	sysquick-lazy	
+Python/sysmodule.c	2860	2885	sys_set_lazy_imports_impl	sys_set_lazy_imports_impl(PyObject *module, PyObject *mode) /*[clinic end generated code: output=1ff34ba6c4feaf73 input=db3242f0ff6e5dcc]*/	modelled	sysquick-lazy	
+Python/sysmodule.c	2898	2910	sys_get_lazy_imports_impl	sys_get_lazy_imports_impl(PyObject *module) /*[clinic end generated code: output=4147dec48c51ae99 input=6f8dd4f2c82893f2]*/	modelled	sysquick-lazy	
+Python/sysmodule.c	2995	3011	list_builtin_module_names	list_builtin_module_names(void)	modelled	sysinit-names	
+Python/sysmodule.c	3015	3036	list_stdlib_module_names	list_stdlib_module_names(void)	modelled	sysinit-names	
+Python/sysmodule.c	3065	3082	_alloc_preinit_entry	_alloc_preinit_entry(const wchar_t *value)	modelled	sysargv-preinit	
+Python/sysmodule.c	3085	3104	_append_preinit_entry	_append_preinit_entry(_Py_PreInitEntry *optionlist, const wchar_t *value)	modelled	sysargv-preinit	
+Python/sysmodule.c	3107	3118	_clear_preinit_entries	_clear_preinit_entries(_Py_PreInitEntry *optionlist)	modelled	sysargv-preinit	
+Python/sysmodule.c	3122	3136	_PySys_ReadPreinitWarnOptions	_PySys_ReadPreinitWarnOptions(PyWideStringList *options)	todo		withdrawn: the law and mirror get one unnamed list and have no second one, so they do not say which of _preinit_warnoptions and _preinit_xoptions is read and cleared; the same body over the other static (copy-paste of its twin) has the same mirror and passes; entries were sysargv-preinit
+Python/sysmodule.c	3140	3154	_PySys_ReadPreinitXOptions	_PySys_ReadPreinitXOptions(PyConfig *config)	todo		withdrawn: the law and mirror get one unnamed list and have no second one, so they do not say which of _preinit_warnoptions and _preinit_xoptions is read and cleared; the same body over the other static (copy-paste of its twin) has the same mirror and passes; entries were sysargv-preinit
 Python/sysmodule.c	3158	3186	get_warnoptions	get_warnoptions(PyThreadState *tstate)	modelled	sysoptions-get	
 Python/sysmodule.c	3188	3206	PySys_ResetWarnOptions	PyAPI_FUNC(void) PySys_ResetWarnOptions(void)	modelled	sysoptions-reset	
 Python/sysmodule.c	3209	3222	_PySys_AddWarnOptionWithError	_PySys_AddWarnOptionWithError(PyThreadState *tstate, PyObject *option)	modelled	sysoptions-warn	
@@ -116,25 +116,25 @@ Python/sysmodule.c	3363	3369	PySys_GetXOptions	PySys_GetXOptions(void)	modelled	
 Python/sysmodule.c	3521	3528	sys_set_flag	sys_set_flag(PyObject *flags, Py_ssize_t pos, PyObject *value)	modelled	syssettings-flags	
 Python/sysmodule.c	3532	3567	_PySys_SetFlagObj	_PySys_SetFlagObj(Py_ssize_t pos, PyObject *value)	modelled	syssettings-flags	
 Python/sysmodule.c	3571	3581	_PySys_SetFlagInt	_PySys_SetFlagInt(Py_ssize_t pos, int value)	modelled	syssettings-flags	
-Python/sysmodule.c	3585	3637	set_flags_from_config	set_flags_from_config(PyInterpreterState *interp, PyObject *flags)	todo	sysinit-flags	awaiting re-review: new entry
-Python/sysmodule.c	3641	3653	make_flags	make_flags(PyInterpreterState *interp)	todo	sysinit-flags	awaiting re-review: new entry
-Python/sysmodule.c	3680	3723	make_version_info	make_version_info(PyThreadState *tstate)	todo	sysinit-version	awaiting re-review: new entry
-Python/sysmodule.c	3744	3817	make_impl_info	make_impl_info(PyObject *version_info)	todo	sysinit-infos	awaiting re-review: new entry
-Python/sysmodule.c	3821	3876	make_abi_info	make_abi_info(void)	todo	sysinit-infos	awaiting re-review: new entry
+Python/sysmodule.c	3585	3637	set_flags_from_config	set_flags_from_config(PyInterpreterState *interp, PyObject *flags)	modelled	sysinit-flags	
+Python/sysmodule.c	3641	3653	make_flags	make_flags(PyInterpreterState *interp)	modelled	sysinit-flags	
+Python/sysmodule.c	3680	3723	make_version_info	make_version_info(PyThreadState *tstate)	modelled	sysinit-version	
+Python/sysmodule.c	3744	3817	make_impl_info	make_impl_info(PyObject *version_info)	modelled	sysinit-infos	
+Python/sysmodule.c	3821	3876	make_abi_info	make_abi_info(void)	modelled	sysinit-infos	
 Python/sysmodule.c	3943	3999	make_emscripten_info	make_emscripten_info(void)	excluded		platform: compiled only when __EMSCRIPTEN__ is defined (#ifdef at line 3879); not in the Linux build this project models
-Python/sysmodule.c	4033	4158	_PySys_InitCore	_PySys_InitCore(PyThreadState *tstate, PyObject *sysdict)	todo	sysinit-core	awaiting re-review: new entry
-Python/sysmodule.c	4164	4248	_PySys_UpdateConfig	_PySys_UpdateConfig(PyThreadState *tstate)	todo	sysinit-config	awaiting re-review: new entry
-Python/sysmodule.c	4259	4277	_PySys_SetPreliminaryStderr	_PySys_SetPreliminaryStderr(PyObject *sysdict)	todo	sysinit-create	awaiting re-review: new entry
-Python/sysmodule.c	4295	4304	_jit_is_available_impl	_jit_is_available_impl(PyObject *module) /*[clinic end generated code: output=6849a9cd2ff4aac9 input=d009d751ae64c9ef]*/	todo	sysquick-numbers	awaiting re-review: new entry
-Python/sysmodule.c	4313	4318	_jit_is_enabled_impl	_jit_is_enabled_impl(PyObject *module) /*[clinic end generated code: output=55865f8de993fe42 input=0524151e857f4f3a]*/	todo	sysquick-numbers	awaiting re-review: new entry
-Python/sysmodule.c	4327	4332	_jit_is_active_impl	_jit_is_active_impl(PyObject *module) /*[clinic end generated code: output=7facca06b10064d4 input=081ee32563dc2086]*/	todo	sysquick-numbers	awaiting re-review: new entry
-Python/sysmodule.c	4352	4436	_PySys_Create	_PySys_Create(PyThreadState *tstate, PyObject **sysmod_p)	todo	sysinit-create	awaiting re-review: new entry
-Python/sysmodule.c	4440	4454	_PySys_FiniTypes	_PySys_FiniTypes(PyInterpreterState *interp)	todo	sysinit-create	awaiting re-review: new entry
-Python/sysmodule.c	4458	4488	makepathobject	makepathobject(const wchar_t *path, wchar_t delim)	todo	sysargv-path	awaiting re-review: new entry
-Python/sysmodule.c	4491	4502	PySys_SetPath	PyAPI_FUNC(void) PySys_SetPath(const wchar_t *path)	todo	sysargv-path	awaiting re-review: new entry
-Python/sysmodule.c	4505	4521	make_sys_argv	make_sys_argv(int argc, wchar_t * const * argv)	todo	sysargv-argv	awaiting re-review: new entry
-Python/sysmodule.c	4524	4568	PySys_SetArgvEx	PySys_SetArgvEx(int argc, wchar_t **argv, int updatepath)	todo	sysargv-argv	awaiting re-review: new entry
-Python/sysmodule.c	4571	4577	PySys_SetArgv	PySys_SetArgv(int argc, wchar_t **argv)	todo	sysargv-argv	awaiting re-review: new entry
+Python/sysmodule.c	4033	4158	_PySys_InitCore	_PySys_InitCore(PyThreadState *tstate, PyObject *sysdict)	modelled	sysinit-core	
+Python/sysmodule.c	4164	4248	_PySys_UpdateConfig	_PySys_UpdateConfig(PyThreadState *tstate)	modelled	sysinit-config	
+Python/sysmodule.c	4259	4277	_PySys_SetPreliminaryStderr	_PySys_SetPreliminaryStderr(PyObject *sysdict)	modelled	sysinit-create	
+Python/sysmodule.c	4295	4304	_jit_is_available_impl	_jit_is_available_impl(PyObject *module) /*[clinic end generated code: output=6849a9cd2ff4aac9 input=d009d751ae64c9ef]*/	modelled	sysquick-numbers	
+Python/sysmodule.c	4313	4318	_jit_is_enabled_impl	_jit_is_enabled_impl(PyObject *module) /*[clinic end generated code: output=55865f8de993fe42 input=0524151e857f4f3a]*/	modelled	sysquick-numbers	
+Python/sysmodule.c	4327	4332	_jit_is_active_impl	_jit_is_active_impl(PyObject *module) /*[clinic end generated code: output=7facca06b10064d4 input=081ee32563dc2086]*/	modelled	sysquick-numbers	
+Python/sysmodule.c	4352	4436	_PySys_Create	_PySys_Create(PyThreadState *tstate, PyObject **sysmod_p)	modelled	sysinit-create	
+Python/sysmodule.c	4440	4454	_PySys_FiniTypes	_PySys_FiniTypes(PyInterpreterState *interp)	modelled	sysinit-create	
+Python/sysmodule.c	4458	4488	makepathobject	makepathobject(const wchar_t *path, wchar_t delim)	modelled	sysargv-path	
+Python/sysmodule.c	4491	4502	PySys_SetPath	PyAPI_FUNC(void) PySys_SetPath(const wchar_t *path)	modelled	sysargv-path	
+Python/sysmodule.c	4505	4521	make_sys_argv	make_sys_argv(int argc, wchar_t * const * argv)	modelled	sysargv-argv	
+Python/sysmodule.c	4524	4568	PySys_SetArgvEx	PySys_SetArgvEx(int argc, wchar_t **argv, int updatepath)	modelled	sysargv-argv	
+Python/sysmodule.c	4571	4577	PySys_SetArgv	PySys_SetArgv(int argc, wchar_t **argv)	modelled	sysargv-argv	
 Python/sysmodule.c	4583	4594	sys_pyfile_write_unicode	sys_pyfile_write_unicode(PyObject *unicode, PyObject *file)	modelled	syswrite-file	
 Python/sysmodule.c	4597	4612	sys_pyfile_write	sys_pyfile_write(const char *text, PyObject *file)	modelled	syswrite-file	
 Python/sysmodule.c	4643	4664	sys_write	sys_write(PyObject *key, FILE *fp, const char *format, va_list va)	modelled	syswrite-printf	
