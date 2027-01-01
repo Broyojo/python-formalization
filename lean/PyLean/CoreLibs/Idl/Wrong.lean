@@ -1,88 +1,11 @@
-import PyLean.CoreLibs.Idl.Proofs
+import PyLean.CoreLibs.Idl.Text
 
-/-! get_encoded_name() with the real methods of str; and functions that the laws of Idl refuse, each with one change: one call in a small world has another answer, or leaves another state, than the law does. -/
+/-! Functions that the laws of Idl refuse, each with one change: one call in a small world has another answer, or leaves another state, than the law does. -/
 
 namespace PyLean.CoreLibs.Idl.Wrong
 open PyLean.CoreLibs.Flp (T cs)
 open PyLean.CoreLibs.Irx (Info)
 set_option synthInstance.maxSize 1000
-
-/-! ### Real text: a str is a list of characters, a bytes object too -/
-inductive Obj | str (l : List Char) | bytes (l : List Char) | encodeError | other (n : Nat)
-  deriving DecidableEq
-def dash (c : Char) : Char := if c = '-' then '_' else c
-/-- The part after the last dot; everything when there is none -/
-def lastPart (l : List Char) : List Char := (l.reverse.takeWhile (· ≠ '.')).reverse
-/-- What PyUnicode_GetLength(), PyUnicode_FindChar() from the end, PyUnicode_Substring(), PyUnicode_AsEncodedString() with "ascii" and bytes.replace() do; Punycode is told by a function of the text -/
-def real (puny : List Char → List Char) : World Obj Unit where
-  call c s := match c with
-    | .substring (.str l) a b => (some (.str ((l.take b.toNat).drop a.toNat)), s)
-    | .encode (.str l) codec => if codec = cs "ascii" then (if l.all (fun c => c.toNat < 128) then (some (.bytes l), s) else (none, { s with exc := some .encodeError })) else (some (.bytes (puny l)), s)
-    | .replace (.bytes l) a b => (some (.bytes (l.map fun c => if c = a then b else c)), s)
-    | _ => (none, s)
-  num c s := match c with
-    | .length (.str l) => (l.length, s)
-    | .findChar (.str l) c _ _ _ => (let k := (l.reverse.takeWhile (· ≠ c)).length; if k = l.length then -1 else ((l.length - 1 - k : Nat) : Int), s)
-    | _ => (-1, s)
-  eff _ s := s
-  utf8 _ s := (some 1, s)
-  swap _ s := (none, s)
-  init _ s := (none, s)
-  flags _ := 2
-  dlopen _ _ s := (none, s)
-  dlerror s := (none, s)
-  dlsym _ _ s := (none, s)
-  isStr o := match o with | .str _ => true | _ => false
-  isEncodeError o := o = .encodeError
-  typeNull _ _ := false
-  isDef _ _ := false
-  isModule _ _ := false
-  bytes o := match o with | .bytes l => l | _ => []
-theorem lastPart_drop (l : List Char) (h : (l.reverse.takeWhile (· ≠ '.')).length ≠ l.length) :
-    (l.take l.length).drop (l.length - 1 - (l.reverse.takeWhile (· ≠ '.')).length + 1) = lastPart l := by
-  have a : (l.reverse.takeWhile (· ≠ '.')).length ≤ l.length := by simpa using (List.takeWhile_prefix (p := (· ≠ '.')) (l := l.reverse)).length_le
-  have b : l.reverse.takeWhile (· ≠ '.') = l.reverse.take (l.reverse.takeWhile (· ≠ '.')).length := (List.prefix_iff_eq_take.1 (List.takeWhile_prefix _))
-  have c := congrArg List.reverse b
-  rw [List.take_reverse, List.reverse_reverse] at c
-  unfold lastPart
-  rw [List.take_length, c]
-  congr 1; omega
-/-- get_encoded_name() with the real methods: the part after the last dot, as ASCII, or in Punycode when a character of it is not ASCII, and '-' becomes '_'. The part before the last dot does not matter. -/
-theorem encoded_real (puny : List Char → List Char) (l : List Char) :
-    (encoded_ (real puny) (.str l) ⟨none, ()⟩) = if (lastPart l).all (fun c => c.toNat < 128) then ((some (.bytes ((lastPart l).map dash)), some false), ⟨none, ()⟩) else ((some (.bytes ((puny (lastPart l)).map dash)), some true), ⟨none, ()⟩) := by
-  rw [encoded_eq]
-  have hs : ∀ m : List Char, short_ (real puny) (.str m) ⟨none, ()⟩ = if m.all (fun c => c.toNat < 128) then ((some (.bytes (m.map dash)), some false), ⟨none, ()⟩) else ((some (.bytes ((puny m).map dash)), some true), ⟨none, ()⟩) := by
-    intro m
-    unfold short_
-    have ne : cs "punycode" ≠ cs "ascii" := by decide
-    by_cases h : m.all (fun c => c.toNat < 128) = true
-    · simp only [real, h, ite_true]; rfl
-    · simp only [real, h, ite_true, ite_false, ne]; rfl
-  simp only [show ∀ s, (real puny).num (.length (.str l)) s = ((l.length : Int), s) from fun _ => rfl]
-  have n0 : ¬((l.length : Int) < 0) := by omega
-  simp only [n0, ite_false]
-  by_cases k : (l.reverse.takeWhile (· ≠ '.')).length = l.length
-  · have f : ∀ s, (real puny).num (.findChar (.str l) '.' 0 l.length (-1)) s = (-1, s) := by
-      intro s; simp only [real]; rw [ite_eq_left k]
-    have e : lastPart l = l := by
-      have : l.reverse.takeWhile (· ≠ '.') = l.reverse := (List.takeWhile_prefix _).eq_of_length (by simpa using k)
-      unfold lastPart; rw [this, List.reverse_reverse]
-    simp only [f, e, hs]; rfl
-  · have f : ∀ s, (real puny).num (.findChar (.str l) '.' 0 l.length (-1)) s = (((l.length - 1 - (l.reverse.takeWhile (· ≠ '.')).length : Nat) : Int), s) := by
-      intro s; simp only [real]; rw [ite_eq_right k]
-    simp only [f]
-    generalize hd : l.length - 1 - (l.reverse.takeWhile (· ≠ '.')).length = d
-    have a : ¬((d : Int) < -1) := by omega
-    have b : (0 : Int) ≤ d := by omega
-    simp only [a, b, ite_true, ite_false]
-    have c : ∀ s, (real puny).call (.substring (.str l) ((d : Int) + 1) l.length) s = (some (.str (lastPart l)), s) := by
-      intro s
-      have x : ((d : Int) + 1).toNat = d + 1 := by omega
-      have y := lastPart_drop l k
-      rw [hd] at y
-      simp only [real, x, Int.toNat_natCast, y]
-    simp only [c, hs]
-theorem encoded_use : (encoded_ (real id) (.str (cs "pkg.sub.my-mod")) ⟨none, ()⟩).1 = (some (.bytes (cs "my_mod")), some false) := by decide +kernel
 
 /-! ### A small world: a call is told by its number, the exception that is set, and its arguments -/
 structure Ev where
@@ -165,6 +88,12 @@ theorem encoded_wrong3 : ¬Law { fns with encoded := fun W => encoded_ { W with 
 theorem encoded_wrong4 : ¬Law { fns with encoded := fun W n s => let r := encoded_ W n s; (r.1, if r.1.2 = some true then { r.2 with exc := some n } else r.2) } := fun q => absurd (congrArg see (encoded_det q (W0 { fails := [2] }) 21 (s0))) (by decide +kernel)
 theorem encoded_wrong5 : ¬Law { fns with encoded := fun W => encoded_ { W with call := fun c s => match c with | .replace x _ _ => (some x, s) | c => W.call c s } } := fun q => absurd (congrArg see (encoded_det q (W0) 21 (s0))) (by decide +kernel)
 theorem encoded_wrong6 : ¬Law { fns with encoded := fun W n s => let r := encoded_ W n s; ((r.1.1, some false), r.2) } := fun q => absurd (congrArg see (encoded_det q (W0 { fails := [2] }) 21 (s0))) (by decide +kernel)
+/-! ### The same function on real text, without the other laws: the first dot, '-' stays, the prefixes are always those for ASCII, Punycode is not tried, Punycode of the whole name -/
+theorem text_wrong1 : ¬TextSays { fns with encoded := fun W => encoded_ { W with num := fun c => match c with | .findChar x c a b _ => W.num (.findChar x c a b 1) | c => W.num c } } := fun q => absurd (congrArg (·.1) (q id [97, 46, 98, 46, 99] [99] none (by decide) (.inr ⟨[97, 46, 98], rfl⟩))) (by decide +kernel)
+theorem text_wrong2 : ¬TextSays { fns with encoded := fun W => encoded_ { W with call := fun c s => match c with | .replace x _ _ => (some x, s) | c => W.call c s } } := fun q => absurd (congrArg (·.1) (q id [45] [45] none (by decide) (.inl rfl))) (by decide +kernel)
+theorem text_wrong3 : ¬TextSays { fns with encoded := fun W n s => let r := encoded_ W n s; ((r.1.1, some false), r.2) } := fun q => absurd (congrArg (·.1) (q id [0xdc80] [0xdc80] none (by decide) (.inl rfl))) (by decide +kernel)
+theorem text_wrong4 : ¬TextSays { fns with encoded := fun W => encoded_ { W with isEncodeError := fun _ => false } } := fun q => absurd (congrArg (·.1) (q id [228] [228] none (by decide) (.inl rfl))) (by decide +kernel)
+theorem text_wrong5 : ¬TextSays { fns with encoded := fun W n s => let r := encoded_ W n s; if r.1.2 = some true then (((W.call (.encode n (cs "punycode")) s).1, some true), r.2) else r } := fun q => absurd (congrArg (·.1) (q (fun l => l.map (· + 1)) [97, 46, 228] [228] none (by decide) (.inr ⟨[97], rfl⟩))) (by decide +kernel)
 /-! ### _Py_ext_module_loader_info_clear(): path is cleared; name_encoded stays; another order -/
 theorem clear_wrong1 : ¬Law { fns with clear := fun W i s => let r := clear_ W i s; ({ r.1 with path := none }, r.2) } := fun q => absurd (congrArg see (clear_det q (W0) part (s0))) (by decide +kernel)
 theorem clear_wrong2 : ¬Law { fns with clear := fun W i s => let r := clear_ W { i with nameEncoded := none } s; ({ r.1 with nameEncoded := i.nameEncoded }, r.2) } := fun q => absurd (congrArg see (clear_det q (W0) part (s0))) (by decide +kernel)
