@@ -1,66 +1,93 @@
-import PyLean.TextLibs.Aio.SelServe
-import PyLean.TextLibs.Aio.WrongSelTrans
+import PyLean.TextLibs.Aio.BeAddr
+import PyLean.TextLibs.Aio.ScopeWorlds
 
-/-! Lib/asyncio/selector_events.py, the connections that are accepted: wrong functions that the laws of Aio/SelServe.lean refuse -/
+/-! Lib/asyncio/base_events.py: wrong functions that the laws of Aio/BeServe.lean and Aio/BeAddr.lean refuse -/
 
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
 
 open PyLean PyLean.CoreLibs.Cli Pr
 open PyLean.TextLibs.Bd (T)
 
-/-- accept() gives the connection 70 with an address and then would block; the protocol is 71, the future 61 and the transport 72. -/
-def svW (ms : List (String × List A) := []) (x : List (String × A) := []) (fs : List (String × List A) := []) : World := wtW (ms ++ [("accept", [.ok (V.list [.obj 70, peer]), blk]), ("copy", [o 75]), ("_accept_connection2", [o 76]), ("_make_ssl_transport", [o 72]), ("_make_socket_transport", [o 72])]) x
-  (fs ++ [("errno", [.ok (.int 24)]), ("sslproto.SSLProtocol", [o 73]), ("_SelectorSocketTransport", [o 72]), ("_SelectorDatagramTransport", [o 74]), ("()", [o 71])])
-theorem svSock_wrong1 : ¬Law SvSock (fun a => sk "_ensure_fd_no_transport" (svSock a)) := refutedBy svSock_iff ⟨me1, V.obj 70, V.obj 71, none, none, none, none⟩ svW
-theorem svSock_wrong2 : ¬Law SvSock (fun a => nk "_SelectorSocketTransport" (svSock a)) := refutedBy svSock_iff ⟨me1, V.obj 70, V.obj 71, none, none, none, none⟩ svW
-theorem svSock_wrong3 : ¬Law SvSock (fun a => svSock { a with waiter := some (dflt a.waiter (.obj 9)) }) := refutedBy svSock_iff ⟨me1, V.obj 70, V.obj 71, none, none, none, none⟩ svW
-theorem svSock_wrong4 : ¬Law SvSock (fun a => argF "_SelectorSocketTransport" (fun l => l.take 4) (svSock a)) := refutedBy svSock_iff ⟨me1, V.obj 70, V.obj 71, none, none, none, none⟩ svW
-theorem svSock_wrong5 : ¬Law SvSock (fun a => andV .none (svSock a)) := refutedBy svSock_iff ⟨me1, V.obj 70, V.obj 71, none, none, none, none⟩ svW
-theorem svTls_wrong1 : ¬Law SvTls (fun a => sk "_ensure_fd_no_transport" (svTls a)) := refutedBy svTls_iff ⟨me1, V.obj 70, V.obj 71, V.obj 77, none, none, none, none, none, none, none, none⟩ svW
-/-- No limit of time for the handshake when none is given -/
-theorem svTls_wrong2 : ¬Law SvTls (fun a => svTls { a with shake := some (dflt a.shake .none) }) := refutedBy svTls_iff ⟨me1, V.obj 70, V.obj 71, V.obj 77, none, none, none, none, none, none, none, none⟩ svW
-theorem svTls_wrong3 : ¬Law SvTls (fun a => svTls { a with shut := some (dflt a.shut shakeV) }) := refutedBy svTls_iff ⟨me1, V.obj 70, V.obj 71, V.obj 77, none, none, none, none, none, none, none, none⟩ svW
-theorem svTls_wrong4 : ¬Law SvTls (fun a => svTls { a with side := some (dflt a.side (.bool true)) }) := refutedBy svTls_iff ⟨me1, V.obj 70, V.obj 71, V.obj 77, none, none, none, none, none, none, none, none⟩ svW
-/-- The protocol in the place of the transport of the user -/
-theorem svTls_wrong5 : ¬Law SvTls (fun a => andV (.obj 73) (svTls a)) := refutedBy svTls_iff ⟨me1, V.obj 70, V.obj 71, V.obj 77, none, none, none, none, none, none, none, none⟩ svW
-theorem svTls_wrong6 : ¬Law SvTls (fun a => nk "_SelectorSocketTransport" (svTls a)) := refutedBy svTls_iff ⟨me1, V.obj 70, V.obj 71, V.obj 77, none, none, none, none, none, none, none, none⟩ svW
-/-- The bytes go to the user without TLS. -/
-theorem svTls_wrong7 : ¬Law SvTls (fun a => argF "_SelectorSocketTransport" (fun _ => [me1, .obj 70, .obj 71]) (svTls a)) := refutedBy svTls_iff ⟨me1, V.obj 70, V.obj 71, V.obj 77, none, none, none, none, none, none, none, none⟩ svW
-theorem svGram_wrong1 : ¬Law SvGram (fun a => sk "_ensure_fd_no_transport" (svGram a)) := refutedBy svGram_iff ⟨me1, V.obj 70, V.obj 71, none, none, none⟩ svW
-theorem svGram_wrong2 : ¬Law SvGram (fun a => svGram { a with address := some (dflt a.address peer) }) := refutedBy svGram_iff ⟨me1, V.obj 70, V.obj 71, none, none, none⟩ svW
-theorem svGram_wrong3 : ¬Law SvGram (fun a => argF "_SelectorDatagramTransport" (fun l => l.take 3) (svGram a)) := refutedBy svGram_iff ⟨me1, V.obj 70, V.obj 71, none, none, none⟩ svW
-theorem svGram_wrong4 : ¬Law SvGram (fun a => andV .none (svGram a)) := refutedBy svGram_iff ⟨me1, V.obj 70, V.obj 71, none, none, none⟩ svW
-theorem svHear_wrong1 : ¬Law SvHear (fun a => sk "_add_reader" (svHear a)) := refutedBy svHear_iff ⟨me1, V.obj 77, V.obj 60, none, none, none, none, none, none⟩ svW
-theorem svHear_wrong2 : ¬Law SvHear (fun a => svHear { a with backlog := some (dflt a.backlog (.int 0)) }) := refutedBy svHear_iff ⟨me1, V.obj 77, V.obj 60, none, none, none, none, none, none⟩ svW
-theorem svHear_wrong3 : ¬Law SvHear (fun a => svHear { a with shake := some (dflt a.shake .none) }) := refutedBy svHear_iff ⟨me1, V.obj 77, V.obj 60, none, none, none, none, none, none⟩ svW
-/-- The context is lost. -/
-theorem svHear_wrong4 : ¬Law SvHear (fun a => argM "_add_reader" (fun l => l.take 9) (svHear a)) := refutedBy svHear_iff ⟨me1, V.obj 77, V.obj 60, none, none, none, none, none, none⟩ svW
-theorem svHear_wrong5 : ¬Law SvHear (fun a => andV (.int 1) (svHear a)) := refutedBy svHear_iff ⟨me1, V.obj 77, V.obj 60, none, none, none, none, none, none⟩ svW
-/-- One connection for each call -/
-theorem svAccept_wrong1 : ¬Law SvAccept (fun a => svAccept { a with backlog := some (.int 0) }) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 1), none, none, none⟩ (svW [("accept", [.ok (V.list [.obj 70, peer])])])
-/-- One more than backlog + 1 -/
-theorem svAccept_wrong2 : ¬Law SvAccept (fun a => svAccept { a with backlog := some (.int 2) }) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 1), none, none, none⟩ (svW [("accept", [.ok (V.list [.obj 70, peer])])])
-theorem svAccept_wrong3 : ¬Law SvAccept (fun a => svAccept { a with backlog := some (dflt a.backlog (.int 0)) }) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, none, none, none, none⟩ svW
-theorem svAccept_wrong4 : ¬Law SvAccept (fun a => sk "setblocking" (svAccept a)) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 1), none, none, none⟩ svW
-theorem svAccept_wrong5 : ¬Law SvAccept (fun a => sk "create_task" (svAccept a)) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 1), none, none, none⟩ svW
-/-- The task has no context of its own. -/
-theorem svAccept_wrong6 : ¬Law SvAccept (fun a => nk "create_task" (svAccept a)) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 1), none, none, none⟩ svW
-/-- The server does not listen again. -/
-theorem svAccept_wrong7 : ¬Law SvAccept (fun a => sk "call_later" (svAccept a)) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 1), none, none, none⟩ (svW [("accept", [ose, blk])])
-theorem svAccept_wrong8 : ¬Law SvAccept (fun a => sk "_remove_reader" (svAccept a)) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 1), none, none, none⟩ (svW [("accept", [ose, blk])])
-theorem svAccept_wrong9 : ¬Law SvAccept (fun a => passL "OSError" (svAccept a)) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 1), none, none, none⟩ (svW [("accept", [ose])] [] [("errno", [.ok (.int 22)])])
-theorem svAccept_wrong10 : ¬Law SvAccept (fun a => hear "accept" blk (svAccept a)) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 1), none, none, none⟩ (svW [("accept", [oops "ConnectionAbortedError" ["ConnectionError", "OSError"], .ok (V.list [.obj 70, peer])])] [] [("errno", [.ok (.int 22)])])
-theorem svAccept_wrong11 : ¬Law SvAccept (fun a => sk "copy" (svAccept a)) := refutedBy svAccept_iff ⟨me1, V.obj 77, V.obj 60, none, none, some (.int 0), none, none, some (V.obj 78)⟩ svW
-theorem svTwo_wrong1 : ¬Law SvTwo (fun a => sk "create_future" (svTwo a)) := refutedBy svTwo_iff ⟨me1, V.obj 77, V.obj 70, V.obj 79, none, none, none, none, none⟩ svW
-/-- TLS without being asked for it -/
-theorem svTwo_wrong2 : ¬Law SvTwo (fun a => svTwo { a with ssl := some (.obj 5) }) := refutedBy svTwo_iff ⟨me1, V.obj 77, V.obj 70, V.obj 79, none, none, none, none, none⟩ svW
-theorem svTwo_wrong3 : ¬Law SvTwo (fun a => svTwo { a with ssl := none }) := refutedBy svTwo_iff ⟨me1, V.obj 77, V.obj 70, V.obj 79, some (V.obj 5), none, none, none, none⟩ svW
-/-- The socket stays open when the handshake fails. -/
-theorem svTwo_wrong4 : ¬Law SvTwo (fun a => sk "close" (svTwo a)) := refutedBy svTwo_iff ⟨me1, V.obj 77, V.obj 70, V.obj 79, none, none, none, none, none⟩ (svW [] [] [("await", [ose])])
-theorem svTwo_wrong5 : ¬Law SvTwo (fun a => sk "call_exception_handler" (svTwo a)) := refutedBy svTwo_iff ⟨me1, V.obj 77, V.obj 70, V.obj 79, none, none, none, none, none⟩ (svW [] [] [("await", [ose])])
-/-- The handler is told without the debug mode. -/
-theorem svTwo_wrong6 : ¬Law SvTwo (fun a => seeA "_debug" yes (svTwo a)) := refutedBy svTwo_iff ⟨me1, V.obj 77, V.obj 70, V.obj 79, none, none, none, none, none⟩ (svW [] [("_debug", no)] [("await", [ose])])
-theorem svTwo_wrong7 : ¬Law SvTwo (fun a => do let _ ← (svTwo a); fail (builtinX "CancelledError" [] [])) := refutedBy svTwo_iff ⟨me1, V.obj 77, V.obj 70, V.obj 79, none, none, none, none, none⟩ (svW [] [] [("await", [canc])])
-theorem svTwo_wrong8 : ¬Law SvTwo (fun a => passL "KeyboardInterrupt" (svTwo a)) := refutedBy svTwo_iff ⟨me1, V.obj 77, V.obj 70, V.obj 79, none, none, none, none, none⟩ (svW [] [] [("await", [brk])])
-theorem svTwo_wrong9 : ¬Law SvTwo (fun a => svTwo { a with shake := some (dflt a.shake .none) }) := refutedBy svTwo_iff ⟨me1, V.obj 77, V.obj 70, V.obj 79, some (V.obj 5), none, none, none, none⟩ svW
+/-! ### The functions of the module -/
+def zsHnW (i : A := yes) : World := mW [] [("_callback", o 2), ("__self__", o 3)] [("isinstance", [i]), ("repr", [.ok (st "<task>")]), ("str", [.ok (st "<handle>")])]
+/-- A task is not shown as such. -/
+theorem bvHandle_wrong1 : ¬Law BvHandle (fun a => hear "isinstance" no (bvHandle a)) := refutedBy bvHandle_iff me1 zsHnW
+theorem bvHandle_wrong2 : ¬Law BvHandle (fun a => hear "isinstance" yes (bvHandle a)) := refutedBy bvHandle_iff me1 (zsHnW no)
+theorem bvHandle_wrong3 : ¬Law BvHandle (fun a => andV (st "<handle>") (bvHandle a)) := refutedBy bvHandle_iff me1 zsHnW
+theorem bvHandle_wrong4 : ¬Law BvHandle (fun a => passL "AttributeError" (bvHandle a)) := refutedBy bvHandle_iff me1 (mW [] [("_callback", err "AttributeError")] [])
+theorem bvPipe_wrong1 : ¬Law BvPipe (fun a => bvPipe (if a = .int (-1) then .int (-2) else a)) := refutedBy bvPipe_iff (.int (-1)) w0
+/-- STDOUT is shown as a pipe. -/
+theorem bvPipe_wrong2 : ¬Law BvPipe (fun a => bvPipe (if a = .int (-2) then .int (-1) else a)) := refutedBy bvPipe_iff (.int (-2)) w0
+theorem bvPipe_wrong3 : ¬Law BvPipe (fun a => return st "<stdout>") := refutedBy bvPipe_iff (.int (-1)) w0
+theorem bvPipe_wrong4 : ¬Law BvPipe (fun a => return st "<pipe>") := refutedBy bvPipe_iff (.int 5) w0
+def zsPtW (e : A := ok) (h : A := yes) : World := mW [("setsockopt", [e])] [] [("hasattr", [h])]
+theorem bvPort_wrong1 : ¬Law BvPort (fun a => hear "hasattr" yes (bvPort a)) := refutedBy bvPort_iff me1 (zsPtW ok no)
+/-- The option failed, and nobody is told. -/
+theorem bvPort_wrong2 : ¬Law BvPort (fun a => passL "ValueError" (bvPort a)) := refutedBy bvPort_iff me1 (zsPtW ose)
+theorem bvPort_wrong3 : ¬Law BvPort (fun a => sk "setsockopt" (bvPort a)) := refutedBy bvPort_iff me1 zsPtW
+theorem bvPort_wrong4 : ¬Law BvPort (fun a => argM "setsockopt" (fun l => l.take 2 ++ [.int 0]) (bvPort a)) := refutedBy bvPort_iff me1 zsPtW
+/-- SO_REUSEADDR -/
+theorem bvPort_wrong5 : ¬Law BvPort (fun a => argM "setsockopt" (fun l => [nthV l 0, .int 2, .int 1]) (bvPort a)) := refutedBy bvPort_iff me1 zsPtW
+def zsDnW (c : A := no) (i : A := no) (e : A := ok) : World := mW [("cancelled", [c]), ("exception", [o 3]), ("stop", [e])] [] [("isinstance", [i]), ("futures._get_loop", [o 4])]
+/-- run_until_complete() never ends. -/
+theorem bvDone_wrong1 : ¬Law BvDone (fun a => sk "stop" (bvDone a)) := refutedBy bvDone_iff me1 zsDnW
+/-- The loop is stopped although a SystemExit has ended it: the next run ends at once. -/
+theorem bvDone_wrong2 : ¬Law BvDone (fun a => hear "isinstance" no (bvDone a)) := refutedBy bvDone_iff me1 (zsDnW no yes)
+theorem bvDone_wrong3 : ¬Law BvDone (fun a => sk "exception" (bvDone a)) := refutedBy bvDone_iff me1 zsDnW
+theorem bvDone_wrong4 : ¬Law BvDone (fun a => hear "cancelled" no (bvDone a)) := refutedBy bvDone_iff me1 (zsDnW yes)
+theorem bvDone_wrong5 : ¬Law BvDone (fun a => passL "OSError" (bvDone a)) := refutedBy bvDone_iff me1 (zsDnW no no ose)
+def zsDyW (f t p : Int) : World := mW [("setsockopt", [ok])] [("family", int f), ("type", int t), ("proto", int p)] []
+theorem bvDelay_wrong1 : ¬Law BvDelay (fun a => sk "setsockopt" (bvDelay a)) := refutedBy bvDelay_iff me1 (zsDyW 10 1 6)
+/-- Not for IPv6 -/
+theorem bvDelay_wrong2 : ¬Law BvDelay (fun a => seeA "family" (int 1) (bvDelay a)) := refutedBy bvDelay_iff me1 (zsDyW 10 1 6)
+/-- A Unix socket too -/
+theorem bvDelay_wrong3 : ¬Law BvDelay (fun a => seeA "family" (int 2) (bvDelay a)) := refutedBy bvDelay_iff me1 (zsDyW 1 1 6)
+theorem bvDelay_wrong4 : ¬Law BvDelay (fun a => seeA "type" (int 1) (bvDelay a)) := refutedBy bvDelay_iff me1 (zsDyW 2 2 6)
+theorem bvDelay_wrong5 : ¬Law BvDelay (fun a => seeA "proto" (int 6) (bvDelay a)) := refutedBy bvDelay_iff me1 (zsDyW 2 1 0)
+theorem bvDelay_wrong6 : ¬Law BvDelay (fun a => argM "setsockopt" (fun l => l.take 2 ++ [.int 0]) (bvDelay a)) := refutedBy bvDelay_iff me1 (zsDyW 10 1 6)
+theorem bvNoDelay_wrong1 : ¬Law BvNoDelay (fun a => bvDelay a) := refutedBy bvNoDelay_iff me1 (zsDyW 2 1 6)
+theorem bvNoDelay_wrong2 : ¬Law BvNoDelay (fun a => return a) := refutedBy bvNoDelay_iff me1 (zsDyW 2 1 6)
+theorem bvNoDelay_wrong3 : ¬Law BvNoDelay (fun a => fail (rtX [])) := refutedBy bvNoDelay_iff me1 (zsDyW 2 1 6)
+theorem bvSsl_wrong1 : ¬Law BvSsl (fun a => return .none) := refutedBy bvSsl_iff (me1, true) (slW [] [("isinstance", [yes])])
+theorem bvSsl_wrong2 : ¬Law BvSsl (fun a => passL "TypeError" (bvSsl a)) := refutedBy bvSsl_iff (me1, true) (slW [] [("isinstance", [yes])])
+/-- Without the module ssl the name SSLSocket is asked for. -/
+theorem bvSsl_wrong3 : ¬Law BvSsl (fun a => bvSsl (a.1, true)) := refutedBy bvSsl_iff (me1, false) (slW [] [("isinstance", [yes])])
+theorem bvSsl_wrong4 : ¬Law BvSsl (fun a => bvSsl (a.1, true)) := refutedBy bvSsl_iff (me1, false) (slW [] [("isinstance", [no])])
+
+/-! ### _ipaddr_info() -/
+def zsIpW (l : List A := [ok]) : World := slW [] [("hasattr", [yes]), ("socket.inet_pton", l), ("bytes.decode", [.ok (st "::1")]), ("int", [int 7])]
+def zsIp1 : IpBy := ⟨st "::1", .int 80, .int 0, .int 1, .int 0, some (.int 5), none, true⟩
+/-- IPv6 is never tried. -/
+theorem avInfo_wrong1 : ¬Law AvInfo (fun a => avInfo { a with six := false }) := refutedBy avInfo_iff zsIp1 (zsIpW [ose, ok])
+theorem avInfo_wrong2 : ¬Law AvInfo (fun a => avInfo { a with flowinfo := none }) := refutedBy avInfo_iff zsIp1 (zsIpW [ose, ok])
+theorem avInfo_wrong3 : ¬Law AvInfo (fun a => avInfo { a with scopeid := some (dflt a.scopeid (.int 1)) }) := refutedBy avInfo_iff zsIp1 (zsIpW [ose, ok])
+theorem avInfo_wrong4 : ¬Law AvInfo (fun a => avInfo { a with family := .int 2 }) := refutedBy avInfo_iff zsIp1 (zsIpW [ose, ok])
+/-- IPv6 is tried first. -/
+theorem avInfo_wrong5 : ¬Law AvInfo (fun a => avInfo { a with family := .int 10 }) := refutedBy avInfo_iff zsIp1 (zsIpW [ose, ok])
+theorem avInfo_wrong6 : ¬Law AvInfo (fun a => passL "TypeError" (avInfo a)) := refutedBy avInfo_iff zsIp1 (zsIpW [err "TypeError"])
+theorem avInfo_wrong7 : ¬Law AvInfo (fun a => avInfo { a with host := st "::2" }) := refutedBy avInfo_iff zsIp1 (zsIpW [ose, ok])
+theorem avInfo_wrong8 : ¬Law AvInfo (fun a => avInfo { a with port := .int 0 }) := refutedBy avInfo_iff zsIp1 (zsIpW [ose, ok])
+/-- Another protocol, ICMP, is taken for TCP. -/
+theorem avInfo_wrong9 : ¬Law AvInfo (fun a => avInfo { a with proto := .int 0 }) := refutedBy avInfo_iff ({ zsIp1 with proto := .int 1 }) (zsIpW [ose, ok])
+/-- A raw socket is taken for a stream. -/
+theorem avInfo_wrong10 : ¬Law AvInfo (fun a => avInfo { a with type := .int 1 }) := refutedBy avInfo_iff ({ zsIp1 with type := .int 3 }) (zsIpW [ose, ok])
+/-- The name of a service becomes the port 0. -/
+theorem avInfo_wrong11 : ¬Law AvInfo (fun a => avInfo { a with port := .int 0 }) := refutedBy avInfo_iff ({ zsIp1 with port := st "http" }) (zsIpW [ose, ok])
+/-- The zone is cut off. -/
+theorem avInfo_wrong12 : ¬Law AvInfo (fun a => avInfo { a with host := st "fe80::1" }) := refutedBy avInfo_iff ({ zsIp1 with host := st "fe80::1%lo" }) (zsIpW [ose, ok])
+theorem avInfo_wrong13 : ¬Law AvInfo (fun a => hear "hasattr" yes (avInfo a)) := refutedBy avInfo_iff zsIp1 (slW [] [("hasattr", [no])])
+
+/-! ### _interleave_addrinfos() -/
+def zsAdr (f n : Int) : V := V.list [.int f, .int n]
+def zsAd5 : V := newV s0 0 (V.list [zsAdr 2 1, zsAdr 2 2, zsAdr 2 3, zsAdr 10 4, zsAdr 10 5])
+/-- The addresses stay in their order. -/
+theorem avMix_wrong1 : ¬Law AvMix (fun a => (do let l ← listL a.1; lift (newOf l))) := refutedBy avMix_iff (zsAd5, none) w0
+/-- Another default -/
+theorem avMix_wrong2 : ¬Law AvMix (fun a => avMix (a.1, some (.int 2))) := refutedBy avMix_iff (zsAd5, none) w0
+theorem avMix_wrong3 : ¬Law AvMix (fun a => avMix (a.1, none)) := refutedBy avMix_iff (zsAd5, some (.int 3)) w0
+/-- One address of the first family too many -/
+theorem avMix_wrong4 : ¬Law AvMix (fun a => avMix (a.1, a.2.map fun _ => .int 3)) := refutedBy avMix_iff (zsAd5, some (.int 2)) w0
+/-- The list of the caller itself -/
+theorem avMix_wrong5 : ¬Law AvMix (fun a => return a.1) := refutedBy avMix_iff (zsAd5, none) w0
+theorem avMix_wrong6 : ¬Law AvMix (fun a => passL "IndexError" (avMix a)) := refutedBy avMix_iff (newV s0 0 (V.list []), some (.int 2)) w0
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
