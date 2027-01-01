@@ -1,0 +1,87 @@
+id: textlibs-asyncio-ssl-high-zero-drain
+title: "asyncio: after set_write_buffer_limits(high=0) on a TLS transport, await writer.drain() hangs although the buffer is empty"
+priority: P2
+kind: hang
+status: new
+module: textlibs
+files: [Lib/asyncio/sslproto.py]
+functions: ["SSLProtocol._control_app_writing"]
+summary: |
+  A program that wants drain() to wait until all is written sets the high mark to 0. On a TLS transport
+  _control_app_writing() then calls pause_writing() for an EMPTY buffer, because it asks size >= high, and 0 >= 0.
+  Nothing is left that could be written, so nothing calls resume_writing(), and await writer.drain() waits.
+  Each later call of _control_app_writing() with an empty buffer turns the state round: paused, resumed, paused.
+  It is called by set_write_buffer_limits(), by each write() (through _process_outgoing()) and when something comes in
+  from the other side. So, with a peer that sends nothing: drain() right after the call hangs; write() and drain() right
+  after the call comes back; the second write() and drain() hangs; the third comes back; and so on.
+  A plain TCP transport asks size > high and does not pause for an empty buffer.
+likelihood: |
+  Medium for programs that set high=0 on a writer that may be TLS: every second write() and drain() hangs if the other
+  side is silent. Few programs set the limits at all. What the other side sends may end the wait, which hides the fault:
+  with TLS 1.3 the session tickets do that once, after the connection is made.
+maybe_intended: |
+  No. The documentation says what 0 means, and a pause for an empty buffer has no end of its own.
+reproducer: |
+  import asyncio, ssl
+
+  def context(side):
+      c = ssl.SSLContext(side); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+      c.maximum_version = ssl.TLSVersion.TLSv1_2
+      c.set_ciphers("aNULL:@SECLEVEL=0")          # no certificate is needed
+      return c
+
+  async def run(tls):
+      async def serve(reader, writer):            # reads all and sends nothing
+          await reader.read(); writer.close()
+      server = await asyncio.start_server(serve, "127.0.0.1", 0, ssl=context(ssl.PROTOCOL_TLS_SERVER) if tls else None)
+      port = server.sockets[0].getsockname()[1]
+      reader, writer = await asyncio.open_connection("127.0.0.1", port, ssl=context(ssl.PROTOCOL_TLS_CLIENT) if tls else None)
+      async def drain():
+          try: await asyncio.wait_for(writer.drain(), 0.5)
+          except asyncio.TimeoutError: return "hangs"
+          return "done"
+      writer.transport.set_write_buffer_limits(high=0)
+      seen = [await drain()]
+      for _ in range(4):
+          writer.write(b"x"); seen.append(await drain())
+      size = writer.transport.get_write_buffer_size()
+      writer.transport.abort(); server.close()
+      return seen, size
+
+  tcp, tls = asyncio.run(run(False)), asyncio.run(run(True))
+  print("TCP:", tcp); print("TLS:", tls)
+  if tcp == (["done"] * 5, 0) and tls == (["hangs", "done", "hangs", "done", "hangs"], 0):
+      print("REPRODUCED textlibs-asyncio-ssl-high-zero-drain")
+expected: |
+  drain() comes back each time, as it does for TCP: the buffer is empty.
+observed: |
+  TCP: done five times. TLS: hangs, done, hangs, done, hangs, with get_write_buffer_size() 0 at the end.
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev) and python3.14 3.14.4, twice
+  each, 3.13.13 and 3.12.13, once each: REPRODUCED. On 3.10.22 TLS is done five times too: a regression of the new
+  sslproto.py of 3.11 (3.11 itself was not run). With a certificate and TLS 1.3 on 3.15.2 the first drain() after the
+  call came back, because the session tickets of the server came in, and the first, third and fifth write() and drain()
+  after it hung.
+promised_by: |
+  Doc/library/asyncio-protocol.rst:318-320: "Setting *high* to zero forces *low* to zero as well, and causes
+  pause_writing() to be called whenever the buffer becomes non-empty." The docstring of the method says the same
+  (Lib/asyncio/sslproto.py:157-159). Lines 310-312 of the documentation say "greater than or equal to the *high* value",
+  which for 0 is not the same.
+cause: |
+  Lib/asyncio/sslproto.py:833: `if size >= self._outgoing_high_water and not self._app_writing_paused`. With 0 for both
+  marks and a size of 0 this test and the one for resuming (size <= low) are both true.
+possible_fix: |
+  `size > self._outgoing_high_water`, as in _FlowControlMixin._maybe_pause_protocol() (Lib/asyncio/transports.py:281).
+duplicates:
+  issues:
+    - "python/cpython#102792 (closed): another wait in drain() over TLS, not with high=0."
+  queries:
+    - "gh search issues --include-prs set_write_buffer_limits high 0 ssl drain: nothing"
+    - "gh search issues --include-prs asyncio set_write_buffer_limits zero: 77299, not this"
+    - "gh search issues --include-prs sslproto pause_writing empty buffer: 134082, not this"
+    - "gh search issues --include-prs _control_app_writing: nothing"
+    - "gh search issues --include-prs asyncio ssl drain hangs: 163175, 83939, 13148, not this"
+    - "gh search issues --include-prs asyncio tls drain hang high=0: 102792"
+    - "gh search issues --include-prs SSLProtocol write buffer limits pause_writing: 109051, not this"
+    - "gh search issues --include-prs asyncio ssl flow control resume_writing never called: nothing"
+  main: |
+    Lib/asyncio/sslproto.py of main, read on 2027-01-01: _control_app_writing() has the same comparison.

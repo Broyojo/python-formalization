@@ -1,0 +1,74 @@
+id: textlibs-asyncio-ssl-debug-handshake
+title: "asyncio: debug mode switched on while a TLS handshake runs ends the connection with a TypeError"
+priority: P3
+kind: wrong-exception
+status: new
+module: textlibs
+files: [Lib/asyncio/sslproto.py]
+functions: ["SSLProtocol._on_handshake_complete"]
+summary: |
+  _start_handshake() keeps the time of the start only in debug mode, else None. _on_handshake_complete() asks for the
+  debug mode again and subtracts what was kept. When loop.set_debug(True) was called in between, this is a TypeError,
+  float minus None, after a handshake that went well, and the connection is ended.
+likelihood: |
+  Low: debug mode has to be switched on while the loop runs and a handshake has begun, as a server does that is told to
+  (a signal, an admin command) while clients connect.
+maybe_intended: |
+  No. A line for the log ends a good connection.
+reproducer: |
+  import asyncio, logging, socket, ssl, time
+
+  def context(side):
+      c = ssl.SSLContext(side); c.check_hostname = False; c.verify_mode = ssl.CERT_NONE
+      c.maximum_version = ssl.TLSVersion.TLSv1_2
+      c.set_ciphers("aNULL:@SECLEVEL=0")          # no certificate is needed
+      return c
+
+  async def run(switch):
+      loop, errors, served = asyncio.get_running_loop(), [], []
+      loop.set_exception_handler(lambda loop, c: errors.append(c.get("exception")))
+      async def serve(reader, writer):
+          served.append(await reader.read(5)); writer.close()
+      server = await asyncio.start_server(serve, "127.0.0.1", 0, ssl=context(ssl.PROTOCOL_TLS_SERVER))
+      def client():
+          with socket.create_connection(server.sockets[0].getsockname()) as s:
+              loop.call_soon_threadsafe(connected.set_result, None)
+              time.sleep(0.3)        # the server waits for the first bytes of the handshake
+              try:
+                  with context(ssl.PROTOCOL_TLS_CLIENT).wrap_socket(s) as t: t.sendall(b"hello"); t.recv(1)
+              except OSError as e: return type(e).__name__
+      connected = loop.create_future()
+      job = loop.run_in_executor(None, client)
+      await connected; await asyncio.sleep(0.15)
+      if switch: loop.set_debug(True)
+      await job; await asyncio.sleep(0.1); server.close()
+      return served, errors
+
+  logging.disable(logging.CRITICAL)
+  a, b = asyncio.run(run(False)), asyncio.run(run(True))
+  print("debug stays off:", a); print("switched on:    ", b)
+  if a == ([b"hello"], []) and b[0] == [] and any(isinstance(e, TypeError) for e in b[1]):
+      print("REPRODUCED textlibs-asyncio-ssl-debug-handshake")
+expected: |
+  The server gets b"hello" in both runs.
+observed: |
+  With debug mode switched on the server gets nothing, and the exception handler of the loop gets the TypeError
+  "unsupported operand type(s) for -: 'float' and 'NoneType'" twice.
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev) and python3.14 3.14.4, twice
+  each, 3.13.13, 3.12.13 and 3.10.22, once each: REPRODUCED. No regression of these versions.
+promised_by: |
+  Doc/library/asyncio-eventloop.rst, loop.set_debug(enabled): "Set the debug mode of the event loop." Nothing says that it
+  may not be called while the loop runs. The entry aiossl-handshake states what the body does.
+cause: |
+  Lib/asyncio/sslproto.py:595-597: self._loop.time() - self._handshake_start_time, which is None from :541.
+possible_fix: |
+  Keep the time in each case, or write the line only when _handshake_start_time is not None.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs _on_handshake_complete TypeError debug: nothing"
+    - "gh search issues --include-prs _handshake_start_time None: nothing"
+    - "gh search issues --include-prs sslproto set_debug handshake TypeError NoneType float: nothing"
+    - "gh search issues --include-prs asyncio ssl debug handshake took TypeError: 10295, not this"
+  main: |
+    Lib/asyncio/sslproto.py of main, read on 2027-01-01, has the same lines (:570-572, :632-633).
