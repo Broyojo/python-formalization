@@ -12,12 +12,12 @@ Objects/moduleobject.c	247	260	PyModule_NewObject	PyModule_NewObject(PyObject *n
 Objects/moduleobject.c	263	272	PyModule_New	PyModule_New(const char *name)	modelled	mobj-object	
 Objects/moduleobject.c	279	292	check_api_version	check_api_version(const char *name, int module_api_version)	modelled	mobjdef-version	
 Objects/moduleobject.c	295	321	_add_methods_to_object	_add_methods_to_object(PyObject *module, PyObject *name, PyMethodDef *functions)	modelled	mobjdef-functions	
-Objects/moduleobject.c	324	332	PyModule_Create2	PyModule_Create2(PyModuleDef* module, int module_api_version)	todo	mobjnew-create	awaiting re-review: the sentence about a dot in m_name, and the limits
-Objects/moduleobject.c	335	343	module_copy_members_from_deflike	module_copy_members_from_deflike( PyModuleObject *md, PyModuleDef *def_like /* not necessarily a valid Python object */)	todo	mobjnew-create	awaiting re-review: the sentence about a dot in m_name, and the limits
-Objects/moduleobject.c	346	398	_PyModule_CreateInitialized	_PyModule_CreateInitialized(PyModuleDef* module, int module_api_version)	todo	mobjnew-create	awaiting re-review: the sentence about a dot in m_name, and the limits
-Objects/moduleobject.c	403	667	module_from_slots_and_spec	module_from_slots_and_spec( const PySlot *slots, PyObject *spec, int module_api_version, PyModuleDef* original_def /* NULL if not defined by a def */)	todo	mobjnew-slots	awaiting re-review: the sentence about a dot in m_name, and the limits
-Objects/moduleobject.c	670	674	PyModule_FromDefAndSpec2	PyModule_FromDefAndSpec2(PyModuleDef* def, PyObject *spec, int module_api_version)	todo	mobjnew-slots	awaiting re-review: the sentence about a dot in m_name, and the limits
-Objects/moduleobject.c	677	688	PyModule_FromSlotsAndSpec	PyModule_FromSlotsAndSpec(const PySlot *slots, PyObject *spec)	todo	mobjnew-slots	awaiting re-review: the sentence about a dot in m_name, and the limits
+Objects/moduleobject.c	324	332	PyModule_Create2	PyModule_Create2(PyModuleDef* module, int module_api_version)	modelled	mobjnew-create	
+Objects/moduleobject.c	335	343	module_copy_members_from_deflike	module_copy_members_from_deflike( PyModuleObject *md, PyModuleDef *def_like /* not necessarily a valid Python object */)	modelled	mobjnew-create	
+Objects/moduleobject.c	346	398	_PyModule_CreateInitialized	_PyModule_CreateInitialized(PyModuleDef* module, int module_api_version)	modelled	mobjnew-create	
+Objects/moduleobject.c	403	667	module_from_slots_and_spec	module_from_slots_and_spec( const PySlot *slots, PyObject *spec, int module_api_version, PyModuleDef* original_def /* NULL if not defined by a def */)	modelled	mobjnew-slots	
+Objects/moduleobject.c	670	674	PyModule_FromDefAndSpec2	PyModule_FromDefAndSpec2(PyModuleDef* def, PyObject *spec, int module_api_version)	modelled	mobjnew-slots	
+Objects/moduleobject.c	677	688	PyModule_FromSlotsAndSpec	PyModule_FromSlotsAndSpec(const PySlot *slots, PyObject *spec)	modelled	mobjnew-slots	
 Objects/moduleobject.c	692	701	PyUnstable_Module_SetGIL	PyUnstable_Module_SetGIL(PyObject *module, void *gil)	excluded		platform: the function stands in #ifdef Py_GIL_DISABLED (Objects/moduleobject.c:690-702) and is not compiled in the build with the GIL
 Objects/moduleobject.c	705	725	run_exec_func	run_exec_func(PyObject *module, int (*exec)(PyObject *))	modelled	mobjdef-exec	
 Objects/moduleobject.c	728	749	alloc_state	alloc_state(PyObject *module)	modelled	mobjdef-exec	
@@ -41,7 +41,7 @@ Objects/moduleobject.c	1032	1039	PyModule_GetState	PyModule_GetState(PyObject* m
 Objects/moduleobject.c	1042	1047	_PyModule_Clear	_PyModule_Clear(PyObject *m)	modelled	mobjdef-clear	
 Objects/moduleobject.c	1050	1111	_PyModule_ClearDict	_PyModule_ClearDict(PyObject *d)	modelled	mobjdef-clear	
 Objects/moduleobject.c	1133	1137	module___init___impl	module___init___impl(PyModuleObject *self, PyObject *name, PyObject *doc) /*[clinic end generated code: output=e7e721c26ce7aad7 input=57f9e177401e5e1e]*/	modelled	mobj-object	
-Objects/moduleobject.c	1140	1165	module_dealloc	module_dealloc(PyObject *self)	todo	mobjnew-end	awaiting re-review: the sentence about a dot in m_name, and the limits
+Objects/moduleobject.c	1140	1165	module_dealloc	module_dealloc(PyObject *self)	modelled	mobjnew-end	
 Objects/moduleobject.c	1168	1173	module_repr	module_repr(PyObject *self)	modelled	mobj-annotations	
 Objects/moduleobject.c	1178	1190	_PyModuleSpec_IsInitializing	_PyModuleSpec_IsInitializing(PyObject *spec)	modelled	mobj-spec	
 Objects/moduleobject.c	1196	1209	_PyModuleSpec_IsUninitializedSubmodule	_PyModuleSpec_IsUninitializedSubmodule(PyObject *spec, PyObject *name)	modelled	mobj-spec	
@@ -50,7 +50,7 @@ Objects/moduleobject.c	1243	1314	_PyModule_IsPossiblyShadowing	_PyModule_IsPossi
 Objects/moduleobject.c	1317	1331	module_get_resolved_dict_item	module_get_resolved_dict_item(PyObject *dict, PyObject *name, PyObject **result)	modelled	mobj-getattr	
 Objects/moduleobject.c	1334	1520	_Py_module_getattro_impl	_Py_module_getattro_impl(PyModuleObject *m, PyObject *name, int suppress)	modelled	mobj-getattr	
 Objects/moduleobject.c	1524	1528	_Py_module_getattro	_Py_module_getattro(PyObject *self, PyObject *name)	modelled	mobj-getattr	
-Objects/moduleobject.c	1531	1546	module_traverse	module_traverse(PyObject *self, visitproc visit, void *arg)	todo	mobjnew-end	awaiting re-review: the sentence about a dot in m_name, and the limits
+Objects/moduleobject.c	1531	1546	module_traverse	module_traverse(PyObject *self, visitproc visit, void *arg)	modelled	mobjnew-end	
 Objects/moduleobject.c	1549	1569	module_clear	module_clear(PyObject *self)	modelled	mobjdef-clear	
 Objects/moduleobject.c	1572	1602	module_dir	module_dir(PyObject *self, PyObject *args)	modelled	mobj-annotations	
 Objects/moduleobject.c	1611	1623	module_load_dict	module_load_dict(PyModuleObject *m)	modelled	mobj-annotations	

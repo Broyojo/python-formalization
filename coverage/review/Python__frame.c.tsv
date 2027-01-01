@@ -1,4 +1,4 @@
 file	line	name	verdict	mirror	property	settled	reason
-Python/frame.c	48	take_ownership	FAITHFUL	yes	yes	yes	copy below stackpointer, owner, instruction, f_back from the first shown frame and tracking are mirrored and fixed by the law
-Python/frame.c	93	_PyFrame_ClearLocals	HOLLOW	yes	no	yes	law and statement say that each place below stackpointer is emptied, but the loop does PyStackRef_XCLOSE(*sp) and never writes NULL: after close() the old pointer is still in the memory; only references, stackpointer and f_locals change
-Python/frame.c	107	_PyFrame_ClearExceptCode	FAITHFUL	yes	yes	yes	the choice between take_ownership() and clearing by whether the frame object is held is right, function dropped, code kept; it inherits the Lean clause on emptied places from _PyFrame_ClearLocals
+Python/frame.c	48	take_ownership	FAITHFUL	yes	yes	yes	Copy, owner, instruction, f_back with a failing frame object and the tracking are fixed.
+Python/frame.c	93	_PyFrame_ClearLocals	FAITHFUL	yes	yes	yes	The law now keeps the memory of the places and notes the references in the order of the loop.
+Python/frame.c	107	_PyFrame_ClearExceptCode	FAITHFUL	yes	yes	yes	Held and not held are told apart, with the order of the references that are given up.

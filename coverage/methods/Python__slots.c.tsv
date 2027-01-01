@@ -9,4 +9,4 @@ Python/slots.c	85	88	seen_mask	seen_mask(uint16_t id)	modelled	slotiter-seen
 Python/slots.c	91	96	_PySlotIterator_SawSlot	_PySlotIterator_SawSlot(_PySlotIterator *it, int id)	modelled	slotiter-seen	
 Python/slots.c	100	110	advance	advance(_PySlotIterator *it)	modelled	slotiter-seen	
 Python/slots.c	115	307	_PySlotIterator_Next	_PySlotIterator_Next(_PySlotIterator *it)	modelled	slotiter-next	
-Python/slots.c	311	404	handle_first_run	handle_first_run(_PySlotIterator *it)	todo	slotiter-first	awaiting re-review: the sentence names the slots that may be NULL
+Python/slots.c	311	404	handle_first_run	handle_first_run(_PySlotIterator *it)	modelled	slotiter-first	

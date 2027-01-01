@@ -49,12 +49,12 @@ Objects/moduleobject.c	204	module_dict_watcher	FAITHFUL	yes	yes	yes	only a MODIF
 Objects/moduleobject.c	219	_PyModule_InitModuleDictWatcher	FAITHFUL	yes	yes	yes	place 2 is written, the others stay, answer 0
 Objects/moduleobject.c	228	track_module	FAITHFUL	yes	yes	yes	watcher bit 2 of the dict and tracking are set, nothing else in the build with the GIL
 Objects/moduleobject.c	237	new_module	FAITHFUL	yes	yes	yes	both steps for the given type, arguments not looked at
-Objects/moduleobject.c	324	PyModule_Create2	FAITHFUL	yes	yes	yes	check of the import machinery first, then _PyModule_CreateInitialized with the version of the caller
-Objects/moduleobject.c	335	module_copy_members_from_deflike	FAITHFUL	yes	yes	yes	the four members and nothing else
-Objects/moduleobject.c	346	_PyModule_CreateInitialized	FAITHFUL	yes	yes	yes	all steps in order with their refusals; the sentence on the package context is loose for an m_name with a dot (note)
-Objects/moduleobject.c	403	module_from_slots_and_spec	FAITHFUL	yes	yes	yes	order of the checks, each slot, the four outcomes of a create function, module and non-module and all texts agree with the source
-Objects/moduleobject.c	670	PyModule_FromDefAndSpec2	FAITHFUL	yes	yes	yes	PyModuleDef_Init and then the common function with the definition
-Objects/moduleobject.c	677	PyModule_FromSlotsAndSpec	FAITHFUL	yes	yes	yes	NULL is refused, else the common function with version 1013 and no definition
+Objects/moduleobject.c	324	PyModule_Create2	FAITHFUL	yes	yes	yes	Check of sys.modules first, then the one-phase creation; the sentence about a dotted m_name agrees with import.c.
+Objects/moduleobject.c	335	module_copy_members_from_deflike	FAITHFUL	yes	yes	yes	Exactly the four members are written.
+Objects/moduleobject.c	346	_PyModule_CreateInitialized	FAITHFUL	yes	yes	yes	Steps, their order, failures and final fields match the source, and the name sentence is mended.
+Objects/moduleobject.c	403	module_from_slots_and_spec	FAITHFUL	yes	yes	yes	All slots, checks, texts and the three kinds of results are fixed in the order of the source; NULL in Py_mod_create is told now.
+Objects/moduleobject.c	670	PyModule_FromDefAndSpec2	FAITHFUL	yes	yes	yes	PyModuleDef_Init() first, also when a later step fails, then the common function with def.
+Objects/moduleobject.c	677	PyModule_FromSlotsAndSpec	FAITHFUL	yes	yes	yes	NULL is the SystemError, else the common function with version 1013 and no definition.
 Objects/moduleobject.c	692	PyUnstable_Module_SetGIL	FAITHFUL	-	-	-	only compiled with Py_GIL_DISABLED, which is outside the modelled build
-Objects/moduleobject.c	1140	module_dealloc	FAITHFUL	yes	yes	yes	untracking, verbose line, weak references and the condition of m_free in their order; dropped references are named as not told
-Objects/moduleobject.c	1531	module_traverse	FAITHFUL	yes	yes	yes	condition of m_traverse, its early answer and the visit of the dict are fixed
+Objects/moduleobject.c	1140	module_dealloc	FAITHFUL	yes	yes	yes	Order and the condition of m_free are fixed; what comes behind m_free is named as not told.
+Objects/moduleobject.c	1531	module_traverse	FAITHFUL	yes	yes	yes	Condition and answers are fixed; that visit and arg are handed on is named as not told.

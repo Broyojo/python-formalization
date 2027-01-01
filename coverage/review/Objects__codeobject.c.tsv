@@ -1,9 +1,9 @@
 file	line	name	verdict	mirror	property	settled	reason
-Objects/codeobject.c	29	code_event_name	FAITHFUL	yes	yes	yes	both names are fixed by a law and are what notify hands on; the enum has no other event
-Objects/codeobject.c	41	notify_code_watchers	HOLLOW	yes	no	yes	the text 'Exception ignored in %s watcher callback for %R' stands only in a comment and the English: World.unraisable gets the name and co but no format, so a function that reports with another text passes
-Objects/codeobject.c	66	PyCode_AddWatcher	FAITHFUL	yes	yes	yes	lowest empty place of 8, its bit, the number, and the RuntimeError text with nothing changed are fixed (a NULL callback is not named, a note)
-Objects/codeobject.c	84	validate_watcher_id	FAITHFUL	yes	yes	yes	range check, then empty place, each with its own text and the ID; run on 3.15.2
-Objects/codeobject.c	98	PyCode_ClearWatcher	FAITHFUL	yes	yes	yes	validation error with the table unchanged, else only that place and that bit go
+Objects/codeobject.c	29	code_event_name	FAITHFUL	yes	yes	yes	Both event names are fixed as constants and used by the law of the report.
+Objects/codeobject.c	41	notify_code_watchers	FAITHFUL	yes	yes	yes	The law now has the format text, the name and the code object of the report, the bits read once, the callback read at its turn and the order 0 to 7; both texts seen on 3.15.2.
+Objects/codeobject.c	66	PyCode_AddWatcher	FAITHFUL	yes	yes	yes	Lowest empty place, its bit, the number and the RuntimeError of a full table are fixed; a NULL callback is named as outside.
+Objects/codeobject.c	84	validate_watcher_id	FAITHFUL	yes	yes	yes	Both ValueError texts and the limits 0 to 7 are fixed and agree with 3.15.2.
+Objects/codeobject.c	98	PyCode_ClearWatcher	FAITHFUL	yes	yes	yes	Errors of the check come out without a change, else place and bit are emptied and the others stay.
 Objects/codeobject.c	598	scan_varint	FAITHFUL	yes	yes	yes	lowest group first, low 32 bits as an int, for each number of at most six bytes
 Objects/codeobject.c	612	scan_signed_varint	FAITHFUL	yes	yes	yes	sign in the lowest of the 32 bits, 31 bits of size, for the biggest shifts too
 Objects/codeobject.c	624	get_line_delta	FAITHFUL	yes	yes	yes	step of every kind of entry fixed, including 13 and 14 through the signed number
@@ -39,20 +39,20 @@ Objects/codeobject.c	1551	code_extra_grow_gil	FAITHFUL	yes	yes	yes	size asked fo
 Objects/codeobject.c	1573	PyUnstable_Code_GetExtra	FAITHFUL	yes	yes	yes	SystemError text with *extra untouched, NULL for a negative index, no table and behind the end, else the pointer
 Objects/codeobject.c	1598	PyUnstable_Code_SetExtra	FAITHFUL	yes	yes	yes	checks, store before free, free only for a non-NULL old pointer with a function, growth to the number of users, error passed on
 Objects/codeobject.c	2473	code_traverse	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:2471-2479), not compiled in the build with the GIL
-Objects/codeobject.c	2482	code_repr	FAITHFUL	yes	yes	yes	exact text with -1 for line 0 and ??? without a str as file name; run on 3.15.2 (lone surrogates are not named, a note)
+Objects/codeobject.c	2482	code_repr	FAITHFUL	yes	yes	yes	The whole text with -1 for line 0 and ??? without a file name is fixed; lone surrogates are now named as outside.
 Objects/codeobject.c	2502	code_richcompare	FAITHFUL	yes	yes	yes	NotImplemented, the thirteen tests in the C order, constants through their keys, caches skipped, exceptions passed on, != the opposite
 Objects/codeobject.c	2591	code_hash	FAITHFUL	yes	yes	yes	six object hashes in order with the first exception, then the numbers and units, 64-bit mixing and -2 for -1
 Objects/codeobject.c	2701	code_sizeof	FAITHFUL	yes	yes	yes	size rounded up to 8 plus 8 + 8 * places with extra data; 208 + 2 * 48 = 304 on 3.15.2
 Objects/codeobject.c	2714	code_linesiterator	FAITHFUL	yes	yes	yes	the iterator of new_linesiterator, second argument not looked at
 Objects/codeobject.c	2721	code_branchesiterator	FAITHFUL	yes	yes	yes	easy body: hands the code object to _PyInstrumentation_BranchesIterator and its answer or exception on
-Objects/codeobject.c	2934	_PyCode_ConstantKey	FAITHFUL	yes	yes	yes	one equation for each kind, exact shape of each key, zeros, order of items and first exception; the exact type checks are the doc of the type Const and not a law
+Objects/codeobject.c	2934	_PyCode_ConstantKey	FAITHFUL	yes	yes	yes	One equation for each kind of constant, with signed zeros, nesting, order of calls and the exception of PyFrozenSet_New(); the exact type checks are now named.
 Objects/codeobject.c	3098	intern_one_constant	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3130	compare_constants	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3197	hash_const	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3224	clear_containers	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
 Objects/codeobject.c	3248	destroy_key	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3096-3252), not compiled in the build with the GIL
-Objects/codeobject.c	3255	_PyCode_Init	HOLLOW	-	-	-	the note itself says the body is only a constant return, and AGENTS.md says that such a body is formalized (an entry with its exact outcome), not excluded
-Objects/codeobject.c	3269	_PyCode_Fini	FAITHFUL	-	-	-	void body that is empty in the build with the GIL, so nothing can be observed
+Objects/codeobject.c	3255	_PyCode_Init	FAITHFUL	yes	yes	yes	The constant body is now an entry: status OK with all four fields, for every state, nothing changed.
+Objects/codeobject.c	3269	_PyCode_Fini	FAITHFUL	yes	yes	yes	The body is empty in the build with the GIL, and the law says that no state changes.
 Objects/codeobject.c	3306	_Py_ReserveTLBCIndex	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
 Objects/codeobject.c	3316	_Py_UnreserveTLBCIndex	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
 Objects/codeobject.c	3324	_Py_ClearTLBCIndex	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
@@ -70,3 +70,40 @@ Objects/codeobject.c	3491	is_bytecode_unused	FAITHFUL	-	-	-	stands inside #ifdef
 Objects/codeobject.c	3499	get_code_with_unused_tlbc	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
 Objects/codeobject.c	3522	free_unused_bytecode	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
 Objects/codeobject.c	3536	_Py_ClearUnusedTLBC	FAITHFUL	-	-	-	stands inside #ifdef Py_GIL_DISABLED (:3283-3572), not compiled in the build with the GIL
+Objects/codeobject.c	117	should_intern_string	FAITHFUL	yes	yes	yes	One for exactly the 63 characters and the empty string, else 0, as in the body of the build with the GIL.
+Objects/codeobject.c	147	should_immortalize_constant	FAITHFUL	-	-	-	The function stands in #ifdef Py_GIL_DISABLED (really lines 139-179, the note says 140), so the build with the GIL has none.
+Objects/codeobject.c	182	intern_strings	FAITHFUL	yes	yes	yes	Last item to first, stop at a subclass, another object or NULL, with what is interned already kept; code.replace() gives this SystemError on 3.15.2.
+Objects/codeobject.c	310	validate_and_copy_tuple	FAITHFUL	yes	yes	yes	Order of memory and type checks, same object for an exact str, a copy for a subclass and the TypeError cut at 500 bytes are fixed and agree with 3.15.2.
+Objects/codeobject.c	349	init_co_cached	FAITHFUL	yes	yes	yes	Nothing is done when the cache stands, else four NULL fields or MemoryError.
+Objects/codeobject.c	381	_Py_set_localsplus_info	FAITHFUL	yes	yes	yes	One place of each of the two arrays is written over and no other changes.
+Objects/codeobject.c	389	get_localsplus_counts	FAITHFUL	yes	yes	yes	The three counts by bits, free only without local and cell, and NULL pointers are fixed.
+Objects/codeobject.c	424	get_localsplus_names	FAITHFUL	yes	yes	yes	Names with a bit of the mask in order, NULL behind them and MemoryError are fixed; too small a num is left out in writing and no caller of ordinary code objects gives it.
+Objects/codeobject.c	446	_PyCode_Validate	FAITHFUL	yes	yes	yes	All checks in groups of their order with exact classes and texts, subclasses, sizes, CO_VARARGS and CO_VARKEYWORDS and the wrap of the C int are fixed; line 465 seen on 3.15.2.
+Objects/codeobject.c	1663	get_cached_locals	FAITHFUL	yes	yes	yes	The tuple in the field is given without a change, else one is made and kept in this field, and nothing is kept without memory.
+Objects/codeobject.c	1686	_PyCode_GetVarnames	FAITHFUL	yes	yes	yes	Same call chain as the getter with an underscore, with its own clause; first call, later calls and both memory failures are fixed, and the kind and count are the right ones.
+Objects/codeobject.c	1695	PyCode_GetVarnames	FAITHFUL	yes	yes	yes	Same call chain as the getter with an underscore, with its own clause; first call, later calls and both memory failures are fixed, and the kind and count are the right ones.
+Objects/codeobject.c	1701	_PyCode_GetCellvars	FAITHFUL	yes	yes	yes	Same call chain as the getter with an underscore, with its own clause; first call, later calls and both memory failures are fixed, and the kind and count are the right ones.
+Objects/codeobject.c	1710	PyCode_GetCellvars	FAITHFUL	yes	yes	yes	Same call chain as the getter with an underscore, with its own clause; first call, later calls and both memory failures are fixed, and the kind and count are the right ones.
+Objects/codeobject.c	1716	_PyCode_GetFreevars	FAITHFUL	yes	yes	yes	Same call chain as the getter with an underscore, with its own clause; first call, later calls and both memory failures are fixed, and the kind and count are the right ones.
+Objects/codeobject.c	1725	PyCode_GetFreevars	FAITHFUL	yes	yes	yes	Same call chain as the getter with an underscore, with its own clause; first call, later calls and both memory failures are fixed, and the kind and count are the right ones.
+Objects/codeobject.c	2374	free_monitoring_data	FAITHFUL	-	-	-	It only gives memory back with PyMem_Free(), which the rule on allocator plumbing allows as no-behaviour.
+Objects/codeobject.c	2654	code_getvarnames	FAITHFUL	yes	yes	yes	Same call chain as the getter with an underscore, with its own clause; first call, later calls and both memory failures are fixed, and the kind and count are the right ones.
+Objects/codeobject.c	2661	code_getcellvars	FAITHFUL	yes	yes	yes	Same call chain as the getter with an underscore, with its own clause; first call, later calls and both memory failures are fixed, and the kind and count are the right ones.
+Objects/codeobject.c	2668	code_getfreevars	FAITHFUL	yes	yes	yes	Same call chain as the getter with an underscore, with its own clause; first call, later calls and both memory failures are fixed, and the kind and count are the right ones.
+Objects/codeobject.c	2854	code__varname_from_oparg_impl	FAITHFUL	yes	yes	yes	Item at the index, IndexError for negative and too large ones; the conversion to a C int by the clinic code is named as outside.
+Objects/codeobject.c	1752	identify_unbound_names	FAITHFUL	yes	yes	yes	Loop, sets, namespaces in order, duplicates and the failing PySet_Add() are mirrored, and the law leaves one answer.
+Objects/codeobject.c	1845	_PyCode_GetVarCounts	FAITHFUL	yes	yes	yes	Every kind bit and every count is fixed by the law, and runs on 3.15.2 with all argument sorts, cells and hidden variables agree.
+Objects/codeobject.c	1952	_PyCode_SetUnboundVarCounts	FAITHFUL	yes	yes	yes	The order of the two checks, own sets, texts, new totals and the counts after a failure are all fixed.
+Objects/codeobject.c	2017	_PyCode_CheckNoInternalState	FAITHFUL	yes	yes	yes	Answer, text and the pointer left alone are fixed.
+Objects/codeobject.c	2036	_PyCode_CheckNoExternalState	FAITHFUL	yes	yes	yes	Order of the checks, both texts and the pass for unknown names alone are fixed.
+Objects/codeobject.c	2064	_PyCode_VerifyStateless	FAITHFUL	yes	yes	yes	Order, texts, the added builtin for a given builtinsns and the changed globalnames are right.
+Objects/codeobject.c	2098	_PyCode_CheckPureFunction	FAITHFUL	yes	yes	yes	The four flags with their order and texts, and the pointer, are fixed.
+Objects/codeobject.c	2127	code_returns_only_none	HOLLOW	yes	no	yes	For `return x in y` or `return x == y` after 192 calls the cache counter in front of the return reads as opcode 253 (254 from call 676 on), for which C reads tables that an ordinary code object does not have; the law and the sentence still say 0, and frame and difftest leave this ordinary case out.
+Objects/codeobject.c	2167	_PyCode_ReturnsOnlyNone	HOLLOW	yes	no	yes	Same as code_returns_only_none: the answer 0 is claimed for a hot `return x in y`, where C reads through NULL tables, and the limit does not say so.
+Objects/codeobject.c	2180	clear_executors	FAITHFUL	-	-	-	Lines 2180-2191 stand inside #ifdef _Py_TIER2 (2177-2199), which only the experimental JIT or tier-2 builds define.
+Objects/codeobject.c	2194	_PyCode_Clear_Executors	FAITHFUL	-	-	-	Lines 2194-2197 stand inside #ifdef _Py_TIER2 (2177-2199), which only the experimental JIT or tier-2 builds define.
+Objects/codeobject.c	2202	deopt_code	FAITHFUL	yes	yes	yes	Each instruction start and each zeroed cache entry is fixed, and code that is not whole is named as left out.
+Objects/codeobject.c	2218	_PyCode_GetCode	FAITHFUL	yes	yes	yes	Kept object, both memory failures and the content are fixed.
+Objects/codeobject.c	2246	PyCode_GetCode	FAITHFUL	yes	yes	yes	Has its own clause with the complete law of the getter.
+Objects/codeobject.c	2675	code_getcodeadaptive	FAITHFUL	yes	yes	yes	A bytes object of the code as it stands in each call, nothing kept, MemoryError told.
+Objects/codeobject.c	2683	code_getcode	FAITHFUL	yes	yes	yes	Has its own clause with the complete law of the getter.

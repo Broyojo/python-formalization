@@ -9,4 +9,4 @@ Python/slots.c	85	seen_mask	FAITHFUL	yes	yes	yes	the power of two for the rest b
 Python/slots.c	91	_PySlotIterator_SawSlot	FAITHFUL	yes	yes	yes	true exactly when the bit is set
 Python/slots.c	100	advance	FAITHFUL	yes	yes	yes	one structure of 16 bytes further in the current array, nothing else
 Python/slots.c	115	_PySlotIterator_Next	FAITHFUL	yes	yes	yes	one rule for each way through the loop, with limits, legacy numbers, flags and texts as in the source; tables checked by script against the generated files
-Python/slots.c	311	handle_first_run	HOLLOW	yes	no	yes	English only: NULL in a pointer slot is said to be refused, or deprecated where the table says so, but Py_tp_doc and Py_tp_token allow NULL without a warning ({Py_tp_token, Py_TP_USE_SPEC} is documented); the Lean law is right
+Python/slots.c	311	handle_first_run	FAITHFUL	yes	yes	yes	The sentence now names all slots with a pointer that may be NULL; tables compared with the generated header.
