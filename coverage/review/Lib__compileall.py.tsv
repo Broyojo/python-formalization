@@ -1,0 +1,6 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/compileall.py	25	_walk_dir	FAITHFUL	yes	yes	yes	PathLike, the texts by quiet, the OSError of listdir() only, the sort, the double isdir() and the depth follow the source.
+Lib/compileall.py	48	compile_dir	FAITHFUL	yes	yes	yes	All defaults, both ValueErrors, the move of ddir to stripdir, the limits check, the pool call and the serial call follow the source.
+Lib/compileall.py	132	compile_file	FAITHFUL	yes	yes	yes	Each branch of :159-287 is mirrored in order, and the sentences on [], bytes, quiet and duplicates agree with runs on 3.15.2.
+Lib/compileall.py	289	compile_path	FAITHFUL	yes	yes	yes	The skip, its text, the short-circuit after a failure and the arguments of compile_dir() follow the source.
+Lib/compileall.py	323	main	FAITHFUL	yes	yes	yes	The sixteen options, the changes of args, both parser errors, the name list, the mode, the two loops and KeyboardInterrupt follow the source.

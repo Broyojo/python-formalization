@@ -1,0 +1,8 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/ctypes/util.py	206	_is_elf	FAITHFUL	yes	yes	yes	open(filename, 'br'), read(4), the comparison and False for FileNotFoundError only are fixed.
+Lib/ctypes/util.py	215	_findLib_gcc	FAITHFUL	yes	yes	yes	The pattern, both compilers, the command, env, the close on every way out and the first ELF file follow the source.
+Lib/ctypes/util.py	284	_get_soname	FAITHFUL	yes	yes	yes	The Linux body with objdump, its command, the pattern and each None follow the source.
+Lib/ctypes/util.py	383	_findSoname_ldconfig	FAITHFUL	yes	yes	yes	The machine table, the pattern, the command with its env and the OSError around it follow the source.
+Lib/ctypes/util.py	413	_findLib_ld	FAITHFUL	yes	yes	yes	The -L pairs also for empty parts, the command, both patterns and the swallowed Exception follow the source.
+Lib/ctypes/util.py	439	find_library	FAITHFUL	yes	yes	yes	The three attempts in order, with the answer of the last one whatever it is, are fixed.
+Lib/ctypes/util.py	455	test	FAITHFUL	yes	yes	yes	All branches by os.name and sys.platform, the texts and the missing dllist() follow the source.

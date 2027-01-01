@@ -1,0 +1,3 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/dbm/__init__.py	53	open	FAITHFUL	yes	yes	yes	Import loop, _modules, the 'n'/'c' tests, whichdb() and the three error texts are mirrored in order; the short call has its defaults.
+Lib/dbm/__init__.py	98	whichdb	FAITHFUL	yes	yes	yes	Each file, its order, the swallowed OSErrors, the handled exception of the .db step and the magic numbers on actual bytes are fixed.

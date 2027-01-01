@@ -10,15 +10,15 @@ Lib/ctypes/util.py	157	163	dllist	dllist()	excluded		platform: defined only when
 Lib/ctypes/util.py	175	181	find_library	find_library(name)	excluded		platform: defined only when sys.platform == "android" (:174)
 Lib/ctypes/util.py	184	188	_is_wasm	_is_wasm(filename)	excluded		platform: defined only when sys.platform == "emscripten" (:183)
 Lib/ctypes/util.py	190	200	find_library	find_library(name)	excluded		platform: defined only when sys.platform == "emscripten" (:183)
-Lib/ctypes/util.py	206	213	_is_elf	_is_elf(filename)	todo	ctypesutil-find	awaiting re-review: new
-Lib/ctypes/util.py	215	262	_findLib_gcc	_findLib_gcc(name)	todo	ctypesutil-find	awaiting re-review: new
+Lib/ctypes/util.py	206	213	_is_elf	_is_elf(filename)	modelled	ctypesutil-find	
+Lib/ctypes/util.py	215	262	_findLib_gcc	_findLib_gcc(name)	modelled	ctypesutil-find	
 Lib/ctypes/util.py	267	282	_get_soname	_get_soname(f)	excluded		platform: defined only when sys.platform == "sunos5" (:265)
-Lib/ctypes/util.py	284	304	_get_soname	_get_soname(f)	todo	ctypesutil-find	awaiting re-review: new
+Lib/ctypes/util.py	284	304	_get_soname	_get_soname(f)	modelled	ctypesutil-find	
 Lib/ctypes/util.py	308	317	_num_version	_num_version(libname)	excluded		platform: defined only when sys.platform begins with freebsd, openbsd or dragonfly (:306)
 Lib/ctypes/util.py	319	338	find_library	find_library(name)	excluded		platform: defined only when sys.platform begins with freebsd, openbsd or dragonfly (:306)
 Lib/ctypes/util.py	342	376	_findLib_crle	_findLib_crle(name, is64)	excluded		platform: defined only when sys.platform == "sunos5" (:340)
 Lib/ctypes/util.py	378	379	find_library	find_library(name, is64=False)	excluded		platform: defined only when sys.platform == "sunos5" (:340)
-Lib/ctypes/util.py	383	411	_findSoname_ldconfig	_findSoname_ldconfig(name)	todo	ctypesutil-find	awaiting re-review: new
-Lib/ctypes/util.py	413	437	_findLib_ld	_findLib_ld(name)	todo	ctypesutil-find	awaiting re-review: new
-Lib/ctypes/util.py	439	442	find_library	find_library(name)	todo	ctypesutil-find	awaiting re-review: new
-Lib/ctypes/util.py	455	500	test	test()	todo	ctypesutil-test	awaiting re-review: new
+Lib/ctypes/util.py	383	411	_findSoname_ldconfig	_findSoname_ldconfig(name)	modelled	ctypesutil-find	
+Lib/ctypes/util.py	413	437	_findLib_ld	_findLib_ld(name)	modelled	ctypesutil-find	
+Lib/ctypes/util.py	439	442	find_library	find_library(name)	modelled	ctypesutil-find	
+Lib/ctypes/util.py	455	500	test	test()	modelled	ctypesutil-test	

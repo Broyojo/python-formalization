@@ -1,0 +1,23 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/dbm/dumb.py	46	_Database.__init__	FAITHFUL	yes	yes	yes	Every attribute, its value and order are fixed, with the default flag 'c' and both calls on self.
+Lib/dbm/dumb.py	72	_Database._create	FAITHFUL	yes	yes	yes	The three removals, the probe and the making of the file in the except clause, with chmod before the close, are as in the body.
+Lib/dbm/dumb.py	91	_Database._update	FAITHFUL	yes	yes	yes	New dict, opening, one literal_eval per stripped line, unpacking and Latin-1 key are mirrored; failures leave the earlier lines.
+Lib/dbm/dumb.py	112	_Database._commit	FAITHFUL	yes	yes	yes	Both guards, the swallowed unlink and rename, the line format and the late _modified = False are fixed.
+Lib/dbm/dumb.py	140	_Database._verify_open	FAITHFUL	yes	yes	yes	One test with the exact error, also for an index that is empty.
+Lib/dbm/dumb.py	144	_Database.__getitem__	FAITHFUL	yes	yes	yes	UTF-8 key, open check, index item, seek and read are fixed in order; seen right on closed, missing and short files.
+Lib/dbm/dumb.py	158	_Database._addval	FAITHFUL	yes	yes	yes	The 512 alignment is a law on numbers and the padding, the write and the pair are fixed.
+Lib/dbm/dumb.py	172	_Database._setval	FAITHFUL	yes	yes	yes	Seek, write and the pair (pos, len(val)) are fixed.
+Lib/dbm/dumb.py	181	_Database._addkey	FAITHFUL	yes	yes	yes	The index is set before the file is opened, and chmod and the one line are fixed.
+Lib/dbm/dumb.py	187	_Database.__setitem__	FAITHFUL	yes	yes	yes	Order of the refusals, conversions, _modified and the comparison of blocks are right at 0, 512 and 513 bytes.
+Lib/dbm/dumb.py	224	_Database.__delitem__	FAITHFUL	yes	yes	yes	_modified is set before the deletion, which may be a KeyError, and _commit() follows, as in the body.
+Lib/dbm/dumb.py	239	_Database.keys	FAITHFUL	yes	yes	yes	New list, and the closed error from None; the length hint is named and is nothing for a dict.
+Lib/dbm/dumb.py	245	_Database.items	FAITHFUL	yes	yes	yes	Open check and one self[key] for each key, in a new list of pairs.
+Lib/dbm/dumb.py	249	_Database.__contains__	FAITHFUL	yes	yes	yes	A TypeError becomes the closed error only for an index of None and is raised again otherwise.
+Lib/dbm/dumb.py	260	_Database.iterkeys	FAITHFUL	yes	yes	yes	iter(index), and each TypeError becomes the closed error from None; the index is an object by the frame.
+Lib/dbm/dumb.py	267	_Database.__len__	FAITHFUL	yes	yes	yes	len(index), and each TypeError becomes the closed error from None.
+Lib/dbm/dumb.py	273	_Database.close	FAITHFUL	yes	yes	yes	_commit() and then the four settings to None on both ways out.
+Lib/dbm/dumb.py	281	_Database._chmod	FAITHFUL	yes	yes	yes	os.chmod(file, self._mode) with both arguments.
+Lib/dbm/dumb.py	284	_Database.__enter__	FAITHFUL	yes	yes	yes	Constant body: self, and no change of state.
+Lib/dbm/dumb.py	287	_Database.__exit__	FAITHFUL	yes	yes	yes	self.close() and None, so an exception of the block goes on.
+Lib/dbm/dumb.py	290	_Database.reorganize	FAITHFUL	yes	yes	yes	Both commits, sorted() with its key function, each move, the new pairs, truncate and _modified are fixed.
+Lib/dbm/dumb.py	320	open	FAITHFUL	yes	yes	yes	umask twice, the mask of the mode, AttributeError passed over, ValueError after that, and both defaults are fixed.

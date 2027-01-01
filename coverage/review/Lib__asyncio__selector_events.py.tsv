@@ -84,4 +84,4 @@ Lib/asyncio/selector_events.py	1251	_SelectorDatagramTransport.__init__	FAITHFUL
 Lib/asyncio/selector_events.py	1263	_SelectorDatagramTransport.get_write_buffer_size	FAITHFUL	yes	yes	yes	the field _buffer_size has a conjunct of its own; easy body
 Lib/asyncio/selector_events.py	1266	_SelectorDatagramTransport._read_ready	FAITHFUL	yes	yes	yes	OSError to the protocol, others fatal, the unpacking inside the try, datagram_received outside of it
 Lib/asyncio/selector_events.py	1282	_SelectorDatagramTransport.sendto	FAITHFUL	yes	yes	yes	type text, address text, count, send or sendto by peername, would block and the kept pair with size + 8 agree with :1282-1322; run on 3.15.2
-Lib/asyncio/selector_events.py	1324	_SelectorDatagramTransport._sendto_ready	FAITHFUL	yes	yes	yes	size before the send, pair back to the front, early return after an error, and the end of an empty buffer agree with :1324-1351
+Lib/asyncio/selector_events.py	1324	_SelectorDatagramTransport._sendto_ready	FAITHFUL	yes	yes	yes	The += in the except clause has the handled exception in the log, the -= before the try has not.

@@ -1,0 +1,48 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/pathlib/types.py	22	_explode_path	FAITHFUL	yes	yes	yes	The loop with split(), !=, the append of the name and the new list is mirrored in order, failures included.
+Lib/pathlib/types.py	48	_PathParser.split	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	49	_PathParser.splitext	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	50	_PathParser.normcase	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	58	PathInfo.exists	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	59	PathInfo.is_dir	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	60	PathInfo.is_file	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	61	PathInfo.is_symlink	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	69	_PathGlobber.lexists	FAITHFUL	yes	yes	yes	info.exists(follow_symlinks=False) and its answer are fixed.
+Lib/pathlib/types.py	73	_PathGlobber.scandir	FAITHFUL	yes	yes	yes	iterdir() and iter() come at once, the triples lazily in order, and StopIteration inside becomes RuntimeError; confirmed on 3.15.2.
+Lib/pathlib/types.py	77	_PathGlobber.concat_path	FAITHFUL	yes	yes	yes	with_segments is read first and then gets vfspath(path) + text, as in the source.
+Lib/pathlib/types.py	94	_JoinablePath.parser	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	101	_JoinablePath.with_segments	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	109	_JoinablePath.__vfspath__	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	114	_JoinablePath.anchor	HOLLOW	yes	no	yes	The entry's notes say 'The parser is read of p before S(p) is asked, but in parent after it', which is false of anchor for every path: types.py:116 evaluates vfspath(self) first and self.parser second (run on 3.15.2), as the Lean law itself has it.
+Lib/pathlib/types.py	119	_JoinablePath.name	FAITHFUL	yes	yes	yes	Item 1 of parser.split(vfspath(self)) is fixed with the order of the reads.
+Lib/pathlib/types.py	124	_JoinablePath.suffix	FAITHFUL	yes	yes	yes	Item 1 of parser.splitext(self.name) is fixed with the order of the reads.
+Lib/pathlib/types.py	133	_JoinablePath.suffixes	FAITHFUL	yes	yes	yes	The loop over splitext() while the suffix is true and the reversed new list are mirrored.
+Lib/pathlib/types.py	148	_JoinablePath.stem	FAITHFUL	yes	yes	yes	Item 0 of parser.splitext(self.name) is fixed with the order of the reads.
+Lib/pathlib/types.py	152	_JoinablePath.with_name	FAITHFUL	yes	yes	yes	The check of split(name)[0], both texts, removesuffix and the call of with_segments follow the source.
+Lib/pathlib/types.py	161	_JoinablePath.with_stem	FAITHFUL	yes	yes	yes	The three branches with the error text and the order suffix, stem, with_name follow the source.
+Lib/pathlib/types.py	172	_JoinablePath.with_suffix	FAITHFUL	yes	yes	yes	The three branches, both texts and the wrong types (None, int, bytes, tuple) follow the source and agree with 3.15.2.
+Lib/pathlib/types.py	187	_JoinablePath.parts	HOLLOW	yes	no	yes	The entry's notes say 'The parser is read of p before S(p) is asked, but in parent after it', which is false of parts for every path: types.py:190 evaluates vfspath(self) first and self.parser second (run on 3.15.2), as the Lean law itself has it.
+Lib/pathlib/types.py	195	_JoinablePath.joinpath	FAITHFUL	yes	yes	yes	with_segments gets vfspath(self) and all segments, and its answer is given.
+Lib/pathlib/types.py	203	_JoinablePath.__truediv__	FAITHFUL	yes	yes	yes	The order of the two segments and NotImplemented for a TypeError of any step are fixed.
+Lib/pathlib/types.py	209	_JoinablePath.__rtruediv__	FAITHFUL	yes	yes	yes	The order of the two segments and NotImplemented for a TypeError of any step are fixed.
+Lib/pathlib/types.py	216	_JoinablePath.parent	FAITHFUL	yes	yes	yes	The comparison, with_segments(parent) and self itself for a root are all fixed.
+Lib/pathlib/types.py	225	_JoinablePath.parents	FAITHFUL	yes	yes	yes	The loop, its order (with_segments before the next split) and the tuple are fixed.
+Lib/pathlib/types.py	237	_JoinablePath.relative_to	HOLLOW	yes	no	yes	A PurePath as other, a registered _JoinablePath and so a usual kind of argument, always gives TypeError 'can only concatenate tuple (not "_PathParents") to tuple', but the law answers NOT THE SHAPE for any other.parents that is no tuple, so an in-scope case is left out although it is named.
+Lib/pathlib/types.py	259	_JoinablePath.is_relative_to	FAITHFUL	yes	yes	yes	The answer of == when true, and else the bool of the membership in parents, with its order of comparison, are fixed; a PurePath is covered here.
+Lib/pathlib/types.py	264	_JoinablePath.full_match	FAITHFUL	yes	yes	yes	The case test, the globber, compile() with altsep and the test for None follow the source.
+Lib/pathlib/types.py	286	_ReadablePath.info	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	294	_ReadablePath.__open_reader__	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	301	_ReadablePath.read_bytes	FAITHFUL	yes	yes	yes	vfsopen(mode='rb'), the read and the exit of the with statement are fixed.
+Lib/pathlib/types.py	308	_ReadablePath.read_text	FAITHFUL	yes	yes	yes	text_encoding() comes first, then vfsopen() with all keywords and defaults, then the read and the exit.
+Lib/pathlib/types.py	319	_ReadablePath.iterdir	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	327	_ReadablePath.glob	FAITHFUL	yes	yes	yes	The three refusals in order with their texts, and else the selector applied to joinpath(''), follow the source.
+Lib/pathlib/types.py	343	_ReadablePath.walk	FAITHFUL	yes	yes	yes	Both directions, the changed list of directories, on_error, the forgotten children and StopIteration follow the source; the named limit (top_down an object of the outside) is exotic.
+Lib/pathlib/types.py	375	_ReadablePath.readlink	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	381	_ReadablePath.copy	FAITHFUL	yes	yes	yes	The three calls with kwargs and the answer of joinpath() are fixed in order.
+Lib/pathlib/types.py	389	_ReadablePath.copy_into	FAITHFUL	yes	yes	yes	The empty name with its text and copy(target_dir / name, **kwargs) are fixed.
+Lib/pathlib/types.py	409	_WritablePath.symlink_to	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	417	_WritablePath.mkdir	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	424	_WritablePath.__open_writer__	FAITHFUL	yes	yes	yes	The table has the exact constant outcome for this name (None for a `...` body, NotImplementedError without a text otherwise), for all arguments and without a change of state.
+Lib/pathlib/types.py	431	_WritablePath.write_bytes	FAITHFUL	yes	yes	yes	memoryview() before vfsopen(mode='wb') and the answer of write() are fixed.
+Lib/pathlib/types.py	440	_WritablePath.write_text	FAITHFUL	yes	yes	yes	text_encoding(), the type check with its text before the file is opened, and the write are fixed in order.
+Lib/pathlib/types.py	453	_WritablePath._copy_from	FAITHFUL	yes	yes	yes	The stack, the three branches, iterdir() before mkdir() and the nested with statements follow the source.

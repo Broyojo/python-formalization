@@ -1,15 +1,15 @@
 file	line	endline	name	signature	status	entry	note
-Lib/dbm/sqlite3.py	29	34	_normalize_uri	_normalize_uri(path)	todo	dbmlite-make	awaiting re-review: new
-Lib/dbm/sqlite3.py	39	78	_Database.__init__	__init__(self, path, /, *, flag, mode)	todo	dbmlite-make	awaiting re-review: new
-Lib/dbm/sqlite3.py	80	86	_Database._execute	_execute(self, *args, **kwargs)	todo	dbmlite-make	awaiting re-review: new
-Lib/dbm/sqlite3.py	88	91	_Database.__len__	__len__(self)	todo	dbmlite-items	awaiting re-review: new
-Lib/dbm/sqlite3.py	93	98	_Database.__getitem__	__getitem__(self, key)	todo	dbmlite-items	awaiting re-review: new
-Lib/dbm/sqlite3.py	100	101	_Database.__setitem__	__setitem__(self, key, value)	todo	dbmlite-items	awaiting re-review: new
-Lib/dbm/sqlite3.py	103	106	_Database.__delitem__	__delitem__(self, key)	todo	dbmlite-items	awaiting re-review: new
-Lib/dbm/sqlite3.py	108	114	_Database.__iter__	__iter__(self)	todo	dbmlite-items	awaiting re-review: new
-Lib/dbm/sqlite3.py	116	119	_Database.close	close(self)	todo	dbmlite-make	awaiting re-review: new
-Lib/dbm/sqlite3.py	121	122	_Database.keys	keys(self)	todo	dbmlite-items	awaiting re-review: new
-Lib/dbm/sqlite3.py	124	125	_Database.__enter__	__enter__(self)	todo	dbmlite-make	awaiting re-review: new
-Lib/dbm/sqlite3.py	127	128	_Database.__exit__	__exit__(self, *args)	todo	dbmlite-make	awaiting re-review: new
-Lib/dbm/sqlite3.py	130	131	_Database.reorganize	reorganize(self)	todo	dbmlite-items	awaiting re-review: new
-Lib/dbm/sqlite3.py	134	148	open	open(filename, /, flag='r', mode=438)	todo	dbmlite-make	awaiting re-review: new
+Lib/dbm/sqlite3.py	29	34	_normalize_uri	_normalize_uri(path)	modelled	dbmlite-make	
+Lib/dbm/sqlite3.py	39	78	_Database.__init__	__init__(self, path, /, *, flag, mode)	modelled	dbmlite-make	
+Lib/dbm/sqlite3.py	80	86	_Database._execute	_execute(self, *args, **kwargs)	modelled	dbmlite-make	
+Lib/dbm/sqlite3.py	88	91	_Database.__len__	__len__(self)	modelled	dbmlite-items	
+Lib/dbm/sqlite3.py	93	98	_Database.__getitem__	__getitem__(self, key)	modelled	dbmlite-items	
+Lib/dbm/sqlite3.py	100	101	_Database.__setitem__	__setitem__(self, key, value)	modelled	dbmlite-items	
+Lib/dbm/sqlite3.py	103	106	_Database.__delitem__	__delitem__(self, key)	modelled	dbmlite-items	
+Lib/dbm/sqlite3.py	108	114	_Database.__iter__	__iter__(self)	modelled	dbmlite-items	
+Lib/dbm/sqlite3.py	116	119	_Database.close	close(self)	modelled	dbmlite-make	
+Lib/dbm/sqlite3.py	121	122	_Database.keys	keys(self)	todo		withdrawn: False for each open database: list() asks the KeysView for its length, so keys() first runs 'SELECT COUNT (key) FROM Dict' by len(self), and an exception of that __len__() comes out; law and English have only the iteration and name no limit.; entries were dbmlite-items
+Lib/dbm/sqlite3.py	124	125	_Database.__enter__	__enter__(self)	modelled	dbmlite-make	
+Lib/dbm/sqlite3.py	127	128	_Database.__exit__	__exit__(self, *args)	modelled	dbmlite-make	
+Lib/dbm/sqlite3.py	130	131	_Database.reorganize	reorganize(self)	modelled	dbmlite-items	
+Lib/dbm/sqlite3.py	134	148	open	open(filename, /, flag='r', mode=438)	modelled	dbmlite-make	

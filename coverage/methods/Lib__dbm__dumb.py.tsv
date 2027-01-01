@@ -1,23 +1,23 @@
 file	line	endline	name	signature	status	entry	note
-Lib/dbm/dumb.py	46	70	_Database.__init__	__init__(self, filebasename, mode, flag='c')	todo	dbmdumb-make	awaiting re-review: new
-Lib/dbm/dumb.py	72	88	_Database._create	_create(self, flag)	todo	dbmdumb-make	awaiting re-review: new
-Lib/dbm/dumb.py	91	107	_Database._update	_update(self, flag)	todo	dbmdumb-make	awaiting re-review: new
-Lib/dbm/dumb.py	112	136	_Database._commit	_commit(self)	todo	dbmdumb-commit	awaiting re-review: new
-Lib/dbm/dumb.py	140	142	_Database._verify_open	_verify_open(self)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	144	152	_Database.__getitem__	__getitem__(self, key)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	158	166	_Database._addval	_addval(self, val)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	172	176	_Database._setval	_setval(self, pos, val)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	181	185	_Database._addkey	_addkey(self, key, pos_and_siz_pair)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	187	214	_Database.__setitem__	__setitem__(self, key, val)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	224	237	_Database.__delitem__	__delitem__(self, key)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	239	243	_Database.keys	keys(self)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	245	247	_Database.items	items(self)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	249	258	_Database.__contains__	__contains__(self, key)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	260	264	_Database.iterkeys	iterkeys(self)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	267	271	_Database.__len__	__len__(self)	todo	dbmdumb-items	awaiting re-review: new
-Lib/dbm/dumb.py	273	277	_Database.close	close(self)	todo	dbmdumb-commit	awaiting re-review: new
-Lib/dbm/dumb.py	281	282	_Database._chmod	_chmod(self, file)	todo	dbmdumb-commit	awaiting re-review: new
-Lib/dbm/dumb.py	284	285	_Database.__enter__	__enter__(self)	todo	dbmdumb-commit	awaiting re-review: new
-Lib/dbm/dumb.py	287	288	_Database.__exit__	__exit__(self, *args)	todo	dbmdumb-commit	awaiting re-review: new
-Lib/dbm/dumb.py	290	316	_Database.reorganize	reorganize(self)	todo	dbmdumb-commit	awaiting re-review: new
-Lib/dbm/dumb.py	320	346	open	open(file, flag='c', mode=438)	todo	dbmdumb-make	awaiting re-review: new
+Lib/dbm/dumb.py	46	70	_Database.__init__	__init__(self, filebasename, mode, flag='c')	modelled	dbmdumb-make	
+Lib/dbm/dumb.py	72	88	_Database._create	_create(self, flag)	modelled	dbmdumb-make	
+Lib/dbm/dumb.py	91	107	_Database._update	_update(self, flag)	modelled	dbmdumb-make	
+Lib/dbm/dumb.py	112	136	_Database._commit	_commit(self)	modelled	dbmdumb-commit	
+Lib/dbm/dumb.py	140	142	_Database._verify_open	_verify_open(self)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	144	152	_Database.__getitem__	__getitem__(self, key)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	158	166	_Database._addval	_addval(self, val)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	172	176	_Database._setval	_setval(self, pos, val)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	181	185	_Database._addkey	_addkey(self, key, pos_and_siz_pair)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	187	214	_Database.__setitem__	__setitem__(self, key, val)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	224	237	_Database.__delitem__	__delitem__(self, key)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	239	243	_Database.keys	keys(self)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	245	247	_Database.items	items(self)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	249	258	_Database.__contains__	__contains__(self, key)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	260	264	_Database.iterkeys	iterkeys(self)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	267	271	_Database.__len__	__len__(self)	modelled	dbmdumb-items	
+Lib/dbm/dumb.py	273	277	_Database.close	close(self)	modelled	dbmdumb-commit	
+Lib/dbm/dumb.py	281	282	_Database._chmod	_chmod(self, file)	modelled	dbmdumb-commit	
+Lib/dbm/dumb.py	284	285	_Database.__enter__	__enter__(self)	modelled	dbmdumb-commit	
+Lib/dbm/dumb.py	287	288	_Database.__exit__	__exit__(self, *args)	modelled	dbmdumb-commit	
+Lib/dbm/dumb.py	290	316	_Database.reorganize	reorganize(self)	modelled	dbmdumb-commit	
+Lib/dbm/dumb.py	320	346	open	open(file, flag='c', mode=438)	modelled	dbmdumb-make	
