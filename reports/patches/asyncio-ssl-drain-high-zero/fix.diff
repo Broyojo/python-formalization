@@ -1,0 +1,49 @@
+diff --git a/Lib/asyncio/sslproto.py b/Lib/asyncio/sslproto.py
+index 643674b..1ef77ed 100644
+--- a/Lib/asyncio/sslproto.py
++++ b/Lib/asyncio/sslproto.py
+@@ -895,7 +895,7 @@ class SSLProtocol(protocols.BufferedProtocol):
+ 
+     def _control_app_writing(self):
+         size = self._get_write_buffer_size()
+-        if size >= self._outgoing_high_water and not self._app_writing_paused:
++        if size > self._outgoing_high_water and not self._app_writing_paused:
+             self._app_writing_paused = True
+             try:
+                 self._app_protocol.pause_writing()
+diff --git a/Lib/test/test_asyncio/test_sslproto.py b/Lib/test/test_asyncio/test_sslproto.py
+index f6d5ac7..c275189 100644
+--- a/Lib/test/test_asyncio/test_sslproto.py
++++ b/Lib/test/test_asyncio/test_sslproto.py
+@@ -157,6 +157,22 @@ class SslProtoHandshakeTests(test_utils.TestCase):
+             # Restore error logging.
+             log.logger.setLevel(log_level)
+ 
++    def test_write_buffer_limit_zero(self):
++        # An empty buffer must not pause writing: nothing would resume it.
++        proto = mock.Mock()
++        ssl_proto = self.ssl_protocol(proto=proto)
++        self.connection_made(
++            ssl_proto,
++            do_handshake=mock.Mock(side_effect=ssl.SSLWantReadError)
++        )
++        transp = ssl_proto._app_transport
++        transp.set_write_buffer_limits(high=0)
++        proto.pause_writing.assert_not_called()
++
++        transp.write(b'data')
++        transp.set_write_buffer_limits(high=0)
++        proto.pause_writing.assert_called_once_with()
++
+     def test_connection_lost(self):
+         # From issue #472.
+         # yield from waiter hang if lost_connection was called.
+diff --git a/Misc/NEWS.d/next/Library/2027-01-01-00-00-00.gh-issue-XXXXXX.Dra1nZ.rst b/Misc/NEWS.d/next/Library/2027-01-01-00-00-00.gh-issue-XXXXXX.Dra1nZ.rst
+new file mode 100644
+index 0000000..d198f61
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2027-01-01-00-00-00.gh-issue-XXXXXX.Dra1nZ.rst
+@@ -0,0 +1,3 @@
++Fix a hang of :meth:`asyncio.StreamWriter.drain` over TLS after
++:meth:`set_write_buffer_limits(high=0) <asyncio.WriteTransport.set_write_buffer_limits>`:
++writing is no longer paused while the buffer is empty.
