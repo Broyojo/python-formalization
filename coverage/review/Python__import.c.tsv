@@ -5,7 +5,7 @@ Python/import.c	313	import_ensure_initialized	FAITHFUL	yes	yes	yes	Look-up of __
 Python/import.c	3761	resolve_name	FAITHFUL	yes	yes	yes	resolvePackageC/resolveTail mirror :3761-3910 check order and messages (NULL and non-dict globals, None package as NULL, string checks, spec.parent compare and DeprecationWarning, ImportWarning fallback, FindChar loop); ResolveNameTwins and the twin refutation with bug importsys-twin-argument-checks exercise it.
 Python/import.c	3981	_PyImport_GetAbsName	FAITHFUL	yes	yes	yes	getAbsName mirrors :3981-3992 (resolve_name for level > 0, else 'Empty module name' for ''); used by the proven except-tail twin theorem.
 Python/import.c	3996	PyImport_ImportModuleLevelObject	FAITHFUL	yes	yes	yes	All branches from the checks of the name to the trimming are fixed in order with their texts, and real calls agree on the ordinary and the failing inputs
-Python/import.c	5592	_imp__set_lazy_attributes_impl	HOLLOW	no	yes	yes	only the _PyImport_DiscardLazyModule half is modelled; _PyImport_ClearLazySubmodule(name, 0), the part that clears or keeps pending lazy submodules, is assumed to return at once by scoping out every lazy import.
+Python/import.c	5592	_imp__set_lazy_attributes_impl	FAITHFUL	yes	yes	yes	Discard, then clear with bind 0, each failure, None as result and the unused modobj are fixed.
 Python/import.c	153	_PyImport_AcquireLock	FAITHFUL	yes	yes	yes	One-call body: exactly one lock of the import lock; nothing, twice and unlock are refuted.
 Python/import.c	159	_PyImport_ReleaseLock	FAITHFUL	yes	yes	yes	One-call body: exactly one unlock of the import lock; nothing, twice and lock are refuted.
 Python/import.c	165	_PyImport_ReInitLock	FAITHFUL	yes	yes	yes	One-field body: only the owner field becomes the current thread.
@@ -95,12 +95,59 @@ Python/import.c	652	_PyState_AddModule	FAITHFUL	yes	yes	yes	Slots, NULL, the fat
 Python/import.c	670	PyState_AddModule	FAITHFUL	yes	yes	yes	Slots, NULL, the fatal errors, the texts and the delegation to the list functions are fixed, and the real function agrees
 Python/import.c	700	PyState_RemoveModule	FAITHFUL	yes	yes	yes	Slots, NULL, the fatal errors, the texts and the delegation to the list functions are fixed, and the real function agrees
 Python/import.c	716	_PyImport_ClearModulesByIndex	FAITHFUL	yes	yes	yes	The mirror follows the C body with its failure paths, and the law fixes the result and the state for all inputs in scope
-Python/import.c	2494	lookup_inittab_entry	FAITHFUL	yes	yes	yes	The mirror and the law follow the body, tables and memory calls with their failures included
-Python/import.c	2639	PyImport_ExtendInittab	HOLLOW	yes	no	yes	An entry holds the text of its name and not the pointer, so a function that copies the name strings passes, and nothing says that the strings are borrowed
-Python/import.c	2684	PyImport_AppendInittab	HOLLOW	yes	no	yes	The name string is borrowed and not copied: a buffer used for two calls gives mod1 twice in python3, which the law and the statement do not tell, and a function that copies the name passes
-Python/import.c	2704	init_builtin_modules_table	FAITHFUL	yes	yes	yes	The mirror and the law follow the body, tables and memory calls with their failures included
-Python/import.c	2722	fini_builtin_modules_table	FAITHFUL	yes	yes	yes	The mirror and the law follow the body, tables and memory calls with their failures included
-Python/import.c	2730	_PyImport_GetBuiltinModuleNames	FAITHFUL	yes	yes	yes	The mirror and the law follow the body, tables and memory calls with their failures included
+Python/import.c	2494	lookup_inittab_entry	FAITHFUL	yes	yes	yes	First entry with the text of the name, with or without initfunc, or NULL; names are now read through their addresses.
+Python/import.c	2639	PyImport_ExtendInittab	FAITHFUL	yes	yes	yes	Mended: a name is an address whose characters stand in the state, the new table keeps the address, and a function that copies the names is refuted.
+Python/import.c	2684	PyImport_AppendInittab	FAITHFUL	yes	yes	yes	Mended: the entry has the caller's pointer, a reused buffer shows in both entries, and a copying function is refuted.
+Python/import.c	2704	init_builtin_modules_table	FAITHFUL	yes	yes	yes	New table with the same entries and pointers, its size, INITTAB and the failure without a change are fixed.
+Python/import.c	2722	fini_builtin_modules_table	FAITHFUL	yes	yes	yes	INITTAB becomes NULL and the old table is the one that is freed.
+Python/import.c	2730	_PyImport_GetBuiltinModuleNames	FAITHFUL	yes	yes	yes	One str for each entry in order, and NULL after each of the three failures.
 Python/import.c	3694	remove_importlib_frames	FAITHFUL	yes	yes	yes	The law fixes which entries of a finite traceback stay, their links, the exception and the -v case, and real imports agree
 Python/import.c	3913	import_find_and_load_with_name	FAITHFUL	yes	yes	yes	The call with its arguments, the probes, the header, the level, the sums and the line of -X importtime are fixed in order, and real runs agree
 Python/import.c	3974	import_find_and_load	FAITHFUL	yes	yes	yes	The call with its arguments, the probes, the header, the level, the sums and the line of -X importtime are fixed in order, and real runs agree
+Python/import.c	50	is_interpreter_isolated	FAITHFUL	yes	yes	yes	The three conditions are fixed by an iff, the debug-only place is named, and leaving out any one condition is refuted.
+Python/import.c	914	_PyImport_ResolveNameWithPackageContext	FAITHFUL	yes	yes	yes	Last '.' split, byte comparison, the pointer itself and the reset only on a match are all fixed, a context without '.' too.
+Python/import.c	927	_PyImport_SwapPackageContext	FAITHFUL	yes	yes	yes	Old pointer returned and new one stored without a copy, NULL included.
+Python/import.c	951	exec_builtin_or_dynamic	FAITHFUL	yes	yes	yes	No module, a module with a state and PyModule_Exec() with its failure are told apart as in the text; 0 for 5, None and a second run seen in python3.
+Python/import.c	1612	check_multi_interp_extensions	FAITHFUL	yes	yes	yes	Sign of the override and the feature flag are fixed by an iff.
+Python/import.c	1629	_PyImport_CheckSubinterpIncompatibleExtensionAllowed	FAITHFUL	yes	yes	yes	Answer, class and text follow the check for the current interpreter, and nothing changes when it is allowed.
+Python/import.c	2506	create_builtin	FAITHFUL	yes	yes	yes	Order of info, newcontext, cache look, cache delete, table look, core module and run is exact with each failure; python3 agrees on sys, an unknown and a non-ASCII name.
+Python/import.c	2600	PyImport_CreateModuleFromInitfunc	FAITHFUL	yes	yes	yes	NULL initfunc, missing name, name that is no str and the call with spec and initfunc agree with the text and with python3.
+Python/import.c	4162	lazy_modules_add	FAITHFUL	yes	yes	yes	Each look, its failure, the readiness by the inline _initializing, the stored module and PySet_Add() follow the text; python3 agrees on None, non-modules, slots and ModuleSpec.
+Python/import.c	4204	ensure_lazy_pending_submodules	FAITHFUL	yes	yes	yes	Dict that is there, new dict that is stored first, and NULL for each failure are fixed.
+Python/import.c	4228	register_lazy_on_parent	FAITHFUL	yes	yes	yes	Every '.' from the last to the first with parent, child, full name, None for a loaded child and set-default for None; the table theorem reads it from real dicts.
+Python/import.c	4276	register_from_lazy_on_parent	FAITHFUL	yes	yes	yes	The look in the module's dict, the joined name, lazy_modules_add() and the registration with None are in order with each failure.
+Python/import.c	4305	_PyImport_ClearLazySubmodule	FAITHFUL	yes	yes	yes	All exits, the cleared and the kept exception, the parent that is being imported and the binding for the exact module type agree with the text and python3.
+Python/import.c	4374	lazy_submodule_matches	FAITHFUL	yes	yes	yes	1 for the same object and else 0, for all pairs.
+Python/import.c	4380	_PyImport_TryLoadLazySubmodule	FAITHFUL	yes	yes	yes	Both values of *recheck_dict, the choice of the import, the clean-up after a failure and the binding of a ready child follow the text exactly.
+Python/import.c	4462	_PyImport_LazyImportModuleLevelObject	FAITHFUL	yes	yes	yes	Checks, filter, fromlist, declaration and registrations are in the order of the text with texts and failures; the TypeError for a list comes from the outside call _PyLazyImport_New() and deserves a sentence.
+Python/import.c	5080	_imp_create_builtin	FAITHFUL	yes	yes	yes	Missing name, wrong type, empty name and the call with NULL as initfunc agree with the text and with python3.
+Python/import.c	5429	_imp_create_dynamic_impl	FAITHFUL	yes	yes	yes	Info, cache, audit event, file, hooks with ex0 before p0 and the close on every later path are exact; python3 shows the same events and errors.
+Python/import.c	5530	_imp_exec_dynamic_impl	FAITHFUL	yes	yes	yes	The same as exec_builtin_or_dynamic() of mod, and _imp itself is not run.
+Python/import.c	5549	_imp_exec_builtin_impl	FAITHFUL	yes	yes	yes	The same as exec_builtin_or_dynamic() of mod, and _imp itself is not run.
+Python/import.c	5635	imp_module_exec	FAITHFUL	yes	yes	yes	Both constants with names and value, the order and each failure are fixed; python3 has 168627794 and default.
+Python/import.c	5671	PyInit__imp	FAITHFUL	yes	yes	yes	Fixed answer: PyModuleDef_Init() of the definition with its name, doc, size, 20 method names and slots, which the test reads from python3.
+Python/import.c	1062	extensions_lock_acquire	FAITHFUL	yes	yes	yes	One call; the law sets the mutex and keeps the rest; waiting for a held mutex is a named limit.
+Python/import.c	1068	extensions_lock_release	FAITHFUL	yes	yes	yes	One call; the law frees the mutex and keeps the rest; that C aborts for a mutex that is not held is a missing sentence only, since every caller holds it.
+Python/import.c	1130	alloc_extensions_cache_value	FAITHFUL	yes	yes	yes	Both branches are pinned: all fields 0 or NULL, or PyErr_NoMemory() and NULL.
+Python/import.c	1149	_get_cached_module_index	FAITHFUL	yes	yes	yes	One field; the law gives exactly m_index.
+Python/import.c	1156	fixup_cached_def	FAITHFUL	yes	yes	yes	m_init and m_index are always written, m_copy only with an m_dict and then as the same object; the law fixes the rest of the state.
+Python/import.c	1192	restore_old_cached_def	FAITHFUL	yes	yes	yes	All three fields of m_base that Python can see are put back, and nothing else changes.
+Python/import.c	1204	del_cached_def	FAITHFUL	yes	yes	yes	Only m_copy becomes NULL; m_init and m_index stay, as in C.
+Python/import.c	1217	init_cached_m_dict	FAITHFUL	yes	yes	yes	NULL, a failed copy (-1, value unchanged) and the copy with the ID of the current interpreter are all pinned.
+Python/import.c	1262	del_cached_m_dict	FAITHFUL	yes	yes	yes	m_dict becomes NULL and every other field stays.
+Python/import.c	1278	get_cached_m_dict	FAITHFUL	yes	yes	yes	Core origin goes to get_core_module_dict(), any other to m_copy of the definition and not to value->m_dict, as in C.
+Python/import.c	1296	del_extensions_cache_value	FAITHFUL	yes	yes	yes	NULL does nothing, else m_copy of the definition goes; the freed memory is a named limit.
+Python/import.c	1307	hashtable_key_from_2_strings	FAITHFUL	yes	yes	yes	Both conversions are always made in order, separator, lengths and the refusal of memory are pinned with the exception that is left.
+Python/import.c	1337	hashtable_hash_str	FAITHFUL	yes	yes	yes	One call; Py_HashBuffer() gets the bytes in front of the NUL.
+Python/import.c	1343	hashtable_compare_str	FAITHFUL	yes	yes	yes	1 for equal bytes and 0 else, so the sign of strcmp() is refuted.
+Python/import.c	1361	hashtable_next_match_def	FAITHFUL	yes	yes	yes	Deleted entry, other definition and match are pinned with the answer and data->matched.
+Python/import.c	1380	_find_cached_def	FAITHFUL	yes	yes	yes	C never stores def in data, and the law says so; the NULL table, which C reads from, is named in the statement.
+Python/import.c	1392	_extensions_cache_init	FAITHFUL	yes	yes	yes	New empty table and 0, or NULL field, PyErr_NoMemory() and -1, both pinned.
+Python/import.c	1410	_extensions_cache_find_unlocked	FAITHFUL	yes	yes	yes	No table, no key, no entry, deleted entry and *p_key are all pinned.
+Python/import.c	1433	_extensions_cache_get	FAITHFUL	yes	yes	yes	Value, missing or deleted entry and failed key are pinned, and the mutex is free afterwards.
+Python/import.c	1453	_extensions_cache_set	FAITHFUL	yes	yes	yes	Old value kept, new or reused entry, each failure with its m_base, and the NULL key (law gives r = none, the crash) are pinned to one answer.
+Python/import.c	1571	_extensions_cache_delete	FAITHFUL	yes	yes	yes	Entry stays with a NULL value, m_copy goes, the other cases change nothing, and the mutex is free afterwards.
+Python/import.c	1600	_extensions_cache_clear_all	HOLLOW	yes	no	yes	The statement says that the others, this function among them, hold the mutex while they work, but import.c:1600-1606 never takes it (the comment there says so); the Lean law is right.
+Python/import.c	1742	get_core_module_dict	FAITHFUL	yes	yes	yes	Identity of path and name and the two texts are pinned with the exact field that is returned.
+Python/import.c	1762	is_core_module	FAITHFUL	yes	yes	yes	1 for the two texts with path and name the same object, else 0.
+Python/import.c	1779	_get_extension_kind	FAITHFUL	yes	yes	yes	All five branches are pinned in the order of C.
