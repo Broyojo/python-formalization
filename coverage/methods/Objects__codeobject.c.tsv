@@ -7,23 +7,23 @@ Objects/codeobject.c	98	108	PyCode_ClearWatcher	PyCode_ClearWatcher(int watcher_
 Objects/codeobject.c	117	137	should_intern_string	should_intern_string(PyObject *o)	modelled	codeparts-should-intern	
 Objects/codeobject.c	147	178	should_immortalize_constant	should_immortalize_constant(PyObject *v)	excluded		platform: the body stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:139-179); the build with the GIL, which the model covers, has no such function
 Objects/codeobject.c	182	197	intern_strings	intern_strings(PyObject *tuple)	modelled	codeparts-intern-names	
-Objects/codeobject.c	203	304	intern_constants	intern_constants(PyObject *tuple, int *modified)	todo		
+Objects/codeobject.c	203	304	intern_constants	intern_constants(PyObject *tuple, int *modified)	todo	codemake-constants	awaiting re-review
 Objects/codeobject.c	310	346	validate_and_copy_tuple	validate_and_copy_tuple(PyObject *tup)	todo	codeparts-copy-names	awaiting re-review (one sentence changed: tp_name; the law is the same)
 Objects/codeobject.c	349	373	init_co_cached	init_co_cached(PyCodeObject *self)	modelled	codenames-cached	
 Objects/codeobject.c	381	386	_Py_set_localsplus_info	_Py_set_localsplus_info(int offset, PyObject *name, _PyLocals_Kind kind, PyObject *names, PyObject *kinds)	modelled	codenames-kinds	
 Objects/codeobject.c	389	421	get_localsplus_counts	get_localsplus_counts(PyObject *names, PyObject *kinds, int *pnlocals, int *pncellvars, int *pnfreevars)	modelled	codenames-kinds	
 Objects/codeobject.c	424	443	get_localsplus_names	get_localsplus_names(PyCodeObject *co, _PyLocals_Kind kind, int num)	modelled	codenames-kinds	
 Objects/codeobject.c	446	501	_PyCode_Validate	_PyCode_Validate(struct _PyCodeConstructor *con)	todo	codeparts-validate	awaiting re-review (one sentence changed: nlocals is no part of the struct; the law is the same)
-Objects/codeobject.c	511	595	init_code	init_code(PyCodeObject *co, struct _PyCodeConstructor *con)	todo		changed-in-3.15:
+Objects/codeobject.c	511	595	init_code	init_code(PyCodeObject *co, struct _PyCodeConstructor *con)	todo	codemake-init	awaiting re-review
 Objects/codeobject.c	598	609	scan_varint	scan_varint(const uint8_t *ptr)	modelled	loctable-numbers	
 Objects/codeobject.c	612	621	scan_signed_varint	scan_signed_varint(const uint8_t *ptr)	modelled	loctable-numbers	
 Objects/codeobject.c	624	643	get_line_delta	get_line_delta(const uint8_t *ptr)	modelled	loctable-numbers	
 Objects/codeobject.c	646	686	remove_column_info	remove_column_info(PyObject *locations)	modelled	loctable-bare	
-Objects/codeobject.c	689	711	intern_code_constants	intern_code_constants(struct _PyCodeConstructor *con)	todo		changed-in-3.15:
-Objects/codeobject.c	716	761	_PyCode_New	_PyCode_New(struct _PyCodeConstructor *con)	todo		
-Objects/codeobject.c	769	920	PyUnstable_Code_NewWithPosOnlyArgs	PyUnstable_Code_NewWithPosOnlyArgs( int argcount, int posonlyargcount, int kwonlyargcount, int nlocals, int stacksize, int flags, PyObject *code, PyObject *consts, PyObject *names, PyObject *varnames, PyObject *freevars, PyObject *cellvars, PyObject *filename, PyObject *name, PyObject *qualname, int firstlineno, PyObject *linetable, PyObject *exceptiontable)	todo		
-Objects/codeobject.c	923	938	PyUnstable_Code_New	PyUnstable_Code_New(int argcount, int kwonlyargcount, int nlocals, int stacksize, int flags, PyObject *code, PyObject *consts, PyObject *names, PyObject *varnames, PyObject *freevars, PyObject *cellvars, PyObject *filename, PyObject *name, PyObject *qualname, int firstlineno, PyObject *linetable, PyObject *exceptiontable)	todo		
-Objects/codeobject.c	958	1012	PyCode_NewEmpty	PyCode_NewEmpty(const char *filename, const char *funcname, int firstlineno)	todo		changed-in-3.15:
+Objects/codeobject.c	689	711	intern_code_constants	intern_code_constants(struct _PyCodeConstructor *con)	todo	codemake-names	awaiting re-review
+Objects/codeobject.c	716	761	_PyCode_New	_PyCode_New(struct _PyCodeConstructor *con)	todo	codemake-new	awaiting re-review
+Objects/codeobject.c	769	920	PyUnstable_Code_NewWithPosOnlyArgs	PyUnstable_Code_NewWithPosOnlyArgs( int argcount, int posonlyargcount, int kwonlyargcount, int nlocals, int stacksize, int flags, PyObject *code, PyObject *consts, PyObject *names, PyObject *varnames, PyObject *freevars, PyObject *cellvars, PyObject *filename, PyObject *name, PyObject *qualname, int firstlineno, PyObject *linetable, PyObject *exceptiontable)	todo	codenew-positional	awaiting re-review
+Objects/codeobject.c	923	938	PyUnstable_Code_New	PyUnstable_Code_New(int argcount, int kwonlyargcount, int nlocals, int stacksize, int flags, PyObject *code, PyObject *consts, PyObject *names, PyObject *varnames, PyObject *freevars, PyObject *cellvars, PyObject *filename, PyObject *name, PyObject *qualname, int firstlineno, PyObject *linetable, PyObject *exceptiontable)	todo	codenew-plain	awaiting re-review
+Objects/codeobject.c	958	1012	PyCode_NewEmpty	PyCode_NewEmpty(const char *filename, const char *funcname, int firstlineno)	todo	codemake-empty	awaiting re-review
 Objects/codeobject.c	1020	1036	PyCode_Addr2Line	PyCode_Addr2Line(PyCodeObject *co, int addrq)	modelled	loctable-address	
 Objects/codeobject.c	1039	1053	_PyCode_SafeAddr2Line	_PyCode_SafeAddr2Line(PyCodeObject *co, int addrq)	modelled	loctable-address	
 Objects/codeobject.c	1056	1064	_PyLineTable_InitAddressRange	_PyLineTable_InitAddressRange(const char *linetable, Py_ssize_t length, int firstlineno, PyCodeAddressRange *range)	modelled	loctable-ranges	
@@ -75,9 +75,9 @@ Objects/codeobject.c	2194	2197	_PyCode_Clear_Executors	_PyCode_Clear_Executors(P
 Objects/codeobject.c	2202	2215	deopt_code	deopt_code(PyCodeObject *code, _Py_CODEUNIT *instructions)	modelled	codebytes-plain	
 Objects/codeobject.c	2218	2243	_PyCode_GetCode	_PyCode_GetCode(PyCodeObject *co)	modelled	codebytes-plain	
 Objects/codeobject.c	2246	2249	PyCode_GetCode	PyCode_GetCode(PyCodeObject *co)	modelled	codebytes-plain	
-Objects/codeobject.c	2288	2371	code_new_impl	code_new_impl(PyTypeObject *type, int argcount, int posonlyargcount, int kwonlyargcount, int nlocals, int stacksize, int flags, PyObject *code, PyObject *consts, PyObject *names, PyObject *varnames, PyObject *filename, PyObject *name, PyObject *qualname, int firstlineno, PyObject *linetable, PyObject *exceptiontable, PyObject *freevars, PyObject *cellvars) /*[clinic end generated code: output=069fa20d299f9dda input=e31da3c41ad8064a]*/	todo		
+Objects/codeobject.c	2288	2371	code_new_impl	code_new_impl(PyTypeObject *type, int argcount, int posonlyargcount, int kwonlyargcount, int nlocals, int stacksize, int flags, PyObject *code, PyObject *consts, PyObject *names, PyObject *varnames, PyObject *filename, PyObject *name, PyObject *qualname, int firstlineno, PyObject *linetable, PyObject *exceptiontable, PyObject *freevars, PyObject *cellvars) /*[clinic end generated code: output=069fa20d299f9dda input=e31da3c41ad8064a]*/	todo	codenew-constructor	awaiting re-review
 Objects/codeobject.c	2374	2395	free_monitoring_data	free_monitoring_data(_PyCoMonitoringData *data)	excluded		no-behaviour: gives up the memory of the tables of sys.monitoring for a code object that is freed (Objects/codeobject.c:2373-2395); nothing else is called or changed
-Objects/codeobject.c	2398	2469	code_dealloc	code_dealloc(PyObject *self)	todo		
+Objects/codeobject.c	2398	2469	code_dealloc	code_dealloc(PyObject *self)	todo	codeend-dealloc	awaiting re-review
 Objects/codeobject.c	2473	2478	code_traverse	code_traverse(PyObject *self, visitproc visit, void *arg)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:2471-2479), not compiled in the build with the GIL
 Objects/codeobject.c	2482	2499	code_repr	code_repr(PyObject *self)	modelled	codekey-repr	
 Objects/codeobject.c	2502	2588	code_richcompare	code_richcompare(PyObject *self, PyObject *other, int op)	modelled	codekey-compare	
@@ -90,7 +90,7 @@ Objects/codeobject.c	2683	2687	code_getcode	code_getcode(PyObject *self, void *c
 Objects/codeobject.c	2701	2711	code_sizeof	code_sizeof(PyObject *self, PyObject *Py_UNUSED(args))	modelled	codewatch-sizeof	
 Objects/codeobject.c	2714	2718	code_linesiterator	code_linesiterator(PyObject *self, PyObject *Py_UNUSED(args))	modelled	loctable-iterators	
 Objects/codeobject.c	2721	2725	code_branchesiterator	code_branchesiterator(PyObject *self, PyObject *Py_UNUSED(args))	modelled	loctable-iterators	
-Objects/codeobject.c	2756	2840	code_replace_impl	code_replace_impl(PyCodeObject *self, int co_argcount, int co_posonlyargcount, int co_kwonlyargcount, int co_nlocals, int co_stacksize, int co_flags, int co_firstlineno, PyObject *co_code, PyObject *co_consts, PyObject *co_names, PyObject *co_varnames, PyObject *co_freevars, PyObject *co_cellvars, PyObject *co_filename, PyObject *co_name, PyObject *co_qualname, PyObject *co_linetable, PyObject *co_exceptiontable) /*[clinic end generated code: output=e75c48a15def18b9 input=e944fdac8b456114]*/	todo		
+Objects/codeobject.c	2756	2840	code_replace_impl	code_replace_impl(PyCodeObject *self, int co_argcount, int co_posonlyargcount, int co_kwonlyargcount, int co_nlocals, int co_stacksize, int co_flags, int co_firstlineno, PyObject *co_code, PyObject *co_consts, PyObject *co_names, PyObject *co_varnames, PyObject *co_freevars, PyObject *co_cellvars, PyObject *co_filename, PyObject *co_name, PyObject *co_qualname, PyObject *co_linetable, PyObject *co_exceptiontable) /*[clinic end generated code: output=e75c48a15def18b9 input=e944fdac8b456114]*/	todo	codenew-replace	awaiting re-review
 Objects/codeobject.c	2854	2862	code__varname_from_oparg_impl	code__varname_from_oparg_impl(PyCodeObject *self, int oparg) /*[clinic end generated code: output=1fd1130413184206 input=6ba7d6df0d566463]*/	modelled	codenames-oparg	
 Objects/codeobject.c	2934	3094	_PyCode_ConstantKey	_PyCode_ConstantKey(PyObject *op)	modelled	codekey-constant	
 Objects/codeobject.c	3098	3127	intern_one_constant	intern_one_constant(PyObject *op)	excluded		platform: stands in #ifdef Py_GIL_DISABLED (Objects/codeobject.c:3096-3252), not compiled in the build with the GIL
