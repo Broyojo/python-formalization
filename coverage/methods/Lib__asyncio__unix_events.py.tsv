@@ -1,15 +1,15 @@
 file	line	endline	name	signature	status	entry	note
-Lib/asyncio/unix_events.py	39	41	_sighandler_noop	_sighandler_noop(signum, frame)	todo		
-Lib/asyncio/unix_events.py	44	51	waitstatus_to_exitcode	waitstatus_to_exitcode(status)	todo		
-Lib/asyncio/unix_events.py	61	68	_UnixSelectorEventLoop.__init__	__init__(self, selector=None)	todo		
-Lib/asyncio/unix_events.py	70	82	_UnixSelectorEventLoop.close	close(self)	todo		
-Lib/asyncio/unix_events.py	84	89	_UnixSelectorEventLoop._process_self_data	_process_self_data(self, data)	todo		
-Lib/asyncio/unix_events.py	91	134	_UnixSelectorEventLoop.add_signal_handler	add_signal_handler(self, sig, callback, *args)	todo		
-Lib/asyncio/unix_events.py	136	144	_UnixSelectorEventLoop._handle_signal	_handle_signal(self, sig)	todo		
-Lib/asyncio/unix_events.py	146	176	_UnixSelectorEventLoop.remove_signal_handler	remove_signal_handler(self, sig)	todo		
-Lib/asyncio/unix_events.py	178	188	_UnixSelectorEventLoop._check_signal	_check_signal(self, sig)	todo		
-Lib/asyncio/unix_events.py	190	192	_UnixSelectorEventLoop._make_read_pipe_transport	_make_read_pipe_transport(self, pipe, protocol, waiter=None, extra=None)	todo		
-Lib/asyncio/unix_events.py	194	196	_UnixSelectorEventLoop._make_write_pipe_transport	_make_write_pipe_transport(self, pipe, protocol, waiter=None, extra=None)	todo		
+Lib/asyncio/unix_events.py	39	41	_sighandler_noop	_sighandler_noop(signum, frame)	todo	aiounix-signals	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	44	51	waitstatus_to_exitcode	waitstatus_to_exitcode(status)	todo	aiounix-loop	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	61	68	_UnixSelectorEventLoop.__init__	__init__(self, selector=None)	todo	aiounix-loop	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	70	82	_UnixSelectorEventLoop.close	close(self)	todo	aiounix-loop	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	84	89	_UnixSelectorEventLoop._process_self_data	_process_self_data(self, data)	todo	aiounix-signals	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	91	134	_UnixSelectorEventLoop.add_signal_handler	add_signal_handler(self, sig, callback, *args)	todo	aiounix-signals	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	136	144	_UnixSelectorEventLoop._handle_signal	_handle_signal(self, sig)	todo	aiounix-signals	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	146	176	_UnixSelectorEventLoop.remove_signal_handler	remove_signal_handler(self, sig)	todo	aiounix-signals	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	178	188	_UnixSelectorEventLoop._check_signal	_check_signal(self, sig)	todo	aiounix-signals	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	190	192	_UnixSelectorEventLoop._make_read_pipe_transport	_make_read_pipe_transport(self, pipe, protocol, waiter=None, extra=None)	todo	aiounix-loop	awaiting re-review: new model of 2027-01-01
+Lib/asyncio/unix_events.py	194	196	_UnixSelectorEventLoop._make_write_pipe_transport	_make_write_pipe_transport(self, pipe, protocol, waiter=None, extra=None)	todo	aiounix-loop	awaiting re-review: new model of 2027-01-01
 Lib/asyncio/unix_events.py	198	218	_UnixSelectorEventLoop._make_subprocess_transport	_make_subprocess_transport(self, protocol, args, shell, stdin, stdout, stderr, bufsize, extra=None, **kwargs)	todo		
 Lib/asyncio/unix_events.py	220	221	_UnixSelectorEventLoop._child_watcher_callback	_child_watcher_callback(self, pid, returncode, transp)	todo		
 Lib/asyncio/unix_events.py	223	271	_UnixSelectorEventLoop.create_unix_connection	create_unix_connection(self, protocol_factory, path=None, *, ssl=None, sock=None, server_hostname=None, ssl_handshake_timeout=None, ssl_shutdown_timeout=None)	todo		
@@ -60,4 +60,4 @@ Lib/asyncio/unix_events.py	932	939	_ThreadedChildWatcher.add_child_handler	add_c
 Lib/asyncio/unix_events.py	941	988	_ThreadedChildWatcher._do_waitpid	_do_waitpid(self, loop, expected_pid, callback, args)	todo		changed-in-3.15:
 Lib/asyncio/unix_events.py	990	992	_ThreadedChildWatcher._reap_and_notify	_reap_and_notify(self, loop, expected_pid, callback, args)	todo		
 Lib/asyncio/unix_events.py	994	1010	_ThreadedChildWatcher._reap	_reap(self, loop, expected_pid)	todo		
-Lib/asyncio/unix_events.py	1012	1021	can_use_pidfd	can_use_pidfd()	todo		
+Lib/asyncio/unix_events.py	1012	1021	can_use_pidfd	can_use_pidfd()	todo	aiounix-loop	awaiting re-review: new model of 2027-01-01
