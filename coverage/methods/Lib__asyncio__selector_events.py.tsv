@@ -9,15 +9,15 @@ Lib/asyncio/selector_events.py	111	117	BaseSelectorEventLoop._close_self_pipe	_c
 Lib/asyncio/selector_events.py	119	125	BaseSelectorEventLoop._make_self_pipe	_make_self_pipe(self)	modelled	aioselect-selfpipe	
 Lib/asyncio/selector_events.py	127	128	BaseSelectorEventLoop._process_self_data	_process_self_data(self, data)	modelled	aioselect-selfpipe	
 Lib/asyncio/selector_events.py	130	140	BaseSelectorEventLoop._read_from_self	_read_from_self(self)	modelled	aioselect-selfpipe	
-Lib/asyncio/selector_events.py	142	158	BaseSelectorEventLoop._write_to_self	_write_to_self(self)	todo	aioselect-selfpipe	awaiting re-review: the English says now that one NUL byte is sent
+Lib/asyncio/selector_events.py	142	158	BaseSelectorEventLoop._write_to_self	_write_to_self(self)	modelled	aioselect-selfpipe	
 Lib/asyncio/selector_events.py	160	166	BaseSelectorEventLoop._start_serving	_start_serving(self, protocol_factory, sock, sslcontext=None, server=None, backlog=100, ssl_handshake_timeout=constants.SSL_HANDSHAKE_TIMEOUT, ssl_shutdown_timeout=constants.SSL_SHUTDOWN_TIMEOUT, context=None)	modelled	aiowire-factories	
 Lib/asyncio/selector_events.py	168	217	BaseSelectorEventLoop._accept_connection	_accept_connection(self, protocol_factory, sock, sslcontext=None, server=None, backlog=100, ssl_handshake_timeout=constants.SSL_HANDSHAKE_TIMEOUT, ssl_shutdown_timeout=constants.SSL_SHUTDOWN_TIMEOUT, context=None)	modelled	aiowire-accept	
 Lib/asyncio/selector_events.py	219	265	BaseSelectorEventLoop._accept_connection2	_accept_connection2(self, protocol_factory, conn, extra, sslcontext=None, server=None, ssl_handshake_timeout=constants.SSL_HANDSHAKE_TIMEOUT, ssl_shutdown_timeout=constants.SSL_SHUTDOWN_TIMEOUT, context=None)	modelled	aiowire-accept	
 Lib/asyncio/selector_events.py	267	279	BaseSelectorEventLoop._ensure_fd_no_transport	_ensure_fd_no_transport(self, fd)	modelled	aioselect-watch	
 Lib/asyncio/selector_events.py	281	294	BaseSelectorEventLoop._add_reader	_add_reader(self, fd, callback, *args, context=None)	modelled	aioselect-watch	
-Lib/asyncio/selector_events.py	296	313	BaseSelectorEventLoop._remove_reader	_remove_reader(self, fd)	todo	aioselect-watch	awaiting re-review: the text of the TypeError for a mask that is no number has &=, as the source
+Lib/asyncio/selector_events.py	296	313	BaseSelectorEventLoop._remove_reader	_remove_reader(self, fd)	modelled	aioselect-watch	
 Lib/asyncio/selector_events.py	315	328	BaseSelectorEventLoop._add_writer	_add_writer(self, fd, callback, *args, context=None)	modelled	aioselect-watch	
-Lib/asyncio/selector_events.py	330	349	BaseSelectorEventLoop._remove_writer	_remove_writer(self, fd)	todo	aioselect-watch	awaiting re-review: the text of the TypeError for a mask that is no number has &=, as the source
+Lib/asyncio/selector_events.py	330	349	BaseSelectorEventLoop._remove_writer	_remove_writer(self, fd)	modelled	aioselect-watch	
 Lib/asyncio/selector_events.py	351	354	BaseSelectorEventLoop.add_reader	add_reader(self, fd, callback, *args)	modelled	aioselect-watch	
 Lib/asyncio/selector_events.py	356	359	BaseSelectorEventLoop.remove_reader	remove_reader(self, fd)	modelled	aioselect-watch	
 Lib/asyncio/selector_events.py	361	364	BaseSelectorEventLoop.add_writer	add_writer(self, fd, callback, *args)	modelled	aioselect-watch	

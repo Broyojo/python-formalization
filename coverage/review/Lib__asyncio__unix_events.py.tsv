@@ -1,0 +1,63 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/unix_events.py	39	_sighandler_noop	FAITHFUL	yes	yes	yes	Constant body: the law gives None for all arguments and an unchanged state.
+Lib/asyncio/unix_events.py	44	waitstatus_to_exitcode	FAITHFUL	yes	yes	yes	The status comes back only for a ValueError, and TypeError and OverflowError go on, as run on 3.15.2.
+Lib/asyncio/unix_events.py	61	_UnixSelectorEventLoop.__init__	FAITHFUL	yes	yes	yes	The base law comes first, then two new dicts, then the watcher that can_use_pidfd() chooses; the short call has its conjunct.
+Lib/asyncio/unix_events.py	70	_UnixSelectorEventLoop.close	FAITHFUL	yes	yes	yes	Both branches of is_finalizing(), the list made before the loop, and text, category and source of the warning agree with the body and a run.
+Lib/asyncio/unix_events.py	84	_UnixSelectorEventLoop._process_self_data	FAITHFUL	yes	yes	yes	Each true member goes to self._handle_signal in order, and zeros are passed over.
+Lib/asyncio/unix_events.py	91	_UnixSelectorEventLoop.add_signal_handler	FAITHFUL	yes	yes	yes	Order of checks, RuntimeError with str(exc), table entry, clean-up after an OSError and EINVAL against the rest agree with the body and a run.
+Lib/asyncio/unix_events.py	136	_UnixSelectorEventLoop._handle_signal	FAITHFUL	yes	yes	yes	The three cases None, cancelled and live are fixed with their calls.
+Lib/asyncio/unix_events.py	146	_UnixSelectorEventLoop.remove_signal_handler	FAITHFUL	yes	yes	yes	False for KeyError only, default_int_handler for 2, SIG_DFL else, EINVAL and the wakeup fd are all fixed.
+Lib/asyncio/unix_events.py	178	_UnixSelectorEventLoop._check_signal	FAITHFUL	yes	yes	yes	Both texts, bool and IntEnum as ints, and the digit limit in the text agree with a run.
+Lib/asyncio/unix_events.py	190	_UnixSelectorEventLoop._make_read_pipe_transport	FAITHFUL	yes	yes	yes	The class and its five arguments are fixed, with the defaults of the short call.
+Lib/asyncio/unix_events.py	194	_UnixSelectorEventLoop._make_write_pipe_transport	FAITHFUL	yes	yes	yes	The class and its five arguments are fixed, with the defaults of the short call.
+Lib/asyncio/unix_events.py	223	_UnixSelectorEventLoop.create_unix_connection	FAITHFUL	yes	yes	yes	All checks with text and order, the close after any exception of setblocking or sock_connect, and the pair agree with the body and a run.
+Lib/asyncio/unix_events.py	273	_UnixSelectorEventLoop.create_unix_server	FAITHFUL	yes	yes	yes	Checks, stale file, abstract names, bind errors, inode table, Server arguments and the sleep agree with the body and a run; from None is not in the law (note).
+Lib/asyncio/unix_events.py	355	_UnixSelectorEventLoop._sock_sendfile_native	FAITHFUL	yes	yes	yes	The three refusals, the block size, 0 for nothing to send and the call of the impl agree with the body and a run.
+Lib/asyncio/unix_events.py	378	_UnixSelectorEventLoop._sock_sendfile_native_impl	FAITHFUL	yes	yes	yes	Each branch and argument, the cut block size and the swapped ConnectionError are fixed; its __cause__ is not (note, covered by the limit that an exception is its classes and text).
+Lib/asyncio/unix_events.py	451	_UnixSelectorEventLoop._sock_sendfile_update_filepos	FAITHFUL	yes	yes	yes	One os.lseek(fileno, offset, 0), and None.
+Lib/asyncio/unix_events.py	455	_UnixSelectorEventLoop._sock_add_cancellation_callback	FAITHFUL	yes	yes	yes	The callback is registered with what it holds on to, and its own body has its own law.
+Lib/asyncio/unix_events.py	463	_UnixSelectorEventLoop._stop_serving	FAITHFUL	yes	yes	yes	Name before closing, entry taken out, inode check, and dropped and logged errors agree with the body and a run; one secondary citation is wrong (note).
+Lib/asyncio/unix_events.py	1012	can_use_pidfd	FAITHFUL	yes	yes	yes	hasattr, getpid, pidfd_open(pid, 0) and close are in order, and only an OSError gives False.
+Lib/asyncio/unix_events.py	198	_UnixSelectorEventLoop._make_subprocess_transport	FAITHFUL	yes	yes	yes	Watcher, waiter, constructor, add_child_handler, await and the close/shield/_wait path for all but SystemExit and KeyboardInterrupt match the body; the duplicate waiter text was seen on 3.15.2.
+Lib/asyncio/unix_events.py	220	_UnixSelectorEventLoop._child_watcher_callback	FAITHFUL	yes	yes	yes	One call transp._process_exited(returncode), None; easy body, exact.
+Lib/asyncio/unix_events.py	489	_UnixReadPipeTransport.__init__	FAITHFUL	yes	yes	yes	Order of fields, three stat tests, refusal with three None and no close, set_blocking and the three call_soon calls match; the short call has its conjunct.
+Lib/asyncio/unix_events.py	519	_UnixReadPipeTransport._add_reader	FAITHFUL	yes	yes	yes	is_reading() is asked first, then loop._add_reader(fd, callback); exact.
+Lib/asyncio/unix_events.py	524	_UnixReadPipeTransport.is_reading	FAITHFUL	yes	yes	yes	Short-circuit over _paused and _closing with a bool answer; exact.
+Lib/asyncio/unix_events.py	527	_UnixReadPipeTransport.__repr__	FAITHFUL	yes	yes	yes	All states (closed twice, closing, fd, polling or idle, open) match; polling, idle and closed were seen on 3.15.2.
+Lib/asyncio/unix_events.py	548	_UnixReadPipeTransport._read_ready	FAITHFUL	yes	yes	yes	Data, end of file with its two planned calls, blocked reads, other OSErrors and passing exceptions are each fixed by the log.
+Lib/asyncio/unix_events.py	566	_UnixReadPipeTransport.pause_reading	FAITHFUL	yes	yes	yes	Guard, flag, _remove_reader and debug line in the order of the body.
+Lib/asyncio/unix_events.py	574	_UnixReadPipeTransport.resume_reading	FAITHFUL	yes	yes	yes	Both guards, flag, _add_reader and debug line in the order of the body.
+Lib/asyncio/unix_events.py	582	_UnixReadPipeTransport.set_protocol	FAITHFUL	yes	yes	yes	One store, None; easy body, exact.
+Lib/asyncio/unix_events.py	585	_UnixReadPipeTransport.get_protocol	FAITHFUL	yes	yes	yes	One field, no change; easy body, exact.
+Lib/asyncio/unix_events.py	588	_UnixReadPipeTransport.is_closing	FAITHFUL	yes	yes	yes	One field, no change; easy body, exact.
+Lib/asyncio/unix_events.py	591	_UnixReadPipeTransport.close	FAITHFUL	yes	yes	yes	self._close(None) only when _closing is false; a second close does nothing.
+Lib/asyncio/unix_events.py	595	_UnixReadPipeTransport.__del__	FAITHFUL	yes	yes	yes	Warning text, category, source and the close behind it match, with the default and a given _warn; seen on 3.15.2.
+Lib/asyncio/unix_events.py	600	_UnixReadPipeTransport._fatal_error	FAITHFUL	yes	yes	yes	EIO is a debug line only, all else goes to the handler with the exact dict, then _close(exc); the limit to exceptions is named and allowed.
+Lib/asyncio/unix_events.py	614	_UnixReadPipeTransport._close	FAITHFUL	yes	yes	yes	Flag, _remove_reader and the planned _call_connection_lost(exc) match.
+Lib/asyncio/unix_events.py	619	_UnixReadPipeTransport._call_connection_lost	FAITHFUL	yes	yes	yes	try/finally with close, three None, and both kinds of exception match.
+Lib/asyncio/unix_events.py	632	_UnixWritePipeTransport.__init__	FAITHFUL	yes	yes	yes	Flow control init, fields, stat tests and the platform test for the reader (aix, named FIFOs, sockets) match.
+Lib/asyncio/unix_events.py	682	_UnixWritePipeTransport.__repr__	FAITHFUL	yes	yes	yes	As for reading, with EVENT_WRITE and bufsize only when a selector is asked; seen on 3.15.2.
+Lib/asyncio/unix_events.py	706	_UnixWritePipeTransport.get_write_buffer_size	FAITHFUL	yes	yes	yes	len(_buffer); easy body, exact.
+Lib/asyncio/unix_events.py	709	_UnixWritePipeTransport._read_ready	FAITHFUL	yes	yes	yes	Debug line, then _close(BrokenPipeError()) or _close() by the buffer; seen on 3.15.2.
+Lib/asyncio/unix_events.py	718	_UnixWritePipeTransport.write	FAITHFUL	yes	yes	yes	Assertion, memoryview, empty data, late writes with count and warning, whole, partial, blocked and failed writes match; wide items are told.
+Lib/asyncio/unix_events.py	753	_UnixWritePipeTransport._write_ready	FAITHFUL	yes	yes	yes	Whole, partial, blocked and failed writes and the immediate loss while closing match, in order.
+Lib/asyncio/unix_events.py	781	_UnixWritePipeTransport.can_write_eof	FAITHFUL	yes	yes	yes	Constant True; the entry says that it is constant; easy body.
+Lib/asyncio/unix_events.py	784	_UnixWritePipeTransport.write_eof	FAITHFUL	yes	yes	yes	Guard, bare assertion, flag and the planned loss only for an empty buffer match.
+Lib/asyncio/unix_events.py	793	_UnixWritePipeTransport.set_protocol	FAITHFUL	yes	yes	yes	One store, None; easy body, exact.
+Lib/asyncio/unix_events.py	796	_UnixWritePipeTransport.get_protocol	FAITHFUL	yes	yes	yes	One field, no change; easy body, exact.
+Lib/asyncio/unix_events.py	799	_UnixWritePipeTransport.is_closing	FAITHFUL	yes	yes	yes	One field, no change; easy body, exact.
+Lib/asyncio/unix_events.py	802	_UnixWritePipeTransport.close	FAITHFUL	yes	yes	yes	write_eof() only for a pipe that is there and not closing.
+Lib/asyncio/unix_events.py	807	_UnixWritePipeTransport.__del__	FAITHFUL	yes	yes	yes	Same body and same law as the read transport.
+Lib/asyncio/unix_events.py	812	_UnixWritePipeTransport.abort	FAITHFUL	yes	yes	yes	self._close(None); easy body, exact.
+Lib/asyncio/unix_events.py	815	_UnixWritePipeTransport._fatal_error	FAITHFUL	yes	yes	yes	Each OSError is a debug line only, all else goes to the handler, then _close(exc); the limit to exceptions is allowed.
+Lib/asyncio/unix_events.py	829	_UnixWritePipeTransport._close	FAITHFUL	yes	yes	yes	Flag, writer removed only with a full buffer, clear, reader removed, planned loss; default None has its conjunct.
+Lib/asyncio/unix_events.py	837	_UnixWritePipeTransport._call_connection_lost	FAITHFUL	yes	yes	yes	Same body and same law as the read transport.
+Lib/asyncio/unix_events.py	849	_UnixSubprocessTransport._start	FAITHFUL	yes	yes	yes	Arguments of Popen, the AIX socket pair with its closings on failure and the file made of it match.
+Lib/asyncio/unix_events.py	883	_PidfdChildWatcher.add_child_handler	FAITHFUL	yes	yes	yes	Running loop, pidfd_open and _add_reader with all arguments match.
+Lib/asyncio/unix_events.py	888	_PidfdChildWatcher._do_wait	FAITHFUL	yes	yes	yes	Reader removed, waitpid, 255 with its two-space text, os.close in each case, then the callback; matches.
+Lib/asyncio/unix_events.py	920	_ThreadedChildWatcher.__init__	FAITHFUL	yes	yes	yes	count(0) and a new empty dict; easy body, exact.
+Lib/asyncio/unix_events.py	924	_ThreadedChildWatcher.__del__	FAITHFUL	yes	yes	yes	All threads are asked, and the text, category and source of the warning match.
+Lib/asyncio/unix_events.py	932	_ThreadedChildWatcher.add_child_handler	FAITHFUL	yes	yes	yes	Target, name, args, daemon, the store before start() match.
+Lib/asyncio/unix_events.py	941	_ThreadedChildWatcher._do_waitpid	FAITHFUL	yes	yes	yes	Assertion, waitid loop with its flags, closed loop, RuntimeError, the path without waitid and the pop at the end match.
+Lib/asyncio/unix_events.py	990	_ThreadedChildWatcher._reap_and_notify	FAITHFUL	yes	yes	yes	_reap, then callback(pid, code, *args); exact.
+Lib/asyncio/unix_events.py	994	_ThreadedChildWatcher._reap	FAITHFUL	yes	yes	yes	waitpid, 255 with its warning, exit code and debug line match; 255 was seen on 3.15.2.
