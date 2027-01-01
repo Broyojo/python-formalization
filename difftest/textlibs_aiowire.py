@@ -16,7 +16,7 @@ from textlibs_aioselect import A, B, C, CANCEL, EXIT, F, L, N, NS, Patch, Q, T, 
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
-NOW, CLASSES = [None], {}
+NOW, CLASSES, ERRNO = [None], {}, [r_(24, 24, 23, 105, 12, 13, 9, None)]
 
 
 def E(c):
@@ -24,7 +24,7 @@ def E(c):
     if not (isinstance(c, type) and issubclass(c, OSError)) or c in CLASSES.values():
         return c
     if c not in CLASSES:
-        CLASSES[c] = type(c.__name__, (c,), {"errno": property(lambda self: NOW[0].call("errno", (self,), {}, r_(24, 24, 23, 105, 12, 13, 9, None), []))})
+        CLASSES[c] = type(c.__name__, (c,), {"errno": property(lambda self: NOW[0].call("errno", (self,), {}, ERRNO[0], []))})
     return CLASSES[c]
 
 
