@@ -67,14 +67,14 @@ Objects/codeobject.c	1952	2013	_PyCode_SetUnboundVarCounts	_PyCode_SetUnboundVar
 Objects/codeobject.c	2017	2033	_PyCode_CheckNoInternalState	_PyCode_CheckNoInternalState(PyCodeObject *co, const char **p_errmsg)	todo		
 Objects/codeobject.c	2036	2061	_PyCode_CheckNoExternalState	_PyCode_CheckNoExternalState(PyCodeObject *co, _PyCode_var_counts_t *counts, const char **p_errmsg)	todo		
 Objects/codeobject.c	2064	2094	_PyCode_VerifyStateless	_PyCode_VerifyStateless(PyThreadState *tstate, PyCodeObject *co, PyObject *globalnames, PyObject *globalsns, PyObject *builtinsns)	todo		
-Objects/codeobject.c	2098	2121	_PyCode_CheckPureFunction	_PyCode_CheckPureFunction(PyCodeObject *co, const char **p_errmsg)	todo		
-Objects/codeobject.c	2127	2164	code_returns_only_none	code_returns_only_none(PyCodeObject *co)	todo		changed-in-3.15:
-Objects/codeobject.c	2167	2174	_PyCode_ReturnsOnlyNone	_PyCode_ReturnsOnlyNone(PyCodeObject *co)	todo		
-Objects/codeobject.c	2180	2191	clear_executors	clear_executors(PyCodeObject *co)	todo		
-Objects/codeobject.c	2194	2197	_PyCode_Clear_Executors	_PyCode_Clear_Executors(PyCodeObject *code)	todo		
-Objects/codeobject.c	2202	2215	deopt_code	deopt_code(PyCodeObject *code, _Py_CODEUNIT *instructions)	todo		
-Objects/codeobject.c	2218	2243	_PyCode_GetCode	_PyCode_GetCode(PyCodeObject *co)	todo		
-Objects/codeobject.c	2246	2249	PyCode_GetCode	PyCode_GetCode(PyCodeObject *co)	todo		
+Objects/codeobject.c	2098	2121	_PyCode_CheckPureFunction	_PyCode_CheckPureFunction(PyCodeObject *co, const char **p_errmsg)	todo	codebytes-pure	awaiting re-review
+Objects/codeobject.c	2127	2164	code_returns_only_none	code_returns_only_none(PyCodeObject *co)	todo	codebytes-only-none	awaiting re-review
+Objects/codeobject.c	2167	2174	_PyCode_ReturnsOnlyNone	_PyCode_ReturnsOnlyNone(PyCodeObject *co)	todo	codebytes-only-none	awaiting re-review
+Objects/codeobject.c	2180	2191	clear_executors	clear_executors(PyCodeObject *co)	excluded		platform: the body stands in #ifdef _Py_TIER2 (Objects/codeobject.c:2177-2199); only a build with --enable-experimental-jit has it, and the build that the model covers has not
+Objects/codeobject.c	2194	2197	_PyCode_Clear_Executors	_PyCode_Clear_Executors(PyCodeObject *code)	excluded		platform: the body stands in #ifdef _Py_TIER2 (Objects/codeobject.c:2177-2199); only a build with --enable-experimental-jit has it, and the build that the model covers has not
+Objects/codeobject.c	2202	2215	deopt_code	deopt_code(PyCodeObject *code, _Py_CODEUNIT *instructions)	todo	codebytes-plain	awaiting re-review
+Objects/codeobject.c	2218	2243	_PyCode_GetCode	_PyCode_GetCode(PyCodeObject *co)	todo	codebytes-plain	awaiting re-review
+Objects/codeobject.c	2246	2249	PyCode_GetCode	PyCode_GetCode(PyCodeObject *co)	todo	codebytes-plain	awaiting re-review
 Objects/codeobject.c	2288	2371	code_new_impl	code_new_impl(PyTypeObject *type, int argcount, int posonlyargcount, int kwonlyargcount, int nlocals, int stacksize, int flags, PyObject *code, PyObject *consts, PyObject *names, PyObject *varnames, PyObject *filename, PyObject *name, PyObject *qualname, int firstlineno, PyObject *linetable, PyObject *exceptiontable, PyObject *freevars, PyObject *cellvars) /*[clinic end generated code: output=069fa20d299f9dda input=e31da3c41ad8064a]*/	todo		
 Objects/codeobject.c	2374	2395	free_monitoring_data	free_monitoring_data(_PyCoMonitoringData *data)	todo		
 Objects/codeobject.c	2398	2469	code_dealloc	code_dealloc(PyObject *self)	todo		
@@ -85,8 +85,8 @@ Objects/codeobject.c	2591	2629	code_hash	code_hash(PyObject *self)	modelled	code
 Objects/codeobject.c	2654	2658	code_getvarnames	code_getvarnames(PyObject *self, void *closure)	todo	codenames-cached	awaiting re-review
 Objects/codeobject.c	2661	2665	code_getcellvars	code_getcellvars(PyObject *self, void *closure)	todo	codenames-cached	awaiting re-review
 Objects/codeobject.c	2668	2672	code_getfreevars	code_getfreevars(PyObject *self, void *closure)	todo	codenames-cached	awaiting re-review
-Objects/codeobject.c	2675	2680	code_getcodeadaptive	code_getcodeadaptive(PyObject *self, void *closure)	todo		
-Objects/codeobject.c	2683	2687	code_getcode	code_getcode(PyObject *self, void *closure)	todo		
+Objects/codeobject.c	2675	2680	code_getcodeadaptive	code_getcodeadaptive(PyObject *self, void *closure)	todo	codebytes-adaptive	awaiting re-review
+Objects/codeobject.c	2683	2687	code_getcode	code_getcode(PyObject *self, void *closure)	todo	codebytes-plain	awaiting re-review
 Objects/codeobject.c	2701	2711	code_sizeof	code_sizeof(PyObject *self, PyObject *Py_UNUSED(args))	modelled	codewatch-sizeof	
 Objects/codeobject.c	2714	2718	code_linesiterator	code_linesiterator(PyObject *self, PyObject *Py_UNUSED(args))	modelled	loctable-iterators	
 Objects/codeobject.c	2721	2725	code_branchesiterator	code_branchesiterator(PyObject *self, PyObject *Py_UNUSED(args))	modelled	loctable-iterators	
