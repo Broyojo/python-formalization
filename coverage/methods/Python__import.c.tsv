@@ -112,9 +112,9 @@ Python/import.c	3199	3245	find_frozen	find_frozen(PyObject *nameobj, struct froz
 Python/import.c	3248	3266	unmarshal_frozen_code	unmarshal_frozen_code(PyInterpreterState *interp, struct frozen_info *info)	modelled	impfrozen-find	
 Python/import.c	3275	3348	PyImport_ImportFrozenModuleObject	PyImport_ImportFrozenModuleObject(PyObject *name)	modelled	impexec-frozen	
 Python/import.c	3351	3361	PyImport_ImportFrozenModule	PyImport_ImportFrozenModule(const char *name)	modelled	impexec-frozen	
-Python/import.c	3373	3413	bootstrap_imp	bootstrap_imp(PyThreadState *tstate)	todo		changed-in-3.15:
-Python/import.c	3427	3472	init_importlib	init_importlib(PyThreadState *tstate, PyObject *sysmod)	todo		
-Python/import.c	3476	3486	init_importlib_external	init_importlib_external(PyInterpreterState *interp)	todo		
+Python/import.c	3373	3413	bootstrap_imp	bootstrap_imp(PyThreadState *tstate)	todo	implife-core	awaiting re-review: claimed in next44
+Python/import.c	3427	3472	init_importlib	init_importlib(PyThreadState *tstate, PyObject *sysmod)	todo	implife-core	awaiting re-review: claimed in next44
+Python/import.c	3476	3486	init_importlib_external	init_importlib_external(PyInterpreterState *interp)	todo	implife-external	awaiting re-review: claimed in next44
 Python/import.c	3489	3493	_PyImport_GetImportlibLoader	_PyImport_GetImportlibLoader(PyInterpreterState *interp, const char *loader_name)	modelled	impexec-importlib	
 Python/import.c	3496	3508	_PyImport_GetImportlibExternalLoader	_PyImport_GetImportlibExternalLoader(PyInterpreterState *interp, const char *loader_name)	modelled	impexec-importlib	
 Python/import.c	3511	3523	_PyImport_BlessMyLoader	_PyImport_BlessMyLoader(PyInterpreterState *interp, PyObject *module_globals)	modelled	impexec-importlib	
@@ -143,16 +143,16 @@ Python/import.c	4462	4583	_PyImport_LazyImportModuleLevelObject	_PyImport_LazyIm
 Python/import.c	4586	4597	PyImport_ImportModuleLevel	PyImport_ImportModuleLevel(const char *name, PyObject *globals, PyObject *locals, PyObject *fromlist, int level)	modelled	impcall-import	
 Python/import.c	4604	4622	PyImport_ReloadModule	PyImport_ReloadModule(PyObject *m)	modelled	impcall-attr	
 Python/import.c	4635	4706	PyImport_Import	PyImport_Import(PyObject *module_name)	modelled	impcall-import	
-Python/import.c	4714	4723	_PyImport_Init	_PyImport_Init(void)	todo		
-Python/import.c	4726	4735	_PyImport_Fini	_PyImport_Fini(void)	todo		
-Python/import.c	4738	4746	_PyImport_Fini2	_PyImport_Fini2(void)	todo		
-Python/import.c	4754	4767	_PyImport_InitCore	_PyImport_InitCore(PyThreadState *tstate, PyObject *sysmod, int importlib)	todo		
-Python/import.c	4774	4779	_PyImport_IsInitialized	_PyImport_IsInitialized(PyInterpreterState *interp)	todo		
-Python/import.c	4783	4795	_PyImport_ClearCore	_PyImport_ClearCore(PyInterpreterState *interp)	todo		changed-in-3.15:
-Python/import.c	4798	4815	_PyImport_FiniCore	_PyImport_FiniCore(PyInterpreterState *interp)	todo		
-Python/import.c	4823	4856	init_zipimport	init_zipimport(PyThreadState *tstate, int verbose)	todo		changed-in-3.15:
-Python/import.c	4859	4876	_PyImport_InitExternal	_PyImport_InitExternal(PyThreadState *tstate)	todo		
-Python/import.c	4879	4893	_PyImport_FiniExternal	_PyImport_FiniExternal(PyInterpreterState *interp)	todo		
+Python/import.c	4714	4723	_PyImport_Init	_PyImport_Init(void)	todo	implife-runtime	awaiting re-review: claimed in next44
+Python/import.c	4726	4735	_PyImport_Fini	_PyImport_Fini(void)	todo	implife-runtime	awaiting re-review: claimed in next44
+Python/import.c	4738	4746	_PyImport_Fini2	_PyImport_Fini2(void)	todo	implife-runtime	awaiting re-review: claimed in next44
+Python/import.c	4754	4767	_PyImport_InitCore	_PyImport_InitCore(PyThreadState *tstate, PyObject *sysmod, int importlib)	todo	implife-core	awaiting re-review: claimed in next44
+Python/import.c	4774	4779	_PyImport_IsInitialized	_PyImport_IsInitialized(PyInterpreterState *interp)	todo	implife-end	awaiting re-review: claimed in next44
+Python/import.c	4783	4795	_PyImport_ClearCore	_PyImport_ClearCore(PyInterpreterState *interp)	todo	implife-end	awaiting re-review: claimed in next44
+Python/import.c	4798	4815	_PyImport_FiniCore	_PyImport_FiniCore(PyInterpreterState *interp)	todo	implife-end	awaiting re-review: claimed in next44
+Python/import.c	4823	4856	init_zipimport	init_zipimport(PyThreadState *tstate, int verbose)	todo	implife-external	awaiting re-review: claimed in next44
+Python/import.c	4859	4876	_PyImport_InitExternal	_PyImport_InitExternal(PyThreadState *tstate)	todo	implife-external	awaiting re-review: claimed in next44
+Python/import.c	4879	4893	_PyImport_FiniExternal	_PyImport_FiniExternal(PyInterpreterState *interp)	todo	implife-end	awaiting re-review: claimed in next44
 Python/import.c	4901	4910	PyImport_ImportModuleAttr	PyImport_ImportModuleAttr(PyObject *modname, PyObject *attrname)	modelled	impcall-attr	
 Python/import.c	4913	4928	PyImport_ImportModuleAttrString	PyImport_ImportModuleAttrString(const char *modname, const char *attrname)	modelled	impcall-attr	
 Python/import.c	4931	4951	PyImport_SetLazyImportsFilter	PyImport_SetLazyImportsFilter(PyObject *filter)	modelled	impstate-lazy	
