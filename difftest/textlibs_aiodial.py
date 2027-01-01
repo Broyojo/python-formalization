@@ -18,10 +18,12 @@ from textlibs_aioconn import A, Aw, B, BAD, C, CANCEL, EXIT, F, Kls, M, Named, N
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"bind": .4, "os.stat": .4, "close": .4, "os.remove": .3}
 L = M.BaseEventLoop
 E = S.error
 OSE = E(OSError)
 FNF = E(FileNotFoundError)
+C.World.dress = staticmethod(lambda c: c if isinstance(c, S.Made) else E(c))
 for l in (U.P.EXC, U.ERR):
     l[:] = [e if isinstance(e, S.Made) else E(e) for e in l]
 

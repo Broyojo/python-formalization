@@ -84,4 +84,4 @@ Lib/asyncio/selector_events.py	1251	1261	_SelectorDatagramTransport.__init__	__i
 Lib/asyncio/selector_events.py	1263	1264	_SelectorDatagramTransport.get_write_buffer_size	get_write_buffer_size(self)	modelled	aiowire-datagram	
 Lib/asyncio/selector_events.py	1266	1280	_SelectorDatagramTransport._read_ready	_read_ready(self)	modelled	aiowire-datagram	
 Lib/asyncio/selector_events.py	1282	1322	_SelectorDatagramTransport.sendto	sendto(self, data, addr=None)	modelled	aiowire-datagram	
-Lib/asyncio/selector_events.py	1324	1351	_SelectorDatagramTransport._sendto_ready	_sendto_ready(self)	modelled	aiowire-datagram	
+Lib/asyncio/selector_events.py	1324	1351	_SelectorDatagramTransport._sendto_ready	_sendto_ready(self)	todo	aiowire-datagram	awaiting re-review: `_buffer_size += ...` in the except clause has the handled exception in the log

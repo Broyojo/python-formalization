@@ -59,12 +59,12 @@ def xsShake (a : V × Option V) : L V := do let b := dflt a.2 (.bool false); let
 def XsShake (a : V × Option V) (w : World) (s : S) (y : R V) : Prop := ∀ b, Arg a.2 (.bool false) b → MethK a.1 "_check_connected" [] [] w s y fun _ s => MethK a.1 "gettimeout" [] [] w s y fun t s => Caught (fun z' : R V => Behind (XsTry a.1 b t w s) z' fun r s => z' = (.ok (r), s)) ["BaseException"] y (fun e s => MethK a.1 "settimeout" [t] (handling e) w s y fun _ s => y = (.error e, s)) (fun _v s => MethK a.1 "settimeout" [t] [] w s y fun _ s => y = (.ok (.none), s))
 theorem xsShake_iff {a w s y} : XsShake a w s y ↔ Gives (xsShake a) w s y := by
   unfold XsShake xsShake; exact (one_iff fun _ => arg_iff).trans (step_iff (fun _ h => methK_iff' h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => caught_iff (fun _ => behind_iff (fun _ => xsTry_iff) fun _ _ => gives_pure) (fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_raise) (fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure))
-/-- `if not rc: ...; return rc` (:1454-1458) -/
+/-- `if not rc: ...; return rc` (:1455-1459) -/
 def xsDone (o rc : V) : L V := do let b ← lift (truthM rc); let _ ← whenL (!b) (do let _ ← sets o "_connected" (.bool true); let h ← flagL o "do_handshake_on_connect"; whenL h (do let _ ← me o "do_handshake" [] []; return ())); return rc
 def XsDone (o rc : V) (w : World) (s : S) (y : R V) : Prop := Truth rc w s y fun b s => Behind (WhenL (!b) (fun s z' => Put o "_connected" (.bool true) w s z' fun s => Behind (FlagL o "do_handshake_on_connect" w s) z' fun h s => WhenL h (fun s z' => MethK o "do_handshake" [] [] w s z' fun _ s => z' = (.ok (()), s)) s z') s) y fun _ s => y = (.ok (rc), s)
 theorem xsDone_iff {o rc w s y} : XsDone o rc w s y ↔ Gives (xsDone o rc) w s y := by
   unfold XsDone xsDone; exact step_iff (fun _ h => truth_iff h) fun _ _ => behind_iff (fun _ => whenL_iff fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => behind_iff (fun _ => flagL_iff) fun _ _ => whenL_iff fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure) fun _ _ => gives_pure
-/-- The body of the try of _real_connect() (:1447-1458) -/
+/-- The body of the try of _real_connect() (:1450-1459) -/
 def xsDial (o t : V) (ex : Bool) : L V := do if ex = true then do let rc ← fn "socket.connect_ex" [o,t] []; xsDone o rc else do let _ ← fn "socket.connect" [o,t] []; xsDone o .none
 def XsDial (o t : V) (ex : Bool) (w : World) (s : S) (y : R V) : Prop := (ex = true → On (w.ask "socket.connect_ex" [o,t] s []) y fun rc s => XsDone o rc w s y) ∧ (¬ex = true → On (w.ask "socket.connect" [o,t] s []) y fun _ s => XsDone o .none w s y)
 theorem xsDial_iff {o t ex w s y} : XsDial o t ex w s y ↔ Gives (xsDial o t ex) w s y := by
@@ -149,19 +149,19 @@ structure TlsFileBy where
   file : V
   offset : Option V
   count : Option V
-/-- self._sendfile_use_send(file, offset, count) -/
-def xsByHand (o : V) (l : List V) : L V := me o "_sendfile_use_send" l [] >>= fun v => return v
-def XsByHand (o : V) (l : List V) (w : World) (s : S) (y : R V) : Prop := MethK o "_sendfile_use_send" l [] w s y fun v s => y = (.ok (v), s)
-theorem xsByHand_iff {o l w s y} : XsByHand o l w s y ↔ Gives (xsByHand o l) w s y := by
+/-- self._sendfile_use_send(file, offset, count); k tells of the exception that is handled at the call. -/
+def xsByHand (o : V) (l : List V) (k : Names) : L V := me o "_sendfile_use_send" l k >>= fun v => return v
+def XsByHand (o : V) (l : List V) (k : Names) (w : World) (s : S) (y : R V) : Prop := MethK o "_sendfile_use_send" l k w s y fun v s => y = (.ok (v), s)
+theorem xsByHand_iff {o l k w s y} : XsByHand o l k w s y ↔ Gives (xsByHand o l k) w s y := by
   unfold XsByHand xsByHand; exact step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure
-/-- The sending without a copy (:1333-1338) -/
-def xsKernel (o g : V) (l : List V) : L V := do match ← tryL (α := V) (me o "_sendfile_zerocopy" (g :: cls "_GiveupOnSSLSendfile" :: l) [] >>= fun v => return v) ["_GiveupOnSSLSendfile"] with | .inl _e => (xsByHand o l) | .inr v => (return v)
-def XsKernel (o g : V) (l : List V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => MethK o "_sendfile_zerocopy" (g :: cls "_GiveupOnSSLSendfile" :: l) [] w s z' fun v s => z' = (.ok (v), s)) ["_GiveupOnSSLSendfile"] y (fun _e s => XsByHand o l w s y) (fun v s => y = (.ok (v), s))
+/-- The sending without a copy (:1333-1338); what comes after the giving up is done in the except clause. -/
+def xsKernel (o g : V) (l : List V) : L V := do match ← tryL (α := V) (me o "_sendfile_zerocopy" (g :: cls "_GiveupOnSSLSendfile" :: l) [] >>= fun v => return v) ["_GiveupOnSSLSendfile"] with | .inl e => (xsByHand o l (handling e)) | .inr v => (return v)
+def XsKernel (o g : V) (l : List V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => MethK o "_sendfile_zerocopy" (g :: cls "_GiveupOnSSLSendfile" :: l) [] w s z' fun v s => z' = (.ok (v), s)) ["_GiveupOnSSLSendfile"] y (fun e s => XsByHand o l (handling e) w s y) (fun v s => y = (.ok (v), s))
 theorem xsKernel_iff {o g l w s y} : XsKernel o g l w s y ↔ Gives (xsKernel o g l) w s y := by
   unfold XsKernel xsKernel; exact caught_iff (fun _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure) (fun _ _ => xsByHand_iff) (fun _ _ => gives_pure)
 /-- sendfile(file, offset=0, count=None) (:1319-1338) -/
-def xsSendFile (a : TlsFileBy) : L V := do let k := dflt a.offset (.int 0); let n := dflt a.count .none; let q ← rd a.self "_sslobj"; if q = .none then fn "socket.sendfile" [a.self,a.file,k,n] [] >>= fun v => return v else do let q ← rd a.self "_sslobj"; let b ← askB q "uses_ktls_for_send" [] []; if b = true then do let q ← rd a.self "_sslobj"; let g ← xsOwn q; if g = .none then xsByHand a.self [a.file, k, n] else xsKernel a.self g [a.file, k, n] else xsByHand a.self [a.file, k, n]
-def XsSendFile (a : TlsFileBy) (w : World) (s : S) (y : R V) : Prop := ∀ k, Arg a.offset (.int 0) k → ∀ n, Arg a.count .none n → ReadP a.self "_sslobj" w s y fun q s => (q = .none → On (w.ask "socket.sendfile" [a.self,a.file,k,n] s []) y fun v s => y = (.ok (v), s)) ∧ (¬q = .none → ReadP a.self "_sslobj" w s y fun q s => Behind (AskB q "uses_ktls_for_send" [] [] w s) y fun b s => (b = true → ReadP a.self "_sslobj" w s y fun q s => Behind (XsOwn q w s) y fun g s => (g = .none → XsByHand a.self [a.file, k, n] w s y) ∧ (¬g = .none → XsKernel a.self g [a.file, k, n] w s y)) ∧ (¬b = true → XsByHand a.self [a.file, k, n] w s y))
+def xsSendFile (a : TlsFileBy) : L V := do let k := dflt a.offset (.int 0); let n := dflt a.count .none; let q ← rd a.self "_sslobj"; if q = .none then fn "socket.sendfile" [a.self,a.file,k,n] [] >>= fun v => return v else do let q ← rd a.self "_sslobj"; let b ← askB q "uses_ktls_for_send" [] []; if b = true then do let q ← rd a.self "_sslobj"; let g ← xsOwn q; if g = .none then xsByHand a.self [a.file, k, n] [] else xsKernel a.self g [a.file, k, n] else xsByHand a.self [a.file, k, n] []
+def XsSendFile (a : TlsFileBy) (w : World) (s : S) (y : R V) : Prop := ∀ k, Arg a.offset (.int 0) k → ∀ n, Arg a.count .none n → ReadP a.self "_sslobj" w s y fun q s => (q = .none → On (w.ask "socket.sendfile" [a.self,a.file,k,n] s []) y fun v s => y = (.ok (v), s)) ∧ (¬q = .none → ReadP a.self "_sslobj" w s y fun q s => Behind (AskB q "uses_ktls_for_send" [] [] w s) y fun b s => (b = true → ReadP a.self "_sslobj" w s y fun q s => Behind (XsOwn q w s) y fun g s => (g = .none → XsByHand a.self [a.file, k, n] [] w s y) ∧ (¬g = .none → XsKernel a.self g [a.file, k, n] w s y)) ∧ (¬b = true → XsByHand a.self [a.file, k, n] [] w s y))
 theorem xsSendFile_iff {a w s y} : XsSendFile a w s y ↔ Gives (xsSendFile a) w s y := by
   unfold XsSendFile xsSendFile; exact (one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans (step_iff (fun _ h => readP_iff h) fun _ _ => gives_if (step_iff (fun _ h => on_iff h) fun _ _ => gives_pure) (step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => askB_iff) fun _ _ => gives_if (step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => xsOwn_iff) fun _ _ => gives_if (xsByHand_iff) (xsKernel_iff)) (xsByHand_iff))))
 /-! ### SSLSocket._create() (:1024-1110). On Linux SOL_SOCKET is 1, SO_TYPE 3, SOCK_STREAM 1, ENOTCONN 107 and EINVAL 22. -/

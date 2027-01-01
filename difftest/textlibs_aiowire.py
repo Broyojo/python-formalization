@@ -39,6 +39,7 @@ class World(U.World):
 
 
 U.World = World
+C.World.dress = staticmethod(E)
 
 
 class Count(X):

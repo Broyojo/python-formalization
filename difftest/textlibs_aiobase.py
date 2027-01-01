@@ -21,6 +21,7 @@ from textlibs_mpprocess import Pid
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"default_exception_handler": .5, "run": .3, "await": .2}
 L = M.BaseEventLoop
 
 

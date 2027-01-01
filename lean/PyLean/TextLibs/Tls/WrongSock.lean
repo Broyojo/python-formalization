@@ -95,13 +95,18 @@ theorem xsSendAll_wrong8 : ¬Law XsSendAll (fun a => argF "socket.sendall" (fun 
 /-- Without TLS -/
 theorem xsSendFile_wrong1 : ¬Law XsSendFile (fun a => fn "socket.sendfile" [a.self, a.file, .int 0, .none]) := refutedBy xsSendFile_iff tsF tlsqW
 theorem xsSendFile_wrong2 : ¬Law XsSendFile (fun a => hear "uses_ktls_for_send" yes (xsSendFile a)) := refutedBy xsSendFile_iff tsF (tlsqW [("uses_ktls_for_send", [no])])
-theorem xsSendFile_wrong3 : ¬Law XsSendFile (fun a => xsByHand a.self [a.file, .int 0, .none]) := refutedBy xsSendFile_iff tsF tlsqW
+theorem xsSendFile_wrong3 : ¬Law XsSendFile (fun a => xsByHand a.self [a.file, .int 0, .none] []) := refutedBy xsSendFile_iff tsF tlsqW
 theorem xsSendFile_wrong4 : ¬Law XsSendFile (fun a => argM "_sendfile_zerocopy" (fun l => l.take 4) (xsSendFile a)) := refutedBy xsSendFile_iff tsF tlsqW
 theorem xsSendFile_wrong5 : ¬Law XsSendFile (fun a => me a.self "_sendfile_zerocopy" [.obj 67, cls "_GiveupOnSSLSendfile", a.file, .int 0, .none]) := refutedBy xsSendFile_iff tsF (tlsqW [("_sendfile_zerocopy", [oops "_GiveupOnSSLSendfile"])])
 theorem xsSendFile_wrong6 : ¬Law XsSendFile (fun a => xsSendFile { a with offset := none }) := refutedBy xsSendFile_iff ({ tsF with offset := some (.int 5) }) tlsqW
 theorem xsSendFile_wrong7 : ¬Law XsSendFile (fun a => xsSendFile { a with count := none }) := refutedBy xsSendFile_iff ({ tsF with count := some (.int 5) }) tlsqW
 theorem xsSendFile_wrong8 : ¬Law XsSendFile (fun a => passL "AttributeError" (xsSendFile a)) := refutedBy xsSendFile_iff tsF (tsN [("socket.sendfile", [oops "AttributeError"])])
 theorem xsSendFile_wrong9 : ¬Law XsSendFile (fun a => seeA "sendfile" (o 67) (xsSendFile a)) := refutedBy xsSendFile_iff tsF (tlsqW [] [("sendfile", .error (builtinX "AttributeError" [] []))])
+/-- xsKernel with the sending by hand outside of the except clause -/
+def xsKernelOld (o g : V) (l : List V) : L V := do match ← tryL (α := V) (me o "_sendfile_zerocopy" (g :: cls "_GiveupOnSSLSendfile" :: l) [] >>= fun v => return v) ["_GiveupOnSSLSendfile"] with | .inl _e => (xsByHand o l []) | .inr v => (return v)
+/-- The body with that in the place of xsKernel: a program that asks for sys.exception() in its _sendfile_use_send() sees None. -/
+def xsSendFileOld (a : TlsFileBy) : L V := do let k := dflt a.offset (.int 0); let n := dflt a.count .none; let q ← rd a.self "_sslobj"; if q = .none then fn "socket.sendfile" [a.self,a.file,k,n] [] >>= fun v => return v else do let q ← rd a.self "_sslobj"; let b ← askB q "uses_ktls_for_send" [] []; if b = true then do let q ← rd a.self "_sslobj"; let g ← xsOwn q; if g = .none then xsByHand a.self [a.file, k, n] [] else xsKernelOld a.self g [a.file, k, n] else xsByHand a.self [a.file, k, n] []
+theorem xsSendFile_wrong10 : ¬Law XsSendFile xsSendFileOld := refutedBy xsSendFile_iff tsF (tlsqW [("_sendfile_zerocopy", [oops "_GiveupOnSSLSendfile"])])
 theorem xsShake_wrong1 : ¬Law XsShake (fun a => xoShake a.1) := refutedBy xsShake_iff (me1, none) tlsqW
 /-- The timeout is not set again. -/
 theorem xsShake_wrong2 : ¬Law XsShake (fun a => sk "settimeout" (xsShake a)) := refutedBy xsShake_iff (me1, none) tlsqW

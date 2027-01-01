@@ -20,6 +20,7 @@ from textlibs_aioconn import A, Aw, B, C, CANCEL, EXIT, F, Kls, Named, NS, Patch
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"send_signal": .4, "kill": .4, "drain": .3, "await": .2, "write": .3}
 opt = lambda **k: {"left": tuple(k), "some": k}
 BROKEN = [BrokenPipeError] * 3 + [ConnectionResetError] * 3
 REAL_WARN = warnings.warn

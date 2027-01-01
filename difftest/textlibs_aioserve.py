@@ -16,6 +16,7 @@ from textlibs_aiobase import A, Aw, BAD, C, CANCEL, EXIT, F, Kls, M, Named, NS, 
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"await": .3, "setsockopt": .3}
 P, S = M._SendfileFallbackProtocol, M.Server
 
 

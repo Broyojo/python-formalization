@@ -20,7 +20,7 @@ Lib/asyncio/proactor_events.py	237	251	_ProactorReadPipeTransport._eof_received	
 Lib/asyncio/proactor_events.py	253	276	_ProactorReadPipeTransport._data_received	_data_received(self, data, length)	modelled	aiopro-read	
 Lib/asyncio/proactor_events.py	278	327	_ProactorReadPipeTransport._loop_reading	_loop_reading(self, fut=None)	modelled	aiopro-read	
 Lib/asyncio/proactor_events.py	336	372	_ProactorBaseWritePipeTransport.write	write(self, data)	modelled	aiopro-write	
-Lib/asyncio/proactor_events.py	374	414	_ProactorBaseWritePipeTransport._loop_writing	_loop_writing(self, f=None, data=None)	todo		withdrawn: The English says that an OSError which a method of the protocol let out is given to _fatal_error() too, but _maybe_resume_protocol() and _maybe_pause_protocol() catch it and only call the exception handler, so the transport stays open; the Lean law is right.; entries were aiopro-write
+Lib/asyncio/proactor_events.py	374	414	_ProactorBaseWritePipeTransport._loop_writing	_loop_writing(self, f=None, data=None)	todo	aiopro-write	awaiting re-review: what the protocol raises is caught before
 Lib/asyncio/proactor_events.py	416	417	_ProactorBaseWritePipeTransport.can_write_eof	can_write_eof(self)	modelled	aiopro-write	
 Lib/asyncio/proactor_events.py	419	420	_ProactorBaseWritePipeTransport.write_eof	write_eof(self)	modelled	aiopro-write	
 Lib/asyncio/proactor_events.py	422	423	_ProactorBaseWritePipeTransport.abort	abort(self)	modelled	aiopro-write	
@@ -33,7 +33,7 @@ Lib/asyncio/proactor_events.py	476	477	_ProactorDatagramTransport._set_extra	_se
 Lib/asyncio/proactor_events.py	479	480	_ProactorDatagramTransport.get_write_buffer_size	get_write_buffer_size(self)	modelled	aiopro-datagram	
 Lib/asyncio/proactor_events.py	482	483	_ProactorDatagramTransport.abort	abort(self)	modelled	aiopro-datagram	
 Lib/asyncio/proactor_events.py	485	488	_ProactorDatagramTransport._force_close	_force_close(self, exc)	modelled	aiopro-datagram	
-Lib/asyncio/proactor_events.py	490	514	_ProactorDatagramTransport.sendto	sendto(self, data, addr=None)	todo		withdrawn: The English says that without an _address a datagram is buffered although the connection is lost, but after abort() or a fatal error _buffer is None and sendto() raises AttributeError "'NoneType' object has no attribute 'append'"; the Lean law is right.; entries were aiopro-datagram
+Lib/asyncio/proactor_events.py	490	514	_ProactorDatagramTransport.sendto	sendto(self, data, addr=None)	todo	aiopro-datagram	awaiting re-review: what becomes of a datagram after close() and after abort()
 Lib/asyncio/proactor_events.py	516	572	_ProactorDatagramTransport._loop_writing	_loop_writing(self, fut=None)	modelled	aiopro-datagram	
 Lib/asyncio/proactor_events.py	574	616	_ProactorDatagramTransport._loop_reading	_loop_reading(self, fut=None)	modelled	aiopro-datagram	
 Lib/asyncio/proactor_events.py	624	625	_ProactorDuplexPipeTransport.can_write_eof	can_write_eof(self)	modelled	aiopro-sockets	

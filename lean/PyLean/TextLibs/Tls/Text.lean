@@ -88,6 +88,20 @@ def xtTime (t : T) : L V := do if titleT (t.take 3) ∈ tlsMonths then do let p 
 def XtTime (t : T) (w : World) (s : S) (y : R V) : Prop := (titleT (t.take 3) ∈ tlsMonths → On (w.ask "time.strptime" [.str (t.drop 3),st " %d %H:%M:%S %Y GMT"] s []) y fun p s => ItemAt p 0 w s y fun y' s => (isTuple p = true → On (w.ask "calendar.timegm" [V.list (y' :: .int (tlsMonths.idxOf (titleT (t.take 3)) + 1) :: ((p.members.getD []).drop 2).take 4)] s []) y fun v s => y = (.ok (v), s)) ∧ (¬(isTuple p = true) → y = (.error badShape, s))) ∧ (¬(titleT (t.take 3) ∈ tlsMonths) → RepW w y .whole (.str t) s fun r s => y = (.error (valueX (cs "time data " ++ (r ++ cs " does not match format \"%b %d %H:%M:%S %Y GMT\""))), s))
 theorem xtTime_iff {t w s y} : XtTime t w s y ↔ Gives (xtTime t) w s y := by
   unfold XtTime xtTime; exact gives_if (step_iff (fun _ h => on_iff h) fun _ _ => step_iff (fun _ h => itemAt_iff h) fun _ _ => gives_if (step_iff (fun _ h => on_iff h) fun _ _ => gives_pure) (gives_raise)) (step_iff (fun _ h => repW_iff h) fun _ _ => gives_raise)
+/-- The text that v is, for a str -/
+def textOf : V → Option T | .str t => some t | _ => none
+/-- `v.n` for a value without that attribute -/
+def tlsLacks (v : V) (n : String) : X := builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ (cs "' object has no attribute '" ++ (cs n ++ cs "'"))))
+/-- cert_time_to_seconds() of a value that is no str and no object of the outside: the title() of the first three bytes of bytes or a bytearray is no str, and so none of the months. -/
+def xtOdd (v : V) : L V := do let c ← lift (Wh.cutM v "slice(None, 3, None)" fun _ l => l.take 3); if (rawIn c).isSome = true then do let r ← lift (repA v); fail (valueX (cs "time data " ++ (r ++ cs " does not match format \"%b %d %H:%M:%S %Y GMT\""))) else fail (tlsLacks c "title")
+def XtOdd (v : V) (w : World) (s : S) (y : R V) : Prop := Wh.Cut v "slice(None, 3, None)" (fun _ l => l.take 3) w s y fun c s => ((rawIn c).isSome = true → RepW w y .whole v s fun r s => y = (.error (valueX (cs "time data " ++ (r ++ cs " does not match format \"%b %d %H:%M:%S %Y GMT\""))), s)) ∧ (¬(rawIn c).isSome = true → y = (.error (tlsLacks c "title"), s))
+theorem xtOdd_iff {v w s y} : XtOdd v w s y ↔ Gives (xtOdd v) w s y := by
+  unfold XtOdd xtOdd; exact step_iff (fun _ h => Wh.cut_iff h) fun _ _ => gives_if (step_iff (fun _ h => repW_iff h) fun _ _ => gives_raise) (gives_raise)
+/-- cert_time_to_seconds(cert_time) (:1512-1540), for each value but an object of the outside -/
+def xtWhen (v : V) : L V := optL (textOf v) xtTime (do if isObj v = true then fail badShape else xtOdd v)
+def XtWhen (v : V) (w : World) (s : S) (y : R V) : Prop := (∀ t, textOf v = some t → XtTime t w s y) ∧ (textOf v = none → (isObj v = true → y = (.error badShape, s)) ∧ (¬isObj v = true → XtOdd v w s y))
+theorem xtWhen_iff {v w s y} : XtWhen v w s y ↔ Gives (xtWhen v) w s y := by
+  unfold XtWhen xtWhen; exact optL_iff (fun _ => xtTime_iff) (gives_if (gives_raise) (xtOdd_iff))
 def pemHead : T := cs "-----BEGIN CERTIFICATE-----"
 def pemFoot : T := cs "-----END CERTIFICATE-----"
 /-- DER_cert_to_PEM_cert(der_cert_bytes) (:1545-1550) -/
@@ -104,6 +118,11 @@ def xtDer (t : T) : L V := do if ¬pemHead <+: t then fail (valueE "Invalid PEM 
 def XtDer (t : T) (w : World) (s : S) (y : R V) : Prop := (¬pemHead <+: t → y = (.error (valueE "Invalid PEM encoding; must start with -----BEGIN CERTIFICATE-----"), s)) ∧ (¬(¬pemHead <+: t) → (¬pemFoot <:+ bothCut t → y = (.error (valueE "Invalid PEM encoding; must end with -----END CERTIFICATE-----"), s)) ∧ (¬(¬pemFoot <:+ bothCut t) → Behind (AsciiL (between 27 25 (bothCut t)) w s) y fun b s => On (w.ask "base64.decodebytes" [bytesV b] s []) y fun v s => y = (.ok (v), s)))
 theorem xtDer_iff {t w s y} : XtDer t w s y ↔ Gives (xtDer t) w s y := by
   unfold XtDer xtDer; exact gives_if (gives_raise) (gives_if (gives_raise) (behind_iff (fun _ => asciiL_iff) fun _ _ => step_iff (fun _ h => on_iff h) fun _ _ => gives_pure))
+/-- PEM_cert_to_DER_cert(pem_cert_string) (:1552-1563), for each value but an object of the outside: bytes and a bytearray have a startswith() that takes no str. -/
+def xtPemIn (v : V) : L V := optL (textOf v) xtDer (do if isObj v = true then fail badShape else do if (rawIn v).isSome = true then fail (typeX (cs "startswith first arg must be bytes or a tuple of bytes, not str")) else fail (tlsLacks v "startswith"))
+def XtPemIn (v : V) (w : World) (s : S) (y : R V) : Prop := (∀ t, textOf v = some t → XtDer t w s y) ∧ (textOf v = none → (isObj v = true → y = (.error badShape, s)) ∧ (¬isObj v = true → ((rawIn v).isSome = true → y = (.error (typeX (cs "startswith first arg must be bytes or a tuple of bytes, not str")), s)) ∧ (¬(rawIn v).isSome = true → y = (.error (tlsLacks v "startswith"), s))))
+theorem xtPemIn_iff {v w s y} : XtPemIn v w s y ↔ Gives (xtPemIn v) w s y := by
+  unfold XtPemIn xtPemIn; exact optL_iff (fun _ => xtDer_iff) (gives_if (gives_raise) (gives_if (gives_raise) (gives_raise)))
 /-- _PROTOCOL_NAMES: the names of _SSLMethod by their numbers -/
 def methodNames : V := dictOf ([(2, "PROTOCOL_TLS"), (3, "PROTOCOL_TLSv1"), (4, "PROTOCOL_TLSv1_1"), (5, "PROTOCOL_TLSv1_2"), (16, "PROTOCOL_TLS_CLIENT"), (17, "PROTOCOL_TLS_SERVER")].map fun p : Int × String => (.int p.1, st p.2))
 /-- get_protocol_name(protocol_code) (:1587-1588) -/

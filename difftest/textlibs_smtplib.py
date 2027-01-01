@@ -160,7 +160,11 @@ def fail(w):
 def meth(ret=None, exc=None):
     """A method: an object whose calls give what ret makes. Now and then it is something else."""
     def give(w):
-        return w.rng.choice([None, 5, "x"]) if w.rng.random() < .03 else X(w, {}, ret)
+        if w.rng.random() < .03:
+            return w.rng.choice([None, 5, "x"])
+        x = X(w, {}, ret)
+        x.__dict__["named"] = exc       # for a World that is aimed (textlibs_cpprocess.py)
+        return x
     return give
 
 

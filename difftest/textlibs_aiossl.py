@@ -17,6 +17,7 @@ from textlibs_aiowire import A, B, C, CANCEL, E, EXIT, F, N, NS, Patch, Q, T, U,
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"do_handshake": .5, "unwrap": .5, "write": .4, "read": .4, "eof_received": .4, "pause_writing": .5, "resume_writing": .5}
 S, P = M.SSLProtocolState, M.AppProtocolState
 ST, L = M._SSLProtocolTransport, M.SSLProtocol
 for c in (S, P):

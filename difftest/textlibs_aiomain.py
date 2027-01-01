@@ -16,6 +16,7 @@ from textlibs_aiowire import A, CANCEL, F, N, NS, Patch, T, U, X, boolish, known
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+Y.C.World.aims = {"await": .2}
 Exit = type("SystemExit", (SystemExit,), {"__module__": "builtins", "code": property(lambda e: Y.NOW[0].call("exc.code", (e,), {}, r_(None, 0, 1, 2, "bye", X), []), lambda e, v: None)})
 for l in (U.P.EXC, U.ERR):      # a SystemExit here is one whose code is asked
     l[:] = [Exit if issubclass(e, SystemExit) else e for e in l]

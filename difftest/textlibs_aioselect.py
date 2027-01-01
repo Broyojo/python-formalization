@@ -16,6 +16,7 @@ from textlibs_aiosubproc import A, B, C, CANCEL, EXIT, F, Kls, N, NS, Patch, T, 
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"recv": .5, "recv_into": .5, "recvfrom": .5, "recvfrom_into": .5, "send": .4, "sendto": .5, "connect": .4, "accept": .5, "getpeername": .2, "getsockname": .2, "getsockopt": .2}
 L = M.BaseSelectorEventLoop
 T.VALUES.setdefault(slice, lambda x: [{"m": "slice"}, U.val(x.start), U.val(x.stop), U.val(x.step)])
 for c in (socket.AddressFamily, socket.SocketKind):

@@ -14,7 +14,9 @@ from textlibs_mpprocess import BAD, C, F, Me, Num, T, Text, U, X, boolish, flt, 
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"pause_writing": .4, "resume_writing": .4}
 U.ERR += [NotImplementedError]
+C.World.aimed = .4
 for l in (U.P.EXC, U.ERR):
     l[:] = [e for e in l if not issubclass(e, SystemExit)]
 one_nan = lambda x: x if x == x else float("nan")       # the sign of the nan of inf // 4 is that of the machine

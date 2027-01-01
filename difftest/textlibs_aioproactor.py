@@ -17,6 +17,7 @@ from textlibs_aiowire import A, B, C, CANCEL, E, EXIT, F, N, NS, Patch, Q, T, U,
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
 Y.ERRNO[0] = r_(5, 22, None)
+C.World.aims = {"getsockname": .2, "getpeername": .2, "eof_received": .5, "data_received": .5, "protocols._feed_data_to_buffered_proto": .6, "result": .35, "recv_into": .4, "recvfrom": .3, "recv": .25, "send": .4, "sendto": .4, "accept": .4, "fileno": .05, "seek": .1}
 L = M.BaseProactorEventLoop
 BT, RT, WT, PT, GT, DT, TT = M._ProactorBasePipeTransport, M._ProactorReadPipeTransport, M._ProactorBaseWritePipeTransport, M._ProactorWritePipeTransport, M._ProactorDatagramTransport, M._ProactorDuplexPipeTransport, M._ProactorSocketTransport
 SERVE = next(c for c in L._start_serving.__code__.co_consts if isinstance(c, types.CodeType))

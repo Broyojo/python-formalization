@@ -107,6 +107,18 @@ theorem xtPem_wrong3 : ¬Law XtPem (fun a => argF "str" (fun l => l.take 1) (xtP
 /-- Without the newline at the end -/
 theorem xtPem_wrong4 : ¬Law XtPem (fun a => return .str (pemHead ++ (cs "\n" ++ (cs "QQ==" ++ (cs "\n" ++ pemFoot))))) := refutedBy xtPem_iff (bytesV [65]) tlW
 theorem xtPem_wrong5 : ¬Law XtPem (fun a => return .str (pemFoot ++ (cs "\n" ++ (cs "QQ==" ++ (cs "\n" ++ (pemHead ++ cs "\n")))))) := refutedBy xtPem_iff (bytesV [65]) tlW
+/-- The bytes are taken for their text. -/
+theorem xtWhen_wrong1 : ¬Law XtWhen (fun a => optL (rawIn a) xtTime (xtWhen a)) := refutedBy xtWhen_iff (bytesV (cs "Jan  5 09:34:43 2018 GMT")) tlW
+/-- None is no date. -/
+theorem xtWhen_wrong2 : ¬Law XtWhen (fun a => if a = .none then fail (valueE "time data None does not match format \"%b %d %H:%M:%S %Y GMT\"") else xtWhen a) := refutedBy xtWhen_iff .none tlW
+theorem xtWhen_wrong3 : ¬Law XtWhen (fun a => passL "AttributeError" (xtWhen a)) := refutedBy xtWhen_iff (V.list [st "J", st "a"]) tlW
+theorem xtWhen_wrong4 : ¬Law XtWhen (fun a => passL "TypeError" (xtWhen a)) := refutedBy xtWhen_iff (.int 5) tlW
+theorem xtWhen_wrong5 : ¬Law XtWhen (fun a => do if (textOf a).isSome = true then return .none else xtWhen a) := refutedBy xtWhen_iff (st "Jan  5 09:34:43 2018 GMT") tlW
+/-- A file that is read as bytes -/
+theorem xtPemIn_wrong1 : ¬Law XtPemIn (fun a => optL (rawIn a) xtDer (xtPemIn a)) := refutedBy xtPemIn_iff (bytesV (pemHead ++ pemFoot)) tlW
+theorem xtPemIn_wrong2 : ¬Law XtPemIn (fun a => if a = .none then fail (valueE "Invalid PEM encoding; must start with -----BEGIN CERTIFICATE-----") else xtPemIn a) := refutedBy xtPemIn_iff .none tlW
+theorem xtPemIn_wrong3 : ¬Law XtPemIn (fun a => passL "TypeError" (xtPemIn a)) := refutedBy xtPemIn_iff (bytesV pemHead) tlW
+theorem xtPemIn_wrong4 : ¬Law XtPemIn (fun a => do if (textOf a).isSome = true then return .none else xtPemIn a) := refutedBy xtPemIn_iff (.str (pemHead ++ pemFoot)) tlW
 /-- With the two lines -/
 theorem xtDer_wrong1 : ¬Law XtDer (fun a => fn "base64.decodebytes" [bytesV a]) := refutedBy xtDer_iff (pemHead ++ (cs "\nQQ==\n" ++ (pemFoot ++ cs "\n"))) tlW
 /-- The newline at the end is not cut off first. -/

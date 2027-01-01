@@ -18,6 +18,7 @@ from textlibs_aiowire import A, B, C, CANCEL, E, EXIT, F, N, NS, Patch, Q, T, U,
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"signal.set_wakeup_fd": .3, "signal.signal": .3, "signal.siginterrupt": .3, "os.stat": .3, "os.remove": .3, "bind": .3, "os.unlink": .3, "fileno": .2, "os.fstat": .3, "os.sendfile": .4, "os.read": .5, "os.write": .5, "os.waitpid": .4, "getsockname": .2, "getpeername": .2, "call_soon_threadsafe": .3, "os.pidfd_open": .3, "await": .2}
 Y.ERRNO[0] = r_(22, 22, 22, 98, 98, 107, 107, 5, 5, 13, 9, None)
 L = M._UnixSelectorEventLoop
 

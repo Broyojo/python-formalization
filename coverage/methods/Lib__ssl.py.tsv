@@ -11,7 +11,7 @@ Lib/ssl.py	444	453	SSLContext.__new__	__new__(cls, protocol=None, *args, **kwarg
 Lib/ssl.py	455	461	SSLContext._encode_hostname	_encode_hostname(self, hostname)	modelled	tls-context	
 Lib/ssl.py	463	477	SSLContext.wrap_socket	wrap_socket(self, sock, server_side=False, do_handshake_on_connect=True, suppress_ragged_eofs=True, server_hostname=None, session=None)	modelled	tls-context	
 Lib/ssl.py	479	487	SSLContext.wrap_bio	wrap_bio(self, incoming, outgoing, server_side=False, server_hostname=None, session=None)	modelled	tls-context	
-Lib/ssl.py	489	503	SSLContext.set_npn_protocols	set_npn_protocols(self, npn_protocols)	todo		withdrawn: The mirror is right, but the English ends the good call with the answer None, while _SSLContext of 3.15.2 has no _set_npn_protocols, so each good list ends in AttributeError "'SSLContext' object has no attribute '_set_npn_protocols'" after the warning, and neither the statement nor a limit says so.; entries were tls-context
+Lib/ssl.py	489	503	SSLContext.set_npn_protocols	set_npn_protocols(self, npn_protocols)	todo	tls-context	awaiting re-review: the AttributeError of the good call stands in the statement
 Lib/ssl.py	505	516	SSLContext.set_servername_callback	set_servername_callback(self, server_name_callback)	modelled	tls-context	
 Lib/ssl.py	518	527	SSLContext.set_alpn_protocols	set_alpn_protocols(self, alpn_protocols)	modelled	tls-context	
 Lib/ssl.py	529	540	SSLContext._load_windows_store_certs	_load_windows_store_certs(self, storename, purpose)	modelled	tls-context	
@@ -75,7 +75,7 @@ Lib/ssl.py	1144	1146	SSLSocket._checkClosed	_checkClosed(self, msg=None)	modelle
 Lib/ssl.py	1148	1154	SSLSocket._check_connected	_check_connected(self)	modelled	tls-socket	
 Lib/ssl.py	1156	1175	SSLSocket.read	read(self, len=1024, buffer=None)	modelled	tls-data	
 Lib/ssl.py	1177	1184	SSLSocket.write	write(self, data)	modelled	tls-socket	
-Lib/ssl.py	1187	1190	SSLSocket.getpeercert	getpeercert(self, binary_form=False)	todo		withdrawn: The Lean law is right, but the sentence 'These three are an AttributeError when _sslobj is None' is false for the ordinary socket that is not connected yet: getpeercert() is OSError 107 (ENOTCONN) from _check_connected() there.; entries were tls-socket
+Lib/ssl.py	1187	1190	SSLSocket.getpeercert	getpeercert(self, binary_form=False)	todo	tls-socket	awaiting re-review: the sentence about _sslobj None says what a socket without a connection gives
 Lib/ssl.py	1193	1199	SSLSocket.get_verified_chain	get_verified_chain(self)	modelled	tls-socket	
 Lib/ssl.py	1202	1208	SSLSocket.get_unverified_chain	get_unverified_chain(self)	modelled	tls-socket	
 Lib/ssl.py	1211	1218	SSLSocket.selected_npn_protocol	selected_npn_protocol(self)	modelled	tls-socket	
@@ -90,7 +90,7 @@ Lib/ssl.py	1276	1285	SSLSocket.send	send(self, data, flags=0)	modelled	tls-data
 Lib/ssl.py	1287	1295	SSLSocket.sendto	sendto(self, data, flags_or_addr, addr=None)	modelled	tls-data	
 Lib/ssl.py	1297	1301	SSLSocket.sendmsg	sendmsg(self, *args, **kwargs)	modelled	tls-data	
 Lib/ssl.py	1303	1317	SSLSocket.sendall	sendall(self, data, flags=0)	modelled	tls-data	
-Lib/ssl.py	1319	1338	SSLSocket.sendfile	sendfile(self, file, offset=0, count=None)	todo		withdrawn: The fallback self._sendfile_use_send(...) runs inside `except _GiveupOnSSLSendfile`, so sys.exception() is the _GiveupOnSSLSendfile there (seen on 3.15.2), but xsKernel/XsKernel ask it with an empty log entry while the frame says each call made in an except clause has the handled exception in the log: the law is false on the KTLS give-up path.; entries were tls-data
+Lib/ssl.py	1319	1338	SSLSocket.sendfile	sendfile(self, file, offset=0, count=None)	todo	tls-data	awaiting re-review: the fallback is called with the handled _GiveupOnSSLSendfile in the log
 Lib/ssl.py	1340	1349	SSLSocket.recv	recv(self, buflen=1024, flags=0)	modelled	tls-data	
 Lib/ssl.py	1351	1368	SSLSocket.recv_into	recv_into(self, buffer, nbytes=None, flags=0)	modelled	tls-data	
 Lib/ssl.py	1370	1376	SSLSocket.recvfrom	recvfrom(self, buflen=1024, flags=0)	modelled	tls-data	
@@ -109,8 +109,8 @@ Lib/ssl.py	1469	1472	SSLSocket.connect_ex	connect_ex(self, addr)	modelled	tls-co
 Lib/ssl.py	1474	1484	SSLSocket.accept	accept(self)	modelled	tls-connect	
 Lib/ssl.py	1487	1495	SSLSocket.get_channel_binding	get_channel_binding(self, cb_type='tls-unique')	modelled	tls-socket	
 Lib/ssl.py	1498	1502	SSLSocket.version	version(self)	modelled	tls-socket	
-Lib/ssl.py	1512	1540	cert_time_to_seconds	cert_time_to_seconds(cert_time)	todo		withdrawn: The law is typed over str only, so the usual wrong types of this public function are in no law: bytes (CPython: ValueError with the repr of the bytes) and None (TypeError "'NoneType' object is not subscriptable"); AGENTS.md keeps wrong types with their exceptions inside, even when the entry names the limit.; entries were tls-certs
+Lib/ssl.py	1512	1540	cert_time_to_seconds	cert_time_to_seconds(cert_time)	todo	tls-certs	awaiting re-review: the law is over each value, the wrong types too
 Lib/ssl.py	1545	1550	DER_cert_to_PEM_cert	DER_cert_to_PEM_cert(der_cert_bytes)	modelled	tls-certs	
-Lib/ssl.py	1552	1563	PEM_cert_to_DER_cert	PEM_cert_to_DER_cert(pem_cert_string)	todo		withdrawn: The law is typed over str only, so the PEM read as bytes, the usual mistake with this public function (CPython: TypeError 'startswith first arg must be bytes or a tuple of bytes, not str'), and None (AttributeError) are in no law; the scope rule keeps them inside.; entries were tls-certs
+Lib/ssl.py	1552	1563	PEM_cert_to_DER_cert	PEM_cert_to_DER_cert(pem_cert_string)	todo	tls-certs	awaiting re-review: the law is over each value, the wrong types too
 Lib/ssl.py	1565	1585	get_server_certificate	get_server_certificate(addr, ssl_version=PROTOCOL_TLS_CLIENT, ca_certs=None, timeout=_GLOBAL_DEFAULT_TIMEOUT)	modelled	tls-certs	
 Lib/ssl.py	1587	1588	get_protocol_name	get_protocol_name(protocol_code)	modelled	tls-lookup	

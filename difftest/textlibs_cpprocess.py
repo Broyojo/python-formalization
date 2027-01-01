@@ -42,9 +42,38 @@ U.val = U.P.val = F.B.val = Q.M.val = T.val = val
 
 
 class World(T.World):
+    aimed = 0       # in this share of the cases one of the first calls raises what its stand-in names, so that the except clauses are reached; then another one behind it, in half of these
+    aims = {}       # the share of the calls of a function or method with this name that raise what the stand-in names; ".NAME" is the reading of an attribute
+    dress = staticmethod(lambda c: c)       # the class of the test for a class that a method names
+    aim = None
+
     def call(self, name, args=(), kw={}, give=None, exc=None):
         e = sys.exception()
-        return super().call(name, args, kw if e is None or name in SILENT else {**kw, "sys.exception()": e}, give, exc)
+        kw = kw if e is None or name in SILENT else {**kw, "sys.exception()": e}
+        if not self.aimed:
+            return super().call(name, args, kw, give, exc)
+        read, what = self.__dict__.setdefault("read_as", {}), name
+        if name == "()":
+            what = read.get(id(args[0]), ("",))[0]
+            exc = exc or (isinstance(args[0], U.Ob) and [self.dress(c) for c in args[0].__dict__.get("named") or ()]) or None
+        elif name == "getattr":
+            what = "." + str(args[1])
+        hit = exc and what in self.aims and self.rng.random() < self.aims[what]
+        if exc and name not in SILENT:
+            if self.aim is None:
+                self.aim = self.rng.choice([0, 0, 1, 1, 2, 3, 4, 5, 7, 9]) if self.rng.random() < self.aimed else -1
+            if self.aim == 0:
+                hit, self.aim = True, self.rng.choice([-1, 0, 1, 2])
+            else:
+                self.aim -= self.aim > 0
+        was, self.bad = self.bad, 2 if hit else self.bad
+        try:
+            r = super().call(name, args, kw, give, exc)
+        finally:
+            self.bad = was
+        if name == "getattr":
+            read[id(r)] = str(args[1]), r
+        return r
 
     def stop(self, name, args):
         """The call raises StopIteration."""

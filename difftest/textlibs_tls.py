@@ -16,6 +16,7 @@ from textlibs_mpprocess import Mod
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"socket.inet_aton": .4, "socket.inet_pton": .4, ".AF_INET6": .15, "load_verify_locations": .15, "enum_certificates": .15, "VerifyMode": .6, "getpeername": .35, "recv": .5, "close": .5, "_sendfile_zerocopy": .6, "read": .35, "socket.connect": .15}
 S = M.SSLContext
 O, K = M.SSLObject, M.SSLSocket
 SERVER, CLIENT = M.Purpose
@@ -255,7 +256,8 @@ def timed(f):
     return run
 
 
-add("tltTime", timed(M.cert_time_to_seconds), when, **free, weight=5)
+odd = r_(b"Jan  5 09:34:43 2018 GMT", bytearray(b"Jan x"), b"", bytearray(), b"Ja'", None, 5, True, 10 ** 30, lambda w: flt(w, 2.5), (), ("J", "a", "n", "x"), lambda w: known(["J"]), lambda w: known([]), lambda w: known({}), lambda w: known({"Jan": 1}))
+add("tltTime", timed(M.cert_time_to_seconds), lambda w: odd(w) if w.rng.random() < .3 else when(w), **free, weight=5)
 add("tltPem", M.DER_cert_to_PEM_cert, r_(b"ab", b"", None, "x", X), **free, weight=2)
 HEAD, FOOT = M.PEM_HEADER, M.PEM_FOOTER
 
@@ -265,7 +267,7 @@ def pem(w):
     return c(*[""] * 12, " ", "\n", "x") + c(*[HEAD] * 10, HEAD[:-1], HEAD.lower()) + c("\nQQ==\n", "\nQQ==\n", "QQ==", "", "é", "\x80", "\udc80", HEAD) + c(*[FOOT] * 12, FOOT[1:], FOOT[5:], FOOT.lower()) + c("", "\n", " \n\x1f", "\u2003", "x")
 
 
-add("tltDer", M.PEM_cert_to_DER_cert, pem, **free, weight=5)
+add("tltDer", M.PEM_cert_to_DER_cert, lambda w: w.rng.choice([odd(w), odd(w), (HEAD + "QQ==" + FOOT).encode(), bytearray((HEAD + FOOT).encode())]) if w.rng.random() < .3 else pem(w), **free, weight=5)
 add("tltMethod", M.get_protocol_name, r_(2, 3, 4, 5, 16, 17, 2, 3, 4, 5, 16, 17, 0, 1, 6, True, None, "2", lambda w: flt(w, 2.0), (2,), lambda w: known([2]), lambda w: known({}), lambda w: bytearray(b"x"), M.PROTOCOL_TLS, M.PROTOCOL_TLS_SERVER), **free, weight=3)
 
 # ---- SSLContext
@@ -464,7 +466,7 @@ sock_op("tosRecvFromInto", "recvfrom_into", X, **opt(nbytes=size, flags=zero), w
 add("tosRead", K.read, **plain, **opt(len=size, buffer=maybe(X)), weight=7)
 sock_op("tosInto", "recv_into", r_(X, X, X, X, None, b"ab"), **opt(nbytes=r_(None, None, 0, 5, X), flags=zero), weight=6)
 sock_op("tosSendAll", "sendall", r_(X, b"ab", "ab"), **opt(flags=zero), weight=10)
-sock_op("tosSendFile", "sendfile", X, **opt(offset=r_(0, 5, X), count=r_(None, 5)), weight=6)
+sock_op("tosSendFile", "sendfile", X, **opt(offset=r_(0, 5, X), count=r_(None, 5)), weight=14)
 add("tosShake", K.do_handshake, **plain, **opt(block=side), weight=6)
 DIAL = type("Under", (type("Base", (), {n: over(n).__base__.__dict__[n] for n in ("connect", "connect_ex")}),), {})
 add("tosReal", rebuilt(K._real_connect, DIAL), addr, r_(True, False, False, X), **self_of(DIAL, SOCK), weight=10)
@@ -496,7 +498,7 @@ def created(c, q, *a, **k):
 
 
 PEER = {**SOCK, "_sslobj": tlsobj, "getpeername": lambda w: meth(addr, [OSError])(w) if w.rng.random() < .6 else meth(addr, [OSError, ConnectionResetError])(w)}
-add("tosCreate", created, lambda w: X(w, {"__new__": meth(lambda w: New(w, PEER), [TypeError])}), plainsock, **free, **opt(**CREATE), weight=14, bad=(0, 0, 0, 0, .03))
+add("tosCreate", created, lambda w: X(w, {"__new__": meth(lambda w: New(w, PEER), [TypeError])}), plainsock, **free, **opt(**CREATE), weight=20, bad=(0, 0, 0, 0, .03))
 create = F.OPS["tosCreate"]
 
 

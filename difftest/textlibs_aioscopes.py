@@ -21,6 +21,7 @@ from textlibs_mpprocess import NS, Named, Patch, Text
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"signal.signal": .4, "run_until_complete": .4}
 CANCEL = asyncio.CancelledError
 EXIT = [*BAD, SystemExit, StopIteration, NotImplementedError, CANCEL]
 FILES = {m.__file__ for m in (RN, TG, TM)}

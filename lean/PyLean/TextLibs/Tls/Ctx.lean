@@ -185,7 +185,7 @@ def xdAny (a : TlsCasBy) : L Bool := do let b ← lift (truthM a.file); if b = t
 def XdAny (a : TlsCasBy) (w : World) (s : S) (y : R Bool) : Prop := Truth a.file w s y fun b s => (b = true → y = (.ok (true), s)) ∧ (¬b = true → Truth a.path w s y fun b s => (b = true → y = (.ok (true), s)) ∧ (¬b = true → Truth a.data w s y fun b s => y = (.ok (b), s)))
 theorem xdAny_iff {a w s y} : XdAny a w s y ↔ Gives (xdAny a) w s y := by
   unfold XdAny xdAny; exact step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => truth_iff h) fun _ _ => gives_pure))
-/-- The certificates that are trusted (:728-735, :785-792); CERT_NONE is 0. -/
+/-- The certificates that are trusted (:730-736, :785-792); CERT_NONE is 0. -/
 def xdCas (c p : V) (a : TlsCasBy) : L V := do let b ← xdAny a; if b = true then do let _ ← me c "load_verify_locations" [a.file,a.path,a.data] []; return .none else do let m ← rd c "verify_mode"; let b ← lift (neNum m 0); let b ← lift (truthM b); let _ ← whenL b (do let _ ← me c "load_default_certs" [p] []; return ()); return .none
 def XdCas (c p : V) (a : TlsCasBy) (w : World) (s : S) (y : R V) : Prop := Behind (XdAny a w s) y fun b s => (b = true → MethK c "load_verify_locations" [a.file,a.path,a.data] [] w s y fun _ s => y = (.ok (.none), s)) ∧ (¬b = true → ReadP c "verify_mode" w s y fun m s => NeNum m 0 w s y fun b s => Truth b w s y fun b s => Behind (WhenL b (fun s z' => MethK c "load_default_certs" [p] [] w s z' fun _ s => z' = (.ok (()), s)) s) y fun _ s => y = (.ok (.none), s))
 theorem xdCas_iff {c p a w s y} : XdCas c p a w s y ↔ Gives (xdCas c p a) w s y := by
@@ -225,7 +225,7 @@ def xdDefault (a : TlsDefaultBy) : L V := do let p := dflt a.purpose (cls "Purpo
 def XdDefault (a : TlsDefaultBy) (w : World) (s : S) (y : R V) : Prop := ∀ p, Arg a.purpose (cls "Purpose.SERVER_AUTH") p → ∀ f, Arg a.file .none f → ∀ q, Arg a.path .none q → ∀ d, Arg a.data .none d → Behind (AskF "isinstance" [p,cls "_ASN1Object"] [] w s) y fun b s => (b = true → Behind (XdMake p w s) y fun c s => ReadP c "verify_flags" w s y fun g s => BitM "|=" g (.int 524320) w s y fun g s => Put c "verify_flags" g w s y fun s => Behind (XdCas c p ⟨f, q, d⟩ w s) y fun _ s => Behind (XdKeys c w s) y fun _ s => y = (.ok (c), s)) ∧ (¬b = true → XdFail typeX p w s y)
 theorem xdDefault_iff {a w s y} : XdDefault a w s y ↔ Gives (xdDefault a) w s y := by
   unfold XdDefault xdDefault; exact (one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans (behind_iff (fun _ => askF_iff) fun _ _ => gives_if (behind_iff (fun _ => xdMake_iff) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => bitM_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => behind_iff (fun _ => xdCas_iff) fun _ _ => behind_iff (fun _ => xdKeys_iff) fun _ _ => gives_pure) (xdFail_iff)))))
-/-- The protocol (:758-767) -/
+/-- The protocol (:761-769) -/
 def xdWhich (p v : V) : L V := do let b ← xdIs p "Purpose.SERVER_AUTH"; if b = true then return if v = .none then .int 16 else v else do let b ← xdIs p "Purpose.CLIENT_AUTH"; if b = true then return if v = .none then .int 17 else v else xdFail valueX p
 def XdWhich (p v : V) (w : World) (s : S) (y : R V) : Prop := Behind (XdIs p "Purpose.SERVER_AUTH" w s) y fun b s => (b = true → y = (.ok (if v = .none then .int 16 else v), s)) ∧ (¬b = true → Behind (XdIs p "Purpose.CLIENT_AUTH" w s) y fun b s => (b = true → y = (.ok (if v = .none then .int 17 else v), s)) ∧ (¬b = true → XdFail valueX p w s y))
 theorem xdWhich_iff {p v w s y} : XdWhich p v w s y ↔ Gives (xdWhich p v) w s y := by
@@ -240,7 +240,7 @@ structure TlsLooseBy where
   file : Option V
   path : Option V
   data : Option V
-/-- The mode and the check of the name (:770-775) -/
+/-- The mode and the check of the name (:771-778) -/
 def xdMode (c h r : V) : L V := do let _ ← sets c "check_hostname" h; let _ ← whenL (decide (r ≠ .none)) (do let _ ← sets c "verify_mode" r; return ()); let b ← lift (truthM h); let _ ← whenL b (do let _ ← sets c "check_hostname" (.bool true); return ()); return .none
 def XdMode (c h r : V) (w : World) (s : S) (y : R V) : Prop := Put c "check_hostname" h w s y fun s => Behind (WhenL (decide (r ≠ .none)) (fun s z' => Put c "verify_mode" r w s z' fun s => z' = (.ok (()), s)) s) y fun _ s => Truth h w s y fun b s => Behind (WhenL b (fun s z' => Put c "check_hostname" (.bool true) w s z' fun s => z' = (.ok (()), s)) s) y fun _ s => y = (.ok (.none), s)
 theorem xdMode_iff {c h r w s y} : XdMode c h r w s y ↔ Gives (xdMode c h r) w s y := by
@@ -255,7 +255,7 @@ def xdEither (e k : V) : L Bool := do let b ← lift (truthM e); if b = true the
 def XdEither (e k : V) (w : World) (s : S) (y : R Bool) : Prop := Truth e w s y fun b s => (b = true → y = (.ok (true), s)) ∧ (¬b = true → Truth k w s y fun b s => y = (.ok (b), s))
 theorem xdEither_iff {e k w s y} : XdEither e k w s y ↔ Gives (xdEither e k) w s y := by
   unfold XdEither xdEither; exact step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => truth_iff h) fun _ _ => gives_pure)
-/-- The certificate of this side (:777-780) -/
+/-- The certificate of this side (:780-783) -/
 def xdOwn (c e k : V) : L V := do let b ← xdLone e k; if b = true then fail (valueE "certfile must be specified") else do let b ← xdEither e k; let _ ← whenL b (do let _ ← me c "load_cert_chain" [e,k] []; return ()); return .none
 def XdOwn (c e k : V) (w : World) (s : S) (y : R V) : Prop := Behind (XdLone e k w s) y fun b s => (b = true → y = (.error (valueE "certfile must be specified"), s)) ∧ (¬b = true → Behind (XdEither e k w s) y fun b s => Behind (WhenL b (fun s z' => MethK c "load_cert_chain" [e,k] [] w s z' fun _ s => z' = (.ok (()), s)) s) y fun _ s => y = (.ok (.none), s))
 theorem xdOwn_iff {c e k w s y} : XdOwn c e k w s y ↔ Gives (xdOwn c e k) w s y := by

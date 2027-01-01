@@ -17,6 +17,7 @@ from textlibs_mpprocess import NS, Named, Patch, Text
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
+C.World.aims = {"pause_reading": .5, "await": .2}
 R = M.StreamReader
 T.VALUES[R] = lambda x: {"m": "self"}
 
