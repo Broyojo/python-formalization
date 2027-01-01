@@ -379,9 +379,25 @@ U.OPS.update(F.OPS)
 U.WEIGHTS.update(F.WEIGHTS)
 T.NAMES = ()
 
+
+def families(x):
+    """The families of the addresses in the arguments of a case that are lists, dicts or tuples"""
+    if type(x) is list:
+        return [x[0]] if len(x) == 5 and x[3] == "" and type(x[0]) is list or len(x) == 5 and x[3] == "" and type(x[0]) is dict and "d" in x[0] else [f for y in x for f in families(y)]
+    return [f for y in x.values() for f in families(y)] if type(x) is dict else []
+
+
+def gen_case(r):
+    """Two families that are containers are compared with !=, which is a limit of all entries."""
+    while True:
+        c = T.gen_case(r)
+        if c.get("op") not in ("adlConnect", "adlKept") or len(families([c["args"], c["left"]])) < 2:
+            return c
+
+
 if __name__ == "__main__":
     import atexit
     if "--seen" in sys.argv:
         sys.argv.remove("--seen")
         atexit.register(lambda: print(dict(sorted(U.SEEN.items()))))
-    common.main(T.gen_case, U.run_python)
+    common.main(gen_case, U.run_python)
