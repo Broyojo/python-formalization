@@ -1,0 +1,106 @@
+import PyLean.TextLibs.Tls.Sock
+import PyLean.TextLibs.Aio.ProDiff
+
+/-! Handler for the cases of difftest/textlibs_tls.py -/
+
+namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
+
+open Lean PyLean PyLean.Diff PyLean.CoreLibs.Cli
+
+/-- Lib/ssl.py; `x i` is the i-th argument that may be left out. -/
+def kopTls (j : Json) (s : String) (args : List V) : Except String (M V) := do
+  let o ← left j
+  let x := fun i => sixth o i
+  let go := fun p : L V => (return total fun w s => p.run 3000 w s : Except String (M V))
+  let gets : List (String × String) := [("minimum_version", "TLSVersion"), ("maximum_version", "TLSVersion"), ("options", "Options"), ("protocol", "_SSLMethod"), ("verify_flags", "VerifyFlags")]
+  match s, args with
+  | "tltMatch", [.str d, .str h] => go (xtMatch (some d, h))
+  | "tltMatch", [.none, .str h] => go (xtMatch (none, h))
+  | "tltPack", [n] => go (xtPack n)
+  | "tltSame", [.str c, h] => go (xtSame (c, h))
+  | "tltPaths", [] => go (xtPaths ())
+  | "tloNew", [c, n] => go (xaNew (c, n))
+  | "tloId", [c, n] => go (xaId (c, n))
+  | "tloName", [c, n] => go (xaName (c, n))
+  | "tltTime", [.str t] => go (xtTime t)
+  | "tltPem", [d] => go (xtPem d)
+  | "tltDer", [.str t] => go (xtDer t)
+  | "tltMethod", [v] => go (xtMethod v)
+  | "tlcNew", [c] => go (xcNew (c, x 0))
+  | "tlcHost", [o, h] => go (xcHost (o, h))
+  | "tlcWrap", [o, q] => go (xcWrap ⟨o, q, x 0, x 1, x 2, x 3, x 4⟩)
+  | "tlcBio", [o, a, b] => go (xcBio ⟨o, a, b, x 0, x 1, x 2⟩)
+  | "tlcNpn", [o, l] => go (xcNpn (o, l))
+  | "tlcAlpn", [o, l] => go (xcAlpn (o, l))
+  | "tlcName", [o, f] => go (xcName (o, f))
+  | "tlcShim", [o, f, q, n, c] => go (xcShim ⟨o, f, q, n, c⟩)
+  | "tlcStore", [o, n, p] => go (xcStore ⟨o, n, p⟩)
+  | "tlcLoad", [o] => go (xcLoad (o, x 0))
+  | "tlpGet_verify_mode", [o] => go (xcMode o)
+  | "tlpGet__msg_callback", [o] => go (xcMsg o)
+  | "tlpSet_minimum_version", [o, v] => go (xcLeast (o, v))
+  | "tlpSet__msg_callback", [o, v] => go (xcSetMsg (o, v))
+  | "tlpCommon", [o] => go (xcCommon o)
+  | "tlpSetCommon", [o, v] => go (xcSetCommon (o, v))
+  | "tlpAlways", [o] => go (xcAlways o)
+  | "tlcInner", [f, c, d, v, k, t, b] => go (xcInner ⟨f, c, d, v, k, t, b⟩)
+  | "tldDefault", [] => go (xdDefault ⟨x 0, x 1, x 2, x 3⟩)
+  | "tldLoose", [] => go (xdLoose ⟨x 0, x 1, x 2, x 3, x 4, x 5, x 6, x 7, x 8⟩)
+  | "tldPeer", [a] => go (xdServerCert ⟨a, x 0, x 1, x 2⟩)
+  | "toxCheck", [b] => go (xoCheck ⟨b, x 0, x 1, x 2⟩)
+  | "toxNo", [o] => go (xoNo "wrap_bio" o)
+  | "toxMake", [c, i, u] => go (xoMake ⟨c, i, u, x 0, x 1, x 2, x 3⟩)
+  | "toxRead", [o] => go (xoRead (o, x 0, x 1))
+  | "toxWrite", [o, d] => go (xoWrite (o, d))
+  | "toxCert", [o] => go (xoCert (o, x 0))
+  | "toxBinding", [o] => go (xoBinding (o, x 0))
+  | "toxNpn", [o] => go (xoNpn o)
+  | "toxShake", [o] => go (xoShake o)
+  | "toxDoc", [f] => go (xoDoc f)
+  | "tosNo", [o] => go (xoNo "wrap_socket" o)
+  | "tosContext", [o] => go (xsContext o)
+  | "tosSetContext", [o, v] => go (xsSetContext (o, v))
+  | "tosSession", [o] => go (xsGet "session" o)
+  | "tosReused", [o] => go (xsGet "session_reused" o)
+  | "tosSetSession", [o, v] => go (xsSetSession (o, v))
+  | "tosDup", [o] => go (xsDup o)
+  | "tosPass", [o] => go (xsPass (o, x 0))
+  | "tosLinked", [o] => go (xsLinked o)
+  | "tosWrite", [o, d] => go (xsWrite (o, d))
+  | "tosCert", [o] => go (xsCert (o, x 0))
+  | "tosNpn", [o] => go (xsNpn o)
+  | "tosAlpn", [o] => go (xsAlpn o)
+  | "tosCall_pending", [o] => go (xsCall "pending" (.int 0) o)
+  | "tosVersion", [o] => go (xsVersion o)
+  | "tosUnwrap", [o] => go (xsUnwrap o)
+  | "tosPost", [o] => go (xsPost o)
+  | "tosBinding", [o] => go (xsBinding (o, x 0))
+  | "tosShut", [o, h] => go (xsShut (o, h))
+  | "tosClose", [o] => go (xsClose o)
+  | "tosSend", [o, d] => go (xsSend (o, d, x 0))
+  | "tosSendTo", [o, d, f] => go (xsSendTo (o, d, f, x 0))
+  | "tosRecv", [o] => go (xsRecv (o, x 0, x 1))
+  | "tosRecvFrom", [o] => go (xsRecvFrom (o, x 0, x 1))
+  | "tosRecvFromInto", [o, b] => go (xsRecvFromInto (o, b, x 0, x 1))
+  | "tosRead", [o] => go (xsRead (o, x 0, x 1))
+  | "tosInto", [o, b] => go (xsInto ⟨o, b, x 0, x 1⟩)
+  | "tosSendAll", [o, d] => go (xsSendAll (o, d, x 0))
+  | "tosSendFile", [o, f] => go (xsSendFile ⟨o, f, x 0, x 1⟩)
+  | "tosShake", [o] => go (xsShake (o, x 0))
+  | "tosReal", [o, a, e] => go (xsReal ⟨o, a, e⟩)
+  | "tosConnect", [o, a] => go (xsConnect (o, a))
+  | "tosConnectEx", [o, a] => go (xsConnectEx (o, a))
+  | "tosAccept", [o] => go (xsAccept o)
+  | "tosCreate", [c, q] => go (xsCreate ⟨c, q, x 0, x 1, x 2, x 3, x 4, x 5⟩)
+  | s, [o] => match s.splitOn "_" with
+    | "toxGet" :: l => go (xoGet ("_".intercalate l) o)
+    | "toxCall" :: l => go (xoCall ("_".intercalate l) o)
+    | "toxChain" :: l | "tosChain" :: l => go (xoChain ("_".intercalate l) o)
+    | "tosCall" :: l => go (xsCall ("_".intercalate l) .none o)
+    | "tosNever" :: l => go (xsNever ("_".intercalate l) o)
+    | _ => match gets.find? fun p => "tlpGet_" ++ p.1 == s with | some p => go (xcGet p.1 p.2 o) | none => throw s
+  | "toxSet_context", [o, v] => go (xoSet "context" (o, v))
+  | "toxSet_session", [o, v] => go (xoSet "session" (o, v))
+  | s, [o, v] => match gets.find? fun p => "tlpSet_" ++ p.1 == s with | some p => go (xcSet p.1 (o, v)) | none => if s == "tlpSet_verify_mode" then go (xcSet "verify_mode" (o, v)) else throw s
+  | s, _ => throw s
+end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio
