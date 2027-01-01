@@ -61,12 +61,12 @@ Objects/codeobject.c	1701	1707	_PyCode_GetCellvars	_PyCode_GetCellvars(PyCodeObj
 Objects/codeobject.c	1710	1713	PyCode_GetCellvars	PyCode_GetCellvars(PyCodeObject *code)	todo	codenames-cached	awaiting re-review
 Objects/codeobject.c	1716	1722	_PyCode_GetFreevars	_PyCode_GetFreevars(PyCodeObject *co)	todo	codenames-cached	awaiting re-review
 Objects/codeobject.c	1725	1728	PyCode_GetFreevars	PyCode_GetFreevars(PyCodeObject *code)	todo	codenames-cached	awaiting re-review
-Objects/codeobject.c	1752	1841	identify_unbound_names	identify_unbound_names(PyThreadState *tstate, PyCodeObject *co, PyObject *globalnames, PyObject *attrnames, PyObject *globalsns, PyObject *builtinsns, struct co_unbound_counts *counts, int *p_numdupes)	todo		changed-in-3.15:
-Objects/codeobject.c	1845	1949	_PyCode_GetVarCounts	_PyCode_GetVarCounts(PyCodeObject *co, _PyCode_var_counts_t *counts)	todo		
-Objects/codeobject.c	1952	2013	_PyCode_SetUnboundVarCounts	_PyCode_SetUnboundVarCounts(PyThreadState *tstate, PyCodeObject *co, _PyCode_var_counts_t *counts, PyObject *globalnames, PyObject *attrnames, PyObject *globalsns, PyObject *builtinsns)	todo		
-Objects/codeobject.c	2017	2033	_PyCode_CheckNoInternalState	_PyCode_CheckNoInternalState(PyCodeObject *co, const char **p_errmsg)	todo		
-Objects/codeobject.c	2036	2061	_PyCode_CheckNoExternalState	_PyCode_CheckNoExternalState(PyCodeObject *co, _PyCode_var_counts_t *counts, const char **p_errmsg)	todo		
-Objects/codeobject.c	2064	2094	_PyCode_VerifyStateless	_PyCode_VerifyStateless(PyThreadState *tstate, PyCodeObject *co, PyObject *globalnames, PyObject *globalsns, PyObject *builtinsns)	todo		
+Objects/codeobject.c	1752	1841	identify_unbound_names	identify_unbound_names(PyThreadState *tstate, PyCodeObject *co, PyObject *globalnames, PyObject *attrnames, PyObject *globalsns, PyObject *builtinsns, struct co_unbound_counts *counts, int *p_numdupes)	todo	codecount-unbound	awaiting re-review
+Objects/codeobject.c	1845	1949	_PyCode_GetVarCounts	_PyCode_GetVarCounts(PyCodeObject *co, _PyCode_var_counts_t *counts)	todo	codecount-vars	awaiting re-review
+Objects/codeobject.c	1952	2013	_PyCode_SetUnboundVarCounts	_PyCode_SetUnboundVarCounts(PyThreadState *tstate, PyCodeObject *co, _PyCode_var_counts_t *counts, PyObject *globalnames, PyObject *attrnames, PyObject *globalsns, PyObject *builtinsns)	todo	codecount-unbound	awaiting re-review
+Objects/codeobject.c	2017	2033	_PyCode_CheckNoInternalState	_PyCode_CheckNoInternalState(PyCodeObject *co, const char **p_errmsg)	todo	codecount-checks	awaiting re-review
+Objects/codeobject.c	2036	2061	_PyCode_CheckNoExternalState	_PyCode_CheckNoExternalState(PyCodeObject *co, _PyCode_var_counts_t *counts, const char **p_errmsg)	todo	codecount-checks	awaiting re-review
+Objects/codeobject.c	2064	2094	_PyCode_VerifyStateless	_PyCode_VerifyStateless(PyThreadState *tstate, PyCodeObject *co, PyObject *globalnames, PyObject *globalsns, PyObject *builtinsns)	todo	codecount-stateless	awaiting re-review
 Objects/codeobject.c	2098	2121	_PyCode_CheckPureFunction	_PyCode_CheckPureFunction(PyCodeObject *co, const char **p_errmsg)	todo	codebytes-pure	awaiting re-review
 Objects/codeobject.c	2127	2164	code_returns_only_none	code_returns_only_none(PyCodeObject *co)	todo	codebytes-only-none	awaiting re-review
 Objects/codeobject.c	2167	2174	_PyCode_ReturnsOnlyNone	_PyCode_ReturnsOnlyNone(PyCodeObject *co)	todo	codebytes-only-none	awaiting re-review
