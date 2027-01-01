@@ -1,8 +1,12 @@
-/* The C side of difftest/corelibs_sya.py, corelibs_syg.py and corelibs_syw.py. It includes the source Python/sysmodule.c of CPython 3.15.2; what the interpreter exports is that of the interpreter. */
+/* The C side of difftest/corelibs_sya.py, corelibs_syg.py, corelibs_syw.py and corelibs_syo.py. It includes the source Python/sysmodule.c of CPython 3.15.2; what the interpreter exports is that of the interpreter. */
 #define Py_BUILD_CORE 1
 #define PY_SSIZE_T_CLEAN 1
 #define ABIFLAGS ""
 #define PLATLIBDIR "lib"
+/* The interpreter exports these three, and a call would go to its own copy, which always has a thread state. Under another name it is the copy made here. */
+#define PySys_ResetWarnOptions here_ResetWarnOptions
+#define PySys_AddWarnOption here_AddWarnOption
+#define PySys_AddXOption here_AddXOption
 #include "Python/sysmodule.c"
 
 _Py_thread_local PyThreadState *_Py_tss_tstate;
@@ -138,8 +142,60 @@ static PyObject *writes(PyObject *self, PyObject *args)
     free(p); free(q);
     return res;
 }
+/* Objects/obmalloc.c and Python/pylifecycle.c; the interpreter does not export them. */
+void *_PyMem_DefaultRawCalloc(size_t n, size_t k) { return calloc(n, k); }
+void _PyMem_DefaultRawFree(void *p) { free(p); }
+wchar_t *_PyMem_DefaultRawWcsdup(const wchar_t *s) { return wcsdup(s); }
+PyStatus _PyRuntime_Initialize(void) { return PyStatus_Ok(); }
+static PyObject *kept(_Py_PreInitEntry e)
+{
+    PyObject *l = PyList_New(0);
+    for (; e; e = e->next) {
+        PyObject *t = PyList_New(0);
+        for (wchar_t *w = e->value; *w; w++) { PyObject *i = PyLong_FromLong(*w); PyList_Append(t, i); Py_DECREF(i); }
+        PyList_Append(l, t); Py_DECREF(t);
+    }
+    return l;
+}
+/* options(which, dict, thread, pre, text, option): the functions for -W and -X, with dict as the dict of sys (NULL for shim.NULL), without a thread state when thread is 0, and with the texts pre in both lists of before the start. U+0001 stands for the number 0x110000. It gives (number or None, object or NULL, exception or None, the two lists). */
+static PyObject *options(PyObject *self, PyObject *args)
+{
+    int which, thread, r = -9; PyObject *dict, *pre, *text, *option, *out = NULL;
+    if (!PyArg_ParseTuple(args, "iOiOUO", &which, &dict, &thread, &pre, &text, &option)) return NULL;
+    wchar_t *t = PyUnicode_AsWideCharString(text, NULL);
+    for (wchar_t *w = t; *w; w++) if (*w == 1) *w = 0x110000;
+    for (Py_ssize_t i = 0; i < PyList_GET_SIZE(pre); i++) {
+        wchar_t *w = PyUnicode_AsWideCharString(PyList_GET_ITEM(pre, i), NULL);
+        _append_preinit_entry(&_preinit_warnoptions, w); _append_preinit_entry(&_preinit_xoptions, w);
+        PyMem_Free(w);
+    }
+    PyInterpreterState *interp = _Py_tss_interp;
+    PyThreadState *ts = _Py_tss_tstate;
+    PyObject *old = interp->sysdict;
+    interp->sysdict = PTR(dict);
+    if (!thread) _Py_tss_tstate = NULL;
+    switch (which) {
+    case 0: out = get_warnoptions(ts); break;
+    case 1: PySys_ResetWarnOptions(); break;
+    case 2: r = _PySys_AddWarnOptionWithError(ts, option); break;
+    case 3: PySys_AddWarnOptionUnicode(option); break;
+    case 4: PySys_AddWarnOption(t); break;
+    case 5: r = PySys_HasWarnOptions(); break;
+    case 6: out = get_xoptions(ts); break;
+    case 7: r = _PySys_AddXOptionWithError(t); break;
+    case 8: PySys_AddXOption(t); break;
+    case 9: out = Py_XNewRef(PySys_GetXOptions()); break;
+    }
+    _Py_tss_tstate = ts;
+    PyObject *exc = PyErr_GetRaisedException();
+    interp->sysdict = old;
+    PyObject *res = Py_BuildValue("iNNNN", r, out ? out : Py_NewRef(nul), exc ? exc : Py_NewRef(Py_None), kept(_preinit_warnoptions), kept(_preinit_xoptions));
+    _clear_preinit_entries(&_preinit_warnoptions); _clear_preinit_entries(&_preinit_xoptions);
+    PyMem_Free(t);
+    return res;
+}
 static PyObject *pre(PyObject *self, PyObject *t) { return PyLong_FromSize_t(_PyType_PreHeaderSize((PyTypeObject *)t)); }
-static PyMethodDef methods[] = {{"fs", fs, METH_VARARGS}, {"threads", threads, METH_NOARGS}, {"limit", limit, METH_VARARGS}, {"configdigits", configdigits, METH_NOARGS}, {"flag", flag, METH_VARARGS}, {"items", items, METH_O}, {"pre", pre, METH_O}, {"write", writes, METH_VARARGS}, {"attr", attr, METH_VARARGS}, {"unencodable", unencodable, METH_VARARGS}, {NULL}};
+static PyMethodDef methods[] = {{"fs", fs, METH_VARARGS}, {"threads", threads, METH_NOARGS}, {"limit", limit, METH_VARARGS}, {"configdigits", configdigits, METH_NOARGS}, {"flag", flag, METH_VARARGS}, {"items", items, METH_O}, {"pre", pre, METH_O}, {"write", writes, METH_VARARGS}, {"options", options, METH_VARARGS}, {"attr", attr, METH_VARARGS}, {"unencodable", unencodable, METH_VARARGS}, {NULL}};
 static struct PyModuleDef def = {PyModuleDef_HEAD_INIT, "corelibs_sya_shim", NULL, -1, methods};
 PyMODINIT_FUNC PyInit_corelibs_sya_shim(void)
 {

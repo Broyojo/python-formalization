@@ -103,16 +103,16 @@ Python/sysmodule.c	3085	3104	_append_preinit_entry	_append_preinit_entry(_Py_Pre
 Python/sysmodule.c	3107	3118	_clear_preinit_entries	_clear_preinit_entries(_Py_PreInitEntry *optionlist)	todo		
 Python/sysmodule.c	3122	3136	_PySys_ReadPreinitWarnOptions	_PySys_ReadPreinitWarnOptions(PyWideStringList *options)	todo		
 Python/sysmodule.c	3140	3154	_PySys_ReadPreinitXOptions	_PySys_ReadPreinitXOptions(PyConfig *config)	todo		
-Python/sysmodule.c	3158	3186	get_warnoptions	get_warnoptions(PyThreadState *tstate)	todo		changed-in-3.15:
-Python/sysmodule.c	3188	3206	PySys_ResetWarnOptions	PyAPI_FUNC(void) PySys_ResetWarnOptions(void)	todo		changed-in-3.15:
-Python/sysmodule.c	3209	3222	_PySys_AddWarnOptionWithError	_PySys_AddWarnOptionWithError(PyThreadState *tstate, PyObject *option)	todo		
-Python/sysmodule.c	3225	3235	PySys_AddWarnOptionUnicode	PyAPI_FUNC(void) PySys_AddWarnOptionUnicode(PyObject *option)	todo		
-Python/sysmodule.c	3238	3255	PySys_AddWarnOption	PyAPI_FUNC(void) PySys_AddWarnOption(const wchar_t *s)	todo		
-Python/sysmodule.c	3258	3270	PySys_HasWarnOptions	PyAPI_FUNC(int) PySys_HasWarnOptions(void)	todo		changed-in-3.15:
-Python/sysmodule.c	3273	3301	get_xoptions	get_xoptions(PyThreadState *tstate)	todo		changed-in-3.15:
-Python/sysmodule.c	3304	3345	_PySys_AddXOptionWithError	_PySys_AddXOptionWithError(const wchar_t *s)	todo		
-Python/sysmodule.c	3348	3360	PySys_AddXOption	PyAPI_FUNC(void) PySys_AddXOption(const wchar_t *s)	todo		
-Python/sysmodule.c	3363	3369	PySys_GetXOptions	PySys_GetXOptions(void)	todo		
+Python/sysmodule.c	3158	3186	get_warnoptions	get_warnoptions(PyThreadState *tstate)	todo	sysoptions-get	awaiting re-review
+Python/sysmodule.c	3188	3206	PySys_ResetWarnOptions	PyAPI_FUNC(void) PySys_ResetWarnOptions(void)	todo	sysoptions-reset	awaiting re-review
+Python/sysmodule.c	3209	3222	_PySys_AddWarnOptionWithError	_PySys_AddWarnOptionWithError(PyThreadState *tstate, PyObject *option)	todo	sysoptions-warn	awaiting re-review
+Python/sysmodule.c	3225	3235	PySys_AddWarnOptionUnicode	PyAPI_FUNC(void) PySys_AddWarnOptionUnicode(PyObject *option)	todo	sysoptions-warn	awaiting re-review
+Python/sysmodule.c	3238	3255	PySys_AddWarnOption	PyAPI_FUNC(void) PySys_AddWarnOption(const wchar_t *s)	todo	sysoptions-warn	awaiting re-review
+Python/sysmodule.c	3258	3270	PySys_HasWarnOptions	PyAPI_FUNC(int) PySys_HasWarnOptions(void)	todo	sysoptions-reset	awaiting re-review
+Python/sysmodule.c	3273	3301	get_xoptions	get_xoptions(PyThreadState *tstate)	todo	sysoptions-get	awaiting re-review
+Python/sysmodule.c	3304	3345	_PySys_AddXOptionWithError	_PySys_AddXOptionWithError(const wchar_t *s)	todo	sysoptions-x	awaiting re-review
+Python/sysmodule.c	3348	3360	PySys_AddXOption	PyAPI_FUNC(void) PySys_AddXOption(const wchar_t *s)	todo	sysoptions-x	awaiting re-review
+Python/sysmodule.c	3363	3369	PySys_GetXOptions	PySys_GetXOptions(void)	todo	sysoptions-get	awaiting re-review
 Python/sysmodule.c	3521	3528	sys_set_flag	sys_set_flag(PyObject *flags, Py_ssize_t pos, PyObject *value)	todo	syssettings-flags	awaiting re-review
 Python/sysmodule.c	3532	3567	_PySys_SetFlagObj	_PySys_SetFlagObj(Py_ssize_t pos, PyObject *value)	todo	syssettings-flags	awaiting re-review
 Python/sysmodule.c	3571	3581	_PySys_SetFlagInt	_PySys_SetFlagInt(Py_ssize_t pos, int value)	todo	syssettings-flags	awaiting re-review
