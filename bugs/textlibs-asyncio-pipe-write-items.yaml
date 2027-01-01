@@ -1,0 +1,74 @@
+id: textlibs-asyncio-pipe-write-items
+title: "asyncio: writing a memoryview of wide items to a pipe transport makes the event loop log an AssertionError for ever"
+priority: P3
+kind: hang
+status: known
+module: textlibs
+files: [Lib/asyncio/unix_events.py]
+functions: ["_UnixWritePipeTransport.write", "_UnixWritePipeTransport._write_ready"]
+summary: |
+  _UnixWritePipeTransport.write() compares what os.write() gives, a number of bytes, with len(data), a number of items.
+  For a memoryview of 3 items of 4 bytes, 12 bytes are written and 12 is not 3, so the writer is registered although
+  nothing is left and the buffer is empty. The pipe is ready at once, _write_ready() raises AssertionError "Data should
+  not be empty", and the writer stays: each turn of the event loop does it again, with a traceback in the log, until the
+  next write or the end of the transport. The stdin of asyncio.create_subprocess_exec() is such a transport.
+  NOT A NEW FINDING: the cause is that of python/cpython#164755, which names StreamWriter.write(), the transport of
+  sockets and sock_sendall(), but not the transport of pipes, where the effect is another one.
+likelihood: |
+  Low: most programs give bytes. It needs a memoryview of an array of numbers or one that was cast.
+maybe_intended: |
+  In part. On gh-164755 a maintainer of asyncio says that such a view should not be supported, and an open pull request
+  (gh-165039) says so in the documentation of StreamWriter.write().
+reproducer: |
+  import asyncio, os
+
+  async def main():
+      loop = asyncio.get_running_loop()
+      errors = []
+      loop.set_exception_handler(lambda loop, context: errors.append(context["exception"]))
+      r, w = os.pipe()
+      transport, protocol = await loop.connect_write_pipe(asyncio.BaseProtocol, open(w, "wb", 0))
+      data = memoryview(bytes(12)).cast("I")
+      transport.write(data.cast("B"))            # the same bytes as items of 1 byte
+      await asyncio.sleep(0.05)
+      assert not errors and os.read(r, 100) == bytes(12)
+      transport.write(data)
+      await asyncio.sleep(0.05)
+      assert os.read(r, 100) == bytes(12)        # all was written
+      print(len(errors), "errors, the last one:", repr(errors[-1]) if errors else None)
+      transport.abort()
+      await asyncio.sleep(0)
+      os.close(r)
+      if len(errors) > 5 and all(isinstance(e, AssertionError) for e in errors):
+          print("REPRODUCED textlibs-asyncio-pipe-write-items")
+
+  asyncio.run(asyncio.wait_for(main(), 20))
+expected: |
+  The bytes are written once and nothing else happens, or the view is refused.
+observed: |
+  The bytes are written once, and then the exception handler of the loop gets an AssertionError at each turn.
+  Twice each on 3.15.2, main (3.16.0a2+dev) and 3.14.4, once each on 3.13.13, 3.12.13 and 3.10.22: reproduced.
+promised_by: |
+  write() takes a memoryview by its own assertion (Lib/asyncio/unix_events.py:719). The entry aiounix-writepipe states
+  what the body does.
+cause: |
+  Lib/asyncio/unix_events.py:744: `if n == len(data)` compares bytes with items; :746-748 then cut and register.
+possible_fix: |
+  `data = memoryview(data).cast('B')` before the write, or a refusal of such a view in each transport.
+duplicates:
+  issues:
+    - "python/cpython#164755 (open): the same cause in StreamWriter.write() and in sockets; a comment of 2026-12-30 names sock_sendall()."
+    - "python/cpython#164759 (pull request, closed): selector_events.py only."
+    - "python/cpython#165039 (pull request, open): the documentation of StreamWriter.write() only."
+    - "python/cpython#135862 (closed): a memoryview of more dimensions."
+  queries:
+    - "gh search issues --include-prs _UnixWritePipeTransport write memoryview: nothing"
+    - "gh search issues --include-prs write pipe transport memoryview itemsize: nothing"
+    - "gh search issues --include-prs asyncio pipe Data should not be empty: 10 results, none on this"
+    - "gh search issues --include-prs asyncio transport write memoryview format items: 134082"
+    - "gh search issues --include-prs asyncio memoryview nbytes len write: 164755, 135862 and others"
+    - "gh search issues --include-prs asyncio sendall memoryview wide items: nothing"
+    - "gh search issues --include-prs subprocess stdin write memoryview asyncio: 10 results, none on this"
+    - "gh search issues --include-prs AssertionError Data should not be empty _write_ready: nothing"
+  main: |
+    Lib/asyncio/unix_events.py of main, read on 2027-01-01: write() has the same comparison and the same cut.
