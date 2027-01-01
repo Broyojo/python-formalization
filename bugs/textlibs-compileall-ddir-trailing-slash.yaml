@@ -1,0 +1,62 @@
+id: textlibs-compileall-ddir-trailing-slash
+title: "compileall: a slash at the end of the directory changes the paths that -d and -s write into the .pyc files"
+priority: P2
+kind: wrong-behaviour
+status: new
+module: textlibs
+files: [Lib/compileall.py]
+functions: ["compile_dir", "compile_file"]
+summary: |
+  compile_dir('src', ddir='/X') records '/X/a.py' for src/a.py, and compile_dir('src/', ddir='/X') records '/X/src/a.py'
+  and prints that the stripdir path 'src/' is not a valid prefix, although no stripdir was given. compile_dir() hands dir
+  on as stripdir, and compile_file() splits it at the slashes: ['src', ''] is no prefix of ['src', 'a.py']. The same holds
+  for a stripdir that the caller gives with a slash at its end, and for the options -d and -s of the command line.
+likelihood: |
+  Medium. The shell writes this slash when it completes the name of a directory: `python -m compileall -d /usr/lib/app src/`.
+  The paths are seen in tracebacks and as __file__ of the code objects only.
+maybe_intended: |
+  Not likely. 3.12 and older write '/X/a.py' for both. The sentence about ddir in the documentation, that it "is prepended
+  to the path to each file", read alone would give '/X/src/a.py' for both names, which is what neither version does for 'src'.
+reproducer: |
+  import compileall, glob, marshal, os, tempfile
+
+  with tempfile.TemporaryDirectory() as t:
+      os.chdir(t); os.mkdir("src"); open("src/a.py", "w").close(); seen = []
+      for d in "src", "src/":
+          compileall.compile_dir(d, ddir="/X", force=True, quiet=1)
+          with open(glob.glob("src/__pycache__/*.pyc")[0], "rb") as f:
+              seen.append(marshal.loads(f.read()[16:]).co_filename)
+      os.chdir("/")
+  print(seen)
+  if seen == ["/X/a.py", "/X/src/a.py"]:
+      print("REPRODUCED textlibs-compileall-ddir-trailing-slash")
+expected: |
+  ['/X/a.py', '/X/a.py']
+observed: |
+  The stripdir path 'src/' is not a valid prefix for source path 'src/a.py'; ignoring
+  ['/X/a.py', '/X/src/a.py']
+  REPRODUCED textlibs-compileall-ddir-trailing-slash
+  (the same on 3.15.2, main and 3.14, twice each, and on 3.13, once; 3.10 and 3.12 give ['/X/a.py', '/X/a.py'])
+promised_by: |
+  Nothing in the documentation names the slash. Lib/test/test_compileall.py tests ddir with a directory without one.
+cause: |
+  Lib/compileall.py:182-190: `stripdir_parts = stripdir.split(os.path.sep)` has a last part '' for 'src/', and is compared
+  with as many parts of the file. This came with the change for python/cpython#105931 in 3.13; before, equal parts were
+  taken out one by one, and the '' was not looked for.
+possible_fix: |
+  `stripdir = os.path.normpath(stripdir)` for a stripdir that is not empty, or stripdir.rstrip(os.path.sep), before the split.
+duplicates:
+  issues:
+    - "python/cpython#105931 (closed) and #108671 (merged): the change that brought this; no comment there names a slash at the end."
+    - "python/cpython#83950, #82896 (closed): ddir for packages inside the directory, mended in 3.9."
+  queries:
+    - "gh search issues --include-prs compileall ddir: 82896, 95502, 79171, 83029, 105931, 83950, 82293, 69091, 18676, 18718, 18725, 17398 and others, not this"
+    - "gh search issues --include-prs compileall stripdir: 114075, 108671, 105931, 100472, 84627, 83950, 82293, not this"
+    - "gh search issues --include-prs compileall trailing slash: 21852, not this"
+    - "gh search issues --include-prs compileall ddir slash: 21852, not this"
+    - "gh search issues --include-prs compile_dir ddir directory: 82896, 83029, 35801, 72413, not this"
+    - "gh search issues --include-prs compileall stripdir prefix: 108671, 105931, 83950, 82293, not this"
+    - "gh search issues --include-prs compileall destdir: 133503 (-s makes the path relative), 69091, 35895, 103214 and others, not this"
+    - "gh search issues --include-prs compileall co_filename: 89290, 35895, 45613, not this"
+  main: |
+    Lib/compileall.py of main, read on 2027-01-01: the comparison of the parts is the same.
