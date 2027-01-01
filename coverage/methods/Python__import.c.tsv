@@ -42,40 +42,40 @@ Python/import.c	936	939	_PyImport_GetDLOpenFlags	_PyImport_GetDLOpenFlags(PyInte
 Python/import.c	942	945	_PyImport_SetDLOpenFlags	_PyImport_SetDLOpenFlags(PyInterpreterState *interp, int new_val)	modelled	impstate-default	
 Python/import.c	951	965	exec_builtin_or_dynamic	exec_builtin_or_dynamic(PyObject *mod) {	todo	extmod-exec	awaiting re-review
 Python/import.c	976	989	_PyImport_ClearExtension	_PyImport_ClearExtension(PyObject *name, PyObject *filename)	todo		
-Python/import.c	1062	1065	extensions_lock_acquire	extensions_lock_acquire(void)	todo		
-Python/import.c	1068	1071	extensions_lock_release	extensions_lock_release(void)	todo		
-Python/import.c	1130	1140	alloc_extensions_cache_value	alloc_extensions_cache_value(void)	todo		
-Python/import.c	1143	1146	free_extensions_cache_value	free_extensions_cache_value(struct extensions_cache_value *value)	todo		
-Python/import.c	1149	1153	_get_cached_module_index	_get_cached_module_index(struct extensions_cache_value *cached)	todo		
-Python/import.c	1156	1189	fixup_cached_def	fixup_cached_def(struct extensions_cache_value *value)	todo		
-Python/import.c	1192	1195	restore_old_cached_def	restore_old_cached_def(PyModuleDef *def, PyModuleDef_Base *oldbase)	todo		
-Python/import.c	1198	1201	cleanup_old_cached_def	cleanup_old_cached_def(PyModuleDef_Base *oldbase)	todo		
-Python/import.c	1204	1214	del_cached_def	del_cached_def(struct extensions_cache_value *value)	todo		
-Python/import.c	1217	1259	init_cached_m_dict	init_cached_m_dict(struct extensions_cache_value *value, PyObject *m_dict)	todo		
-Python/import.c	1262	1272	del_cached_m_dict	del_cached_m_dict(struct extensions_cache_value *value)	todo		
-Python/import.c	1278	1293	get_cached_m_dict	get_cached_m_dict(struct extensions_cache_value *value, PyObject *name, PyObject *path)	todo		
-Python/import.c	1296	1304	del_extensions_cache_value	del_extensions_cache_value(void *raw)	todo		
-Python/import.c	1307	1334	hashtable_key_from_2_strings	hashtable_key_from_2_strings(PyObject *str1, PyObject *str2, const char sep)	todo		
-Python/import.c	1337	1340	hashtable_hash_str	hashtable_hash_str(const void *key)	todo		
-Python/import.c	1343	1346	hashtable_compare_str	hashtable_compare_str(const void *key1, const void *key2)	todo		
-Python/import.c	1349	1352	hashtable_destroy_str	hashtable_destroy_str(void *ptr)	todo		
-Python/import.c	1361	1377	hashtable_next_match_def	hashtable_next_match_def(_Py_hashtable_t *ht, const void *key, const void *value, void *user_data)	todo		
-Python/import.c	1380	1386	_find_cached_def	_find_cached_def(PyModuleDef *def)	todo		
-Python/import.c	1392	1407	_extensions_cache_init	_extensions_cache_init(void)	todo		
-Python/import.c	1410	1429	_extensions_cache_find_unlocked	_extensions_cache_find_unlocked(PyObject *path, PyObject *name, void **p_key)	todo		
-Python/import.c	1433	1449	_extensions_cache_get	_extensions_cache_get(PyObject *path, PyObject *name)	todo		
-Python/import.c	1453	1568	_extensions_cache_set	_extensions_cache_set(PyObject *path, PyObject *name, PyModuleDef *def, PyModInitFunction m_init, Py_ssize_t m_index, PyObject *m_dict, _Py_ext_module_origin origin, bool requires_gil)	todo		changed-in-3.15:
-Python/import.c	1571	1597	_extensions_cache_delete	_extensions_cache_delete(PyObject *path, PyObject *name)	todo		
-Python/import.c	1600	1606	_extensions_cache_clear_all	_extensions_cache_clear_all(void)	todo		
+Python/import.c	1062	1065	extensions_lock_acquire	extensions_lock_acquire(void)	todo	extcache-table	awaiting re-review
+Python/import.c	1068	1071	extensions_lock_release	extensions_lock_release(void)	todo	extcache-table	awaiting re-review
+Python/import.c	1130	1140	alloc_extensions_cache_value	alloc_extensions_cache_value(void)	todo	extcache-value	awaiting re-review
+Python/import.c	1143	1146	free_extensions_cache_value	free_extensions_cache_value(struct extensions_cache_value *value)	excluded		no-behaviour: the body is PyMem_RawFree() of the value and nothing else
+Python/import.c	1149	1153	_get_cached_module_index	_get_cached_module_index(struct extensions_cache_value *cached)	todo	extcache-value	awaiting re-review
+Python/import.c	1156	1189	fixup_cached_def	fixup_cached_def(struct extensions_cache_value *value)	todo	extcache-value	awaiting re-review
+Python/import.c	1192	1195	restore_old_cached_def	restore_old_cached_def(PyModuleDef *def, PyModuleDef_Base *oldbase)	todo	extcache-value	awaiting re-review
+Python/import.c	1198	1201	cleanup_old_cached_def	cleanup_old_cached_def(PyModuleDef_Base *oldbase)	excluded		no-behaviour: the body is Py_XDECREF() of the old m_copy, a dict of the runtime, and nothing else
+Python/import.c	1204	1214	del_cached_def	del_cached_def(struct extensions_cache_value *value)	todo	extcache-value	awaiting re-review
+Python/import.c	1217	1259	init_cached_m_dict	init_cached_m_dict(struct extensions_cache_value *value, PyObject *m_dict)	todo	extcache-value	awaiting re-review
+Python/import.c	1262	1272	del_cached_m_dict	del_cached_m_dict(struct extensions_cache_value *value)	todo	extcache-value	awaiting re-review
+Python/import.c	1278	1293	get_cached_m_dict	get_cached_m_dict(struct extensions_cache_value *value, PyObject *name, PyObject *path)	todo	extcache-value	awaiting re-review
+Python/import.c	1296	1304	del_extensions_cache_value	del_extensions_cache_value(void *raw)	todo	extcache-value	awaiting re-review
+Python/import.c	1307	1334	hashtable_key_from_2_strings	hashtable_key_from_2_strings(PyObject *str1, PyObject *str2, const char sep)	todo	extcache-table	awaiting re-review
+Python/import.c	1337	1340	hashtable_hash_str	hashtable_hash_str(const void *key)	todo	extcache-table	awaiting re-review
+Python/import.c	1343	1346	hashtable_compare_str	hashtable_compare_str(const void *key1, const void *key2)	todo	extcache-table	awaiting re-review
+Python/import.c	1349	1352	hashtable_destroy_str	hashtable_destroy_str(void *ptr)	excluded		no-behaviour: the body is PyMem_RawFree() of the key and nothing else
+Python/import.c	1361	1377	hashtable_next_match_def	hashtable_next_match_def(_Py_hashtable_t *ht, const void *key, const void *value, void *user_data)	todo	extcache-table	awaiting re-review
+Python/import.c	1380	1386	_find_cached_def	_find_cached_def(PyModuleDef *def)	todo	extcache-table	awaiting re-review
+Python/import.c	1392	1407	_extensions_cache_init	_extensions_cache_init(void)	todo	extcache-table	awaiting re-review
+Python/import.c	1410	1429	_extensions_cache_find_unlocked	_extensions_cache_find_unlocked(PyObject *path, PyObject *name, void **p_key)	todo	extcache-table	awaiting re-review
+Python/import.c	1433	1449	_extensions_cache_get	_extensions_cache_get(PyObject *path, PyObject *name)	todo	extcache-table	awaiting re-review
+Python/import.c	1453	1568	_extensions_cache_set	_extensions_cache_set(PyObject *path, PyObject *name, PyModuleDef *def, PyModInitFunction m_init, Py_ssize_t m_index, PyObject *m_dict, _Py_ext_module_origin origin, bool requires_gil)	todo	extcache-table	awaiting re-review
+Python/import.c	1571	1597	_extensions_cache_delete	_extensions_cache_delete(PyObject *path, PyObject *name)	todo	extcache-table	awaiting re-review
+Python/import.c	1600	1606	_extensions_cache_clear_all	_extensions_cache_clear_all(void)	todo	extcache-table	awaiting re-review
 Python/import.c	1612	1626	check_multi_interp_extensions	check_multi_interp_extensions(PyInterpreterState *interp)	todo	extmod-context	awaiting re-review
 Python/import.c	1629	1640	_PyImport_CheckSubinterpIncompatibleExtensionAllowed	_PyImport_CheckSubinterpIncompatibleExtensionAllowed(const char *name)	todo	extmod-context	awaiting re-review
 Python/import.c	1644	1667	_PyImport_CheckGILForModule	_PyImport_CheckGILForModule(PyObject* module, PyObject *module_name)	excluded		platform: stands under `#ifdef Py_GIL_DISABLED` (Python/import.c:1642-1690), which the ordinary build of 3.15.2 does not define, so the function is not compiled
 Python/import.c	1670	1689	_PyImport_EnableGILAndWarn	_PyImport_EnableGILAndWarn(PyThreadState *tstate, PyObject *module_name)	excluded		platform: stands under `#ifdef Py_GIL_DISABLED` (Python/import.c:1642-1690), which the ordinary build of 3.15.2 does not define, so the function is not compiled
 Python/import.c	1693	1710	switch_to_main_interpreter	switch_to_main_interpreter(PyThreadState *tstate)	todo		
 Python/import.c	1713	1739	switch_back_from_main_interpreter	switch_back_from_main_interpreter(PyThreadState *tstate, PyThreadState *main_tstate, PyObject *tempobj)	todo		
-Python/import.c	1742	1758	get_core_module_dict	get_core_module_dict(PyInterpreterState *interp, PyObject *name, PyObject *path)	todo		
-Python/import.c	1762	1775	is_core_module	is_core_module(PyInterpreterState *interp, PyObject *name, PyObject *path)	todo		
-Python/import.c	1779	1802	_get_extension_kind	_get_extension_kind(PyModuleDef *def, bool check_size)	todo		
+Python/import.c	1742	1758	get_core_module_dict	get_core_module_dict(PyInterpreterState *interp, PyObject *name, PyObject *path)	todo	extcache-value	awaiting re-review
+Python/import.c	1762	1775	is_core_module	is_core_module(PyInterpreterState *interp, PyObject *name, PyObject *path)	todo	extcache-value	awaiting re-review
+Python/import.c	1779	1802	_get_extension_kind	_get_extension_kind(PyModuleDef *def, bool check_size)	todo	extcache-value	awaiting re-review
 Python/import.c	1844	1908	update_global_state_for_extension	update_global_state_for_extension(PyThreadState *tstate, PyObject *path, PyObject *name, PyModuleDef *def, struct singlephase_global_update *singlephase)	todo		changed-in-3.15:
 Python/import.c	1913	1932	finish_singlephase_extension	finish_singlephase_extension(PyThreadState *tstate, PyObject *mod, struct extensions_cache_value *cached, PyObject *name, PyObject *modules)	todo		changed-in-3.15:
 Python/import.c	1936	2044	reload_singlephase_extension	reload_singlephase_extension(PyThreadState *tstate, struct extensions_cache_value *cached, struct _Py_ext_module_loader_info *info)	todo		changed-in-3.15:
