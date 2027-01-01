@@ -80,3 +80,7 @@ In this order:
 41. `pyclbr-dotted-base`: a base class `collections.abc.Mapping` is missing in `Class.super`; two lines; wait for the open PR gh-161864
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).
+
+Talk first, outside of the queue: `asyncio-sendfile-fallback-corrupts` (known, gh-160321): the fallback of `loop.sendfile()` sends wrong data to a slow
+peer. The issue was closed by a change of the documentation only, and a PR for it was closed unmerged. The user answers on the issue in their own words
+before any PR (see its `checks.md`).

@@ -1,0 +1,110 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/base_events.py	423	BaseEventLoop.__init__	FAITHFUL	yes	yes	yes	All stores stand in the order of the body, with set_debug() looked up before _is_debug_mode() is asked, and new objects for the queue, the list and the WeakSet.
+Lib/asyncio/base_events.py	455	BaseEventLoop.__repr__	FAITHFUL	yes	yes	yes	Class name, is_running(), is_closed() and get_debug() are asked and formatted in turn; the text is computed.
+Lib/asyncio/base_events.py	461	BaseEventLoop.create_future	FAITHFUL	yes	yes	yes	The one call futures.Future(loop=self) and its answer are fixed.
+Lib/asyncio/base_events.py	465	BaseEventLoop.create_task	FAITHFUL	yes	yes	yes	_check_closed() first, the factory with (self, coro, **kwargs) and nothing behind it, else Task(coro, loop=self, **kwargs) with the last frame cut and a duplicate loop refused with the text seen on 3.15.2.
+Lib/asyncio/base_events.py	484	BaseEventLoop.set_task_factory	FAITHFUL	yes	yes	yes	None is stored unasked, else callable() decides between the store and the exact TypeError without a store.
+Lib/asyncio/base_events.py	499	BaseEventLoop.get_task_factory	FAITHFUL	yes	yes	yes	One attribute, given as it is; its AttributeError goes on.
+Lib/asyncio/base_events.py	503	BaseEventLoop._make_socket_transport	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for each call that the signature takes, with the table equal to the def line; no state is changed.
+Lib/asyncio/base_events.py	508	BaseEventLoop._make_ssl_transport	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for each call that the signature takes, with the table equal to the def line; no state is changed.
+Lib/asyncio/base_events.py	519	BaseEventLoop._make_datagram_transport	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for each call that the signature takes, with the table equal to the def line; no state is changed.
+Lib/asyncio/base_events.py	524	BaseEventLoop._make_read_pipe_transport	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for each call that the signature takes, with the table equal to the def line; no state is changed.
+Lib/asyncio/base_events.py	529	BaseEventLoop._make_write_pipe_transport	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for each call that the signature takes, with the table equal to the def line; no state is changed.
+Lib/asyncio/base_events.py	534	BaseEventLoop._make_subprocess_transport	FAITHFUL	yes	yes	yes	Constant body of an async def: the call gives a coroutine, and only its await gives the NotImplementedError without a text; the signature equals the def line.
+Lib/asyncio/base_events.py	540	BaseEventLoop._write_to_self	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for each call that the signature takes, with the table equal to the def line; no state is changed.
+Lib/asyncio/base_events.py	549	BaseEventLoop._process_events	FAITHFUL	yes	yes	yes	Constant body: NotImplementedError without a text for each call that the signature takes, with the table equal to the def line; no state is changed.
+Lib/asyncio/base_events.py	553	BaseEventLoop._check_closed	FAITHFUL	yes	yes	yes	The truth of _closed decides between the exact RuntimeError and None.
+Lib/asyncio/base_events.py	557	BaseEventLoop._check_default_executor	FAITHFUL	yes	yes	yes	The truth of _executor_shutdown_called decides between the exact RuntimeError and None.
+Lib/asyncio/base_events.py	561	BaseEventLoop._asyncgen_finalizer_hook	FAITHFUL	yes	yes	yes	discard() before is_closed(), then both methods of self are looked up before aclose() is called, and the coroutine is handed to call_soon_threadsafe().
+Lib/asyncio/base_events.py	566	BaseEventLoop._asyncgen_firstiter_hook	FAITHFUL	yes	yes	yes	The warning with text, class and source only behind a shutdown, and add() in each case behind it.
+Lib/asyncio/base_events.py	575	BaseEventLoop.shutdown_asyncgens	FAITHFUL	yes	yes	yes	Flag, len(), list, clear(), aclose() of each, gather with return_exceptions, and the pairs in zip order with a new dict for each Exception; a cancelled await goes on.
+Lib/asyncio/base_events.py	600	BaseEventLoop.shutdown_default_executor	FAITHFUL	yes	yes	yes	Flag, future, thread, async with timeout, TimeoutError alone gives the warning and shutdown(wait=False), else join(); the default of timeout has its conjunct and a CancelledError goes on.
+Lib/asyncio/base_events.py	624	BaseEventLoop._do_shutdown	FAITHFUL	yes	yes	yes	shutdown(wait=True), is_closed() and the threadsafe call stand in the try, and only an Exception goes to set_exception, behind is_closed() and cancelled().
+Lib/asyncio/base_events.py	634	BaseEventLoop._check_running	FAITHFUL	yes	yes	yes	Truth of is_running() first, then _get_running_loop() is not None, each with its own text.
+Lib/asyncio/base_events.py	641	BaseEventLoop._run_forever_setup	FAITHFUL	yes	yes	yes	Both checks, tracking with _debug, old hooks, thread id, new hooks by name and the running loop are fixed in this order.
+Lib/asyncio/base_events.py	661	BaseEventLoop._run_forever_cleanup	FAITHFUL	yes	yes	yes	_stopping, _thread_id, running loop, tracking off, and the old hooks unpacked and then forgotten, only when they are not None.
+Lib/asyncio/base_events.py	677	BaseEventLoop.run_forever	FAITHFUL	yes	yes	yes	The set-up is outside of the try, one round at least, _stopping looked at behind each, and the clean-up also after an exception, which it sees as handled.
+Lib/asyncio/base_events.py	688	BaseEventLoop.run_until_complete	FAITHFUL	yes	yes	yes	isfuture() before ensure_future(), the flag only for a new task, exception() consumed for done and not cancelled ones, the same callback removed in each case, then done(), the RuntimeError or result().
+Lib/asyncio/base_events.py	726	BaseEventLoop.stop	FAITHFUL	yes	yes	yes	One store of True and the answer None.
+Lib/asyncio/base_events.py	734	BaseEventLoop.close	FAITHFUL	yes	yes	yes	Running, closed, debug message, the stores and clear() calls in order, and _default_executor None before shutdown(wait=False).
+Lib/asyncio/base_events.py	757	BaseEventLoop.is_closed	FAITHFUL	yes	yes	yes	One attribute, given as it is and not as a bool.
+Lib/asyncio/base_events.py	761	BaseEventLoop.__del__	FAITHFUL	yes	yes	yes	is_closed(), repr(self), the warning with class and source by _warn or its default, then close() unless is_running(); a warning that raises stops it.
+Lib/asyncio/base_events.py	767	BaseEventLoop.is_running	FAITHFUL	yes	yes	yes	The bool of `_thread_id is not None`, so 0 counts as running.
+Lib/asyncio/base_events.py	771	BaseEventLoop.time	FAITHFUL	yes	yes	yes	The one call time.monotonic() and its answer are fixed.
+Lib/asyncio/base_events.py	780	BaseEventLoop.call_later	FAITHFUL	yes	yes	yes	TypeError for None first, call_at looked up before time(), the sum computed with int and float, args and context handed on, and the frame cut.
+Lib/asyncio/base_events.py	804	BaseEventLoop.call_at	FAITHFUL	yes	yes	yes	None is refused before the closed check, the debug checks carry the name call_at, and TimerHandle, cut, heappush and _scheduled = True follow in order.
+Lib/asyncio/base_events.py	822	BaseEventLoop.call_soon	FAITHFUL	yes	yes	yes	Closed check, thread and callback checks only in debug mode, _call_soon(callback, args, context) with default None, and the frame cut.
+Lib/asyncio/base_events.py	841	BaseEventLoop._check_callback	FAITHFUL	yes	yes	yes	iscoroutine, then _iscoroutinefunction, then callable, with the two exact texts around method and repr.
+Lib/asyncio/base_events.py	851	BaseEventLoop._call_soon	FAITHFUL	yes	yes	yes	Handle(callback, args, self, context), the cut, append at the right end and the same handle as the answer.
+Lib/asyncio/base_events.py	858	BaseEventLoop._check_thread	FAITHFUL	yes	yes	yes	None gives nothing; else get_ident() is compared with a second read of _thread_id and the exact text is raised.
+Lib/asyncio/base_events.py	875	BaseEventLoop.call_soon_threadsafe	FAITHFUL	yes	yes	yes	No thread check, _ThreadSafeHandle, append before the two cuts, then _write_to_self() and the handle.
+Lib/asyncio/base_events.py	889	BaseEventLoop.run_in_executor	FAITHFUL	yes	yes	yes	The default executor is read before the shutdown check, made and stored only when None, and an executor of the caller skips the check; submit and wrap_future keep their arguments.
+Lib/asyncio/base_events.py	905	BaseEventLoop.set_default_executor	FAITHFUL	yes	yes	yes	isinstance() with ThreadPoolExecutor decides between the store and the exact TypeError.
+Lib/asyncio/base_events.py	1829	BaseEventLoop.get_exception_handler	FAITHFUL	yes	yes	yes	One attribute, given as it is; its AttributeError goes on.
+Lib/asyncio/base_events.py	1834	BaseEventLoop.set_exception_handler	FAITHFUL	yes	yes	yes	None is stored unasked, else callable() decides between the store and the TypeError with repr().
+Lib/asyncio/base_events.py	1901	BaseEventLoop.call_exception_handler	FAITHFUL	yes	yes	yes	Both branches, task, future or handle with its context, SystemExit and KeyboardInterrupt let out at each level, the new dict and both logger texts with the handled exception are fixed.
+Lib/asyncio/base_events.py	1975	BaseEventLoop._add_callback	FAITHFUL	yes	yes	yes	Only a handle with a false _cancelled is appended.
+Lib/asyncio/base_events.py	1980	BaseEventLoop._add_callback_signalsafe	FAITHFUL	yes	yes	yes	self._add_callback(handle) and then self._write_to_self() are fixed.
+Lib/asyncio/base_events.py	1985	BaseEventLoop._timer_handle_cancelled	FAITHFUL	yes	yes	yes	The count goes up by 1 only for a true handle._scheduled.
+Lib/asyncio/base_events.py	1990	BaseEventLoop._run_once	FAITHFUL	yes	yes	yes	Sweep above 100 and above one half, popped heads, timeout 0, None or cut to 0..86400, events, end_time with max of resolution and ulp, a fixed number of handles, slow warning and _current_handle in finally are all fixed, and a second law speaks of whole rounds; side citations are off (note).
+Lib/asyncio/base_events.py	2076	BaseEventLoop._set_coroutine_origin_tracking	FAITHFUL	yes	yes	yes	Both truths are compared first, then the depth is kept and 10 set or the kept one restored, and the flag becomes enabled itself.
+Lib/asyncio/base_events.py	2091	BaseEventLoop.get_debug	FAITHFUL	yes	yes	yes	One attribute, given as it is and not as a bool.
+Lib/asyncio/base_events.py	2094	BaseEventLoop.set_debug	FAITHFUL	yes	yes	yes	The store of enabled itself, and only while is_running() the threadsafe call of the tracking method.
+Lib/asyncio/base_events.py	73	_format_handle	FAITHFUL	yes	yes	yes	Both reads of __self__, the default None, the isinstance call and repr/str are kept in order, with their exceptions.
+Lib/asyncio/base_events.py	82	_format_pipe	FAITHFUL	yes	yes	yes	PIPE before STDOUT, == asked in turn, repr otherwise; only the citation of Lib/subprocess.py is wrong (363-364).
+Lib/asyncio/base_events.py	91	_set_reuseport	FAITHFUL	yes	yes	yes	Missing option, exact setsockopt arguments and the OSError-only translation are fixed with both texts.
+Lib/asyncio/base_events.py	102	_ipaddr_info	FAITHFUL	yes	yes	yes	Every branch in source order, including the port conversions, idna host, zone, both families, flowinfo and scopeid defaults; run by hand on about twenty odd inputs.
+Lib/asyncio/base_events.py	161	_interleave_addrinfos	FAITHFUL	yes	yes	yes	Grouping, the count above 1, the IndexError and the round-robin are computed on actual lists, and the weave is proven to keep all addresses.
+Lib/asyncio/base_events.py	183	_run_until_complete_cb	FAITHFUL	yes	yes	yes	Cancelled futures skip exception(), only SystemExit and KeyboardInterrupt leave the loop running.
+Lib/asyncio/base_events.py	194	_set_nodelay	FAITHFUL	yes	yes	yes	Family, type and proto are asked in turn, exact setsockopt arguments, its exception goes on.
+Lib/asyncio/base_events.py	200	_set_nodelay	FAITHFUL	yes	yes	yes	Constant body: None for all arguments, nothing looked at or changed.
+Lib/asyncio/base_events.py	204	_check_ssl_socket	FAITHFUL	yes	yes	yes	Module missing, SSLSocket and other sockets are separate cases with the exact text.
+Lib/asyncio/base_events.py	210	_SendfileFallbackProtocol.__init__	FAITHFUL	yes	yes	yes	Type check first, then the exact order of reads, pause_reading, set_protocol and the future or None.
+Lib/asyncio/base_events.py	224	_SendfileFallbackProtocol.drain	FAITHFUL	yes	yes	yes	Closing transport raises before the future is looked at; the future is awaited only when there is one.
+Lib/asyncio/base_events.py	232	_SendfileFallbackProtocol.connection_made	FAITHFUL	yes	yes	yes	Constant body: exact RuntimeError for all arguments and unchanged state.
+Lib/asyncio/base_events.py	236	_SendfileFallbackProtocol.connection_lost	FAITHFUL	yes	yes	yes	The future gets exc or a new ConnectionError, and the old protocol gets exc itself.
+Lib/asyncio/base_events.py	247	_SendfileFallbackProtocol.pause_writing	FAITHFUL	yes	yes	yes	A second future is excluded and the new one comes from the loop of the transport.
+Lib/asyncio/base_events.py	252	_SendfileFallbackProtocol.resume_writing	FAITHFUL	yes	yes	yes	set_result(False) and then None, nothing without a future.
+Lib/asyncio/base_events.py	258	_SendfileFallbackProtocol.data_received	FAITHFUL	yes	yes	yes	Constant body: exact RuntimeError for all arguments and unchanged state.
+Lib/asyncio/base_events.py	261	_SendfileFallbackProtocol.eof_received	FAITHFUL	yes	yes	yes	Constant body: exact RuntimeError and unchanged state, with its own case in the law.
+Lib/asyncio/base_events.py	264	_SendfileFallbackProtocol.restore	FAITHFUL	yes	yes	yes	Protocol, reading, cancel and resume_writing in source order with every condition read anew.
+Lib/asyncio/base_events.py	279	Server.__init__	FAITHFUL	yes	yes	yes	All attributes in order, a new list of waiters, and the default None of the shutdown timeout for the short call.
+Lib/asyncio/base_events.py	296	Server.__repr__	FAITHFUL	yes	yes	yes	Class name and repr of the public sockets, in order and with failures.
+Lib/asyncio/base_events.py	299	Server._attach	FAITHFUL	yes	yes	yes	AssertionError for a closed server, else add().
+Lib/asyncio/base_events.py	303	Server._detach	FAITHFUL	yes	yes	yes	discard() first, wake-up only with no client left and _sockets None.
+Lib/asyncio/base_events.py	308	Server._wakeup	FAITHFUL	yes	yes	yes	_waiters becomes None before the loop, done waiters are skipped, and None as the list is the TypeError.
+Lib/asyncio/base_events.py	315	Server._start_serving	FAITHFUL	yes	yes	yes	Guard, flag set before the loop, listen() and all eight arguments with context, flag kept after a failure.
+Lib/asyncio/base_events.py	326	Server.get_loop	FAITHFUL	yes	yes	yes	Reads one field and gives it, state unchanged.
+Lib/asyncio/base_events.py	329	Server.is_serving	FAITHFUL	yes	yes	yes	Reads one field and gives it as it is, state unchanged.
+Lib/asyncio/base_events.py	333	Server.sockets	FAITHFUL	yes	yes	yes	() when closed, else a tuple of TransportSocket for each, with the generator's StopIteration rule.
+Lib/asyncio/base_events.py	338	Server.close	FAITHFUL	yes	yes	yes	Second close does nothing; stop, flag, cancel of an unfinished future and the wake-up are in order.
+Lib/asyncio/base_events.py	357	Server.close_clients	FAITHFUL	yes	yes	yes	close() of each member of a copy, an exception ends the loop.
+Lib/asyncio/base_events.py	361	Server.abort_clients	FAITHFUL	yes	yes	yes	abort() of each member of a copy, an exception ends the loop.
+Lib/asyncio/base_events.py	365	Server.start_serving	FAITHFUL	yes	yes	yes	_start_serving() and then the await of sleep(0).
+Lib/asyncio/base_events.py	371	Server.serve_forever	FAITHFUL	yes	yes	yes	Both refusals in order, clean-up on CancelledError only, a failure of it replaces the cancellation (confirmed on 3.15.2), the future is always reset.
+Lib/asyncio/base_events.py	393	Server.wait_closed	FAITHFUL	yes	yes	yes	Returns at once only for _waiters None, else a new future is appended and awaited.
+Lib/asyncio/base_events.py	934	BaseEventLoop.getaddrinfo	FAITHFUL	yes	yes	yes	Debug decides the function; the eight arguments of run_in_executor and the four defaults are fixed.
+Lib/asyncio/base_events.py	944	BaseEventLoop.getnameinfo	FAITHFUL	yes	yes	yes	Arguments, default flags and the await are fixed; citation ends two lines early.
+Lib/asyncio/base_events.py	948	BaseEventLoop.sock_sendfile	FAITHFUL	yes	yes	yes	Debug check, both checks, native attempt and fallback only for SendfileNotAvailableError, outside of the handler.
+Lib/asyncio/base_events.py	963	BaseEventLoop._sock_sendfile_native	FAITHFUL	yes	yes	yes	Both reprs in order and the exact exception.
+Lib/asyncio/base_events.py	996	BaseEventLoop._check_sendfile_params	FAITHFUL	yes	yes	yes	All six refusals in order with class and text, also bool, float and huge counts.
+Lib/asyncio/base_events.py	1215	BaseEventLoop._create_connection_transport	FAITHFUL	yes	yes	yes	The socket is closed for any failure before the transport, the transport for any failure of the waiter, bool ssl becomes None, defaults given.
+Lib/asyncio/base_events.py	1251	BaseEventLoop.sendfile	FAITHFUL	yes	yes	yes	Closing, missing or UNSUPPORTED mode, native attempt, and the two different errors without fallback are kept.
+Lib/asyncio/base_events.py	1297	BaseEventLoop._sendfile_native	FAITHFUL	yes	yes	yes	Constant body: exact exception on await, unchanged state.
+Lib/asyncio/base_events.py	1326	BaseEventLoop.start_tls	FAITHFUL	yes	yes	yes	Three refusals, pause before the buffer is moved, two call_soon() and the clean-up of all three objects on any exception.
+Lib/asyncio/base_events.py	1520	BaseEventLoop._ensure_resolved	FAITHFUL	yes	yes	yes	Unpacking, rest of the address passed on, new list or awaited look-up, defaults given.
+Lib/asyncio/base_events.py	1532	BaseEventLoop._create_server_getaddrinfo	FAITHFUL	yes	yes	yes	Exact call with loop=self, OSError with repr of the host for a false answer.
+Lib/asyncio/base_events.py	1685	BaseEventLoop.connect_accepted_socket	FAITHFUL	yes	yes	yes	Checks in order with texts, server_side=True and '' as host, debug log with the transport's own socket.
+Lib/asyncio/base_events.py	1714	BaseEventLoop.connect_read_pipe	FAITHFUL	yes	yes	yes	Factory, waiter, transport, close on any failure and the debug log with its own text.
+Lib/asyncio/base_events.py	1730	BaseEventLoop.connect_write_pipe	FAITHFUL	yes	yes	yes	Same steps with the write transport and its own text, tested apart from the read form.
+Lib/asyncio/base_events.py	1746	BaseEventLoop._log_subprocess	FAITHFUL	yes	yes	yes	stdout=stderr only for stdout not None and stderr == STDOUT, else one piece each, joined by blanks.
+Lib/asyncio/base_events.py	1759	BaseEventLoop.subprocess_shell	FAITHFUL	yes	yes	yes	Seven refusals in source order, defaults, debug text with cmd only, kwargs handed on, second read of _debug.
+Lib/asyncio/base_events.py	1795	BaseEventLoop.subprocess_exec	FAITHFUL	yes	yes	yes	Six refusals in source order, defaults, the tuple (program, *args), debug text with program only.
+Lib/asyncio/base_events.py	910	BaseEventLoop._getaddrinfo_debug	FAITHFUL	yes	yes	yes	An IntEnum member in an argument or in the answer is now an object whose truth and repr() are asked, so type=<SocketKind.SOCK_STREAM: 1> comes out; order of parts, both messages, the two clock calls and the info/debug choice match the body.
+Lib/asyncio/base_events.py	970	BaseEventLoop._sock_sendfile_fallback	FAITHFUL	yes	yes	yes	Seek, size of block with its minimum, one buffer, EOF, sum only after a send that succeeded, and seek in finally for every exit are fixed in the order of the body.
+Lib/asyncio/base_events.py	1017	BaseEventLoop._connect_sock	FAITHFUL	yes	yes	yes	Family test, rewritten bind error, the popped last error or the no-match text, the list of exceptions and close() for OSError and for any other exception match the body.
+Lib/asyncio/base_events.py	1065	BaseEventLoop.create_connection	FAITHFUL	yes	yes	yes	All refusals in order with their texts, defaults, interleave with happy eyeballs, both ways of dialling, the five outcomes of a failure and the debug line match the body.
+Lib/asyncio/base_events.py	1301	BaseEventLoop._sendfile_fallback	FAITHFUL	yes	yes	yes	Same loop with 16384, write then drain before the sum grows, seek then restore() in finally, and restore() skipped when seek() raises, as in the body.
+Lib/asyncio/base_events.py	1386	BaseEventLoop.create_datagram_endpoint	FAITHFUL	yes	yes	yes	Given socket, AF_UNIX path, join by (family, proto), the attempts with the first OSError, broadcast without connect and the waiter that closes the transport match the body.
+Lib/asyncio/base_events.py	1540	BaseEventLoop.create_server	FAITHFUL	yes	yes	yes	ssl checks, hosts, set of addresses, each option and its condition, EADDRNOTAVAIL skipped, other bind errors rewritten, closing in finally and the start of the server match the body.
+Lib/asyncio/base_events.py	1851	BaseEventLoop.default_exception_handler	FAITHFUL	yes	yes	yes	An exception nested in a dict, list or tuple is now asked for its own repr(), and as a message it is named by its class in the TypeError; the rest is unchanged and right.

@@ -1,0 +1,60 @@
+diff --git a/Lib/asyncio/base_events.py b/Lib/asyncio/base_events.py
+index 12c39e0..11f7311 100644
+--- a/Lib/asyncio/base_events.py
++++ b/Lib/asyncio/base_events.py
+@@ -1371,7 +1371,9 @@ class BaseEventLoop(events.AbstractEventLoop):
+                 read = await self.run_in_executor(None, file.readinto, view)
+                 if not read:
+                     return total_sent  # EOF
+-                transp.write(view[:read])
++                # The transport can keep the data after drain(), so it must
++                # not get a view of the buffer that is used again.
++                transp.write(bytes(view[:read]))
+                 await proto.drain()
+                 total_sent += read
+         finally:
+diff --git a/Lib/test/test_asyncio/test_sendfile.py b/Lib/test/test_asyncio/test_sendfile.py
+index beeb552..4f65e11 100644
+--- a/Lib/test/test_asyncio/test_sendfile.py
++++ b/Lib/test/test_asyncio/test_sendfile.py
+@@ -2,6 +2,7 @@
+ 
+ import asyncio
+ import errno
++import io
+ import os
+ import socket
+ import sys
+@@ -376,6 +377,24 @@ class SendfileMixin(SendfileBase):
+         self.assertEqual(srv_proto.data, self.DATA)
+         self.assertEqual(self.file.tell(), len(self.DATA))
+ 
++    def test_sendfile_fallback_slow_reader(self):
++        # Data that is still queued in the transport must not be
++        # overwritten by the next block.
++        data = bytes(i % 251 for i in range(len(self.DATA)))
++        srv_proto, cli_proto = self.prepare_sendfile()
++        # Allow several blocks in the queue.
++        cli_proto.transport.set_write_buffer_limits()
++        srv_proto.transport.pause_reading()
++        self.loop.call_later(0.1, srv_proto.transport.resume_reading)
++        ret = self.run_loop(
++            self.loop.sendfile(cli_proto.transport, io.BytesIO(data)))
++        cli_proto.transport.close()
++        self.run_loop(srv_proto.done)
++        self.assertEqual(ret, len(data))
++        self.assertEqual(srv_proto.nbytes, len(data))
++        # Do not use assertEqual(), the diff would be huge.
++        self.assertTrue(srv_proto.data == data, "wrong data received")
++
+     def test_sendfile_cancel_empty_waiter(self):
+         for reading in (True, False):
+             with self.subTest(reading=reading):
+diff --git a/Misc/NEWS.d/next/Library/2026-12-31-00-00-00.gh-issue-160321.SfCp31.rst b/Misc/NEWS.d/next/Library/2026-12-31-00-00-00.gh-issue-160321.SfCp31.rst
+new file mode 100644
+index 0000000..414cd4e
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-12-31-00-00-00.gh-issue-160321.SfCp31.rst
+@@ -0,0 +1,2 @@
++Fix :meth:`asyncio.loop.sendfile`: the fallback that does not use
++:func:`os.sendfile` could send wrong data if the peer was slow to read.
