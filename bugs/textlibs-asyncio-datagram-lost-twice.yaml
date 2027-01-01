@@ -1,0 +1,99 @@
+id: textlibs-asyncio-datagram-lost-twice
+title: "asyncio: _SelectorDatagramTransport tears down twice when resume_writing() closes the transport"
+priority: P3
+kind: wrong-exception
+status: known
+module: textlibs
+files: [Lib/asyncio/selector_events.py]
+functions: ["_SelectorDatagramTransport._sendto_ready"]
+summary: |
+  When the buffer of a datagram transport becomes empty, _sendto_ready() tells the protocol so with resume_writing(). A
+  protocol that calls transport.close() or transport.abort() there plans _call_connection_lost(), and then
+  _sendto_ready() calls _call_connection_lost() itself, because the transport is closing. The planned call is the second
+  one and finds _sock and _protocol gone: an AttributeError goes to the exception handler of the loop.
+  NOT A NEW FINDING: python/cpython#156512 has the same fault of the stream transport, and says of _sendto_ready() that
+  it "appears by inspection to have the same" one. The issue is closed as completed, but only the stream transport was
+  mended (pull request 156657).
+likelihood: |
+  Low: a datagram protocol with flow control that closes its transport when all is sent, and a socket whose send()
+  would block. The result is one line in the log for each such transport; connection_lost() is called once.
+maybe_intended: |
+  No. The same double call was mended for stream transports.
+reproducer: |
+  import asyncio, os, socket, tempfile
+
+  async def main(name):
+      loop = asyncio.get_running_loop()
+      lost, errors = [], []
+      loop.set_exception_handler(lambda loop, context: errors.append(context["exception"]))
+      done = loop.create_future()
+
+      class Sender(asyncio.DatagramProtocol):
+          def connection_made(self, transport):
+              self.transport = transport
+              self.paused = False
+
+          def pause_writing(self):
+              self.paused = True
+
+          def resume_writing(self):          # everything was sent: the work is done
+              self.paused = False
+              self.transport.close()
+
+          def connection_lost(self, exc):
+              lost.append(exc)
+              loop.call_later(0.1, lambda: done.done() or done.set_result(None))
+
+      a, b = (socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) for _ in "ab")
+      b.bind(name)
+      a.connect(name)
+      a.setblocking(False)
+      b.setblocking(False)
+      transport, sender = await loop.create_datagram_endpoint(Sender, sock=a)
+      transport.set_write_buffer_limits(high=0)
+      while not sender.paused:               # until the queue of the socket is full
+          transport.sendto(b"x" * 1000)
+      while not done.done():
+          try:
+              b.recv(2000)
+          except BlockingIOError:
+              pass
+          await asyncio.sleep(0)
+      b.close()
+      print("connection_lost:", lost, "errors:", errors)
+      if lost == [None] and len(errors) == 1 and isinstance(errors[0], AttributeError):
+          print("REPRODUCED textlibs-asyncio-datagram-lost-twice")
+
+  with tempfile.TemporaryDirectory() as d:
+      asyncio.run(asyncio.wait_for(main(os.path.join(d, "s")), 20))
+expected: |
+  connection_lost(None) is called once and the exception handler of the loop is not called.
+observed: |
+  connection_lost(None) is called once, and the handler gets AttributeError "'NoneType' object has no attribute 'close'".
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev of 2026-12-06) and python3.14
+  3.14.4, twice each: REPRODUCED. 3.13.13, 3.12.13 and 3.10.22, once each: REPRODUCED. No regression of these versions.
+promised_by: |
+  Doc/library/asyncio-protocol.rst, "Flow Control Callbacks": nothing there forbids close() in resume_writing(). For
+  stream transports the maintainers took the double call as a fault (python/cpython#156512).
+cause: |
+  Lib/asyncio/selector_events.py:1350: `if self._closing: self._call_connection_lost(None)` does not look at _conn_lost,
+  which close() (:867-875) and _force_close() (:898-909) have raised when they planned the call. The stream transport
+  has `if self._closing and not self._conn_lost` at :1128 and :1176.
+possible_fix: |
+  The same test here: `if self._closing and not self._conn_lost`, with `self._conn_lost += 1` before the call.
+duplicates:
+  issues:
+    - "python/cpython#156512 (closed as completed 2026-09-07): the same double call; its text names _sendto_ready() too."
+    - "python/cpython#156657 (the pull request that mended it): _write_sendmsg() and _write_send() only."
+    - "python/cpython#156619 (pull request, closed unmerged 2026-08-30): had the test in _sendto_ready() too."
+  queries:
+    - "gh search issues --include-prs datagram connection_lost twice: nothing"
+    - "gh search issues --include-prs _sendto_ready: 130141, 156619, 156698, 156512, 1067"
+    - "gh search issues --include-prs _sendto_ready _call_connection_lost: 130141, 156619, 156512, 1067"
+    - "gh search issues --include-prs datagram resume_writing close: 156698"
+    - "gh search issues --include-prs _SelectorDatagramTransport AttributeError close: 156512, 32011, 1067"
+    - "gh search issues --include-prs udp resume_writing connection_lost: nothing"
+    - "gh search issues --include-prs asyncio datagram transport close buffer: 156920 and 156698 (proactor), nothing on this"
+  main: |
+    Lib/asyncio/selector_events.py of main, read on 2027-01-01 (last change 6cb085117b): _write_sendmsg() and
+    _write_send() have the test of _conn_lost, _sendto_ready() has it not, so the fault is still there.
