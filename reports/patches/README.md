@@ -59,25 +59,26 @@ In this order:
 20. `weakref-callable-proxy`: `bytes()` and `reversed()` ignore the methods of the object on a `weakref.proxy` of a callable; one line of C, not compiled yet: build and test first
 21. `faulthandler-frame-limit`: `faulthandler` no longer says that a stack has more than 100 frames, as it did up to 3.12; one line of C and a test, not compiled yet: build and test first
 22. `getargs-array-unexpected-keyword`: `PyArg_ParseArrayAndKeywords()` (new in 3.15) does not name an unexpected keyword behind a valid one; one line of C and a test, not compiled yet: build and test first
-23. `etree-c14n-prefix`: `canonicalize()` drops the namespace of an attribute or writes XML that does not parse; not small, output changes for some right documents
-24. `minidom-rename-attribute`: `renameNode()` silently removes an attribute that was renamed before; look at the open PR gh-162372 first
-25. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
-26. `email-rfc2231-params`: a non-ASCII filename is damaged when another parameter of the header is changed
-27. `email-set-param-empty`: `set_param()` adds a second `charset` if the old one is empty; one line
-28. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
-29. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
-30. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
-31. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
-32. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
-33. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
-34. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
-35. `email-param-backslash`: parameters after a value that ends in a backslash are lost
-36. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
-37. `configparser-unnamed-defaults`: AttributeError in the constructor
-38. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
-39. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
-40. `argparse-version-deprecated`: small
-41. `pyclbr-dotted-base`: a base class `collections.abc.Mapping` is missing in `Class.super`; two lines; wait for the open PR gh-161864
+23. `sys-setswitchinterval-infinity`: `sys.setswitchinterval(float("inf"))` sets the interval to 0; a few lines of C and a test, not compiled yet: build and test first
+24. `etree-c14n-prefix`: `canonicalize()` drops the namespace of an attribute or writes XML that does not parse; not small, output changes for some right documents
+25. `minidom-rename-attribute`: `renameNode()` silently removes an attribute that was renamed before; look at the open PR gh-162372 first
+26. `traceback-limit`: frames lost if `sys.tracebacklimit` is a little more than their number; before gh-123596 is fixed
+27. `email-rfc2231-params`: a non-ASCII filename is damaged when another parameter of the header is changed
+28. `email-set-param-empty`: `set_param()` adds a second `charset` if the old one is empty; one line
+29. `typing-unbounded-tuple`: `C[int, *tuple[str, ...]]` raises TypeError for `C(Generic[T1, *Ts, T2])`; one line
+30. `logging-root-prefix`: `getLogger('r')` does not become the parent of an existing `r.x`, so messages are lost; one line
+31. `logging-config-child-disabled`: a child logger stays silent after a second `dictConfig()`; one line
+32. `logging-rollover-offset`: midnight log rotation at 22:00 or 02:00 in Dublin on days of a clock change
+33. `mailbox-old-status`: an unread Maildir message can become a read or deleted one in mbox
+34. `subprocess-init-fd-leak`: `Popen` with an unknown encoding leaves two descriptors open per call
+35. `linecache-codec`: `traceback.print_exc()` raises for a Latin-1 module in a zip file
+36. `email-param-backslash`: parameters after a value that ends in a backslash are lost
+37. `singledispatch-mro`: a later base is chosen over an earlier ABC (partial fix)
+38. `configparser-unnamed-defaults`: AttributeError in the constructor
+39. `argparse-blank-help`: `--help` raises IndexError for a blank expanded help text
+40. `array-w-fromunicode`, `binascii-qp`, `except-star-context`
+41. `argparse-version-deprecated`: small
+42. `pyclbr-dotted-base`: a base class `collections.abc.Mapping` is missing in `Class.super`; two lines; wait for the open PR gh-161864
 
 Not to be filed: `argparse-resolve-mutex` (see its `checks.md`).
 
