@@ -1,0 +1,70 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/asyncio/proactor_events.py	28	_set_socket_extra	FAITHFUL	yes	yes	yes	The iff law has both tries, the debug warning with exc_info and the handled exception, and the check for a given peername.
+Lib/asyncio/proactor_events.py	50	_ProactorBasePipeTransport.__init__	FAITHFUL	yes	yes	yes	Order of steps, _attach, the two call_soon() and all defaults are fixed by log and state.
+Lib/asyncio/proactor_events.py	74	_ProactorBasePipeTransport.__repr__	FAITHFUL	yes	yes	yes	Each part, its condition, its order and the joined text are computed in the law.
+Lib/asyncio/proactor_events.py	92	_ProactorBasePipeTransport._set_extra	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	95	_ProactorBasePipeTransport.set_protocol	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	98	_ProactorBasePipeTransport.get_protocol	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	101	_ProactorBasePipeTransport.is_closing	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	104	_ProactorBasePipeTransport.close	FAITHFUL	yes	yes	yes	The idle test, _conn_lost, the planned call and the cancelled read agree with the body in order.
+Lib/asyncio/proactor_events.py	116	_ProactorBasePipeTransport.__del__	FAITHFUL	yes	yes	yes	Text, category, source, the default of _warn and the skipped close() after a raising _warn are fixed.
+Lib/asyncio/proactor_events.py	121	_ProactorBasePipeTransport._fatal_error	FAITHFUL	yes	yes	yes	Both branches, the message default, the new dict and the finally with its replacing exception agree.
+Lib/asyncio/proactor_events.py	136	_ProactorBasePipeTransport._force_close	FAITHFUL	yes	yes	yes	Waiter, early return, both futures, the dropped fields and the planned call agree with the body in order.
+Lib/asyncio/proactor_events.py	156	_ProactorBasePipeTransport._call_connection_lost	FAITHFUL	yes	yes	yes	The guard, the finally with the handled exception, shutdown(2), close, detach and the last flag agree, failures included.
+Lib/asyncio/proactor_events.py	176	_ProactorBasePipeTransport.get_write_buffer_size	FAITHFUL	yes	yes	yes	The sum with len(_buffer), or _pending_write alone for None, is computed.
+Lib/asyncio/proactor_events.py	187	_ProactorReadPipeTransport.__init__	FAITHFUL	yes	yes	yes	Base constructor, bytearray(65536 by default), the planned read and _paused before and after agree.
+Lib/asyncio/proactor_events.py	197	_ProactorReadPipeTransport.is_reading	FAITHFUL	yes	yes	yes	Both flags in the order of the body, and a bool as answer.
+Lib/asyncio/proactor_events.py	200	_ProactorReadPipeTransport.pause_reading	FAITHFUL	yes	yes	yes	The guard, the flag and the debug line agree, and no cancel() is in the log.
+Lib/asyncio/proactor_events.py	219	_ProactorReadPipeTransport.resume_reading	FAITHFUL	yes	yes	yes	Planned read, pending length, slice and order of the two calls agree with the body.
+Lib/asyncio/proactor_events.py	237	_ProactorReadPipeTransport._eof_received	FAITHFUL	yes	yes	yes	True, false and raising answers and the two exceptions that pass are fixed with the text.
+Lib/asyncio/proactor_events.py	253	_ProactorReadPipeTransport._data_received	FAITHFUL	yes	yes	yes	Paused, empty, buffered and plain cases with the assertion and the fatal text agree.
+Lib/asyncio/proactor_events.py	278	_ProactorReadPipeTransport._loop_reading	FAITHFUL	yes	yes	yes	All ends, the five kinds of exception and the finally with length and data agree, seen also on 3.15.2 for data after close().
+Lib/asyncio/proactor_events.py	336	_ProactorBaseWritePipeTransport.write	FAITHFUL	yes	yes	yes	Order of checks, three texts, the count of 5, bytes(data), extend() and bytearray() agree with the body.
+Lib/asyncio/proactor_events.py	374	_ProactorBaseWritePipeTransport._loop_writing	HOLLOW	yes	no	yes	The English says that an OSError which a method of the protocol let out is given to _fatal_error() too, but _maybe_resume_protocol() and _maybe_pause_protocol() catch it and only call the exception handler, so the transport stays open; the Lean law is right.
+Lib/asyncio/proactor_events.py	416	_ProactorBaseWritePipeTransport.can_write_eof	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	419	_ProactorBaseWritePipeTransport.write_eof	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	422	_ProactorBaseWritePipeTransport.abort	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	425	_ProactorBaseWritePipeTransport._make_empty_waiter	FAITHFUL	yes	yes	yes	The second call raises with the right text, and the waiter is set at once when no write is under way.
+Lib/asyncio/proactor_events.py	433	_ProactorBaseWritePipeTransport._reset_empty_waiter	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	438	_ProactorWritePipeTransport.__init__	FAITHFUL	yes	yes	yes	Base constructor with handed on arguments, then recv(_sock, 16) and the callback.
+Lib/asyncio/proactor_events.py	443	_ProactorWritePipeTransport._pipe_closed	FAITHFUL	yes	yes	yes	Each state and all four assertions, with the text of the pair of futures, agree and were seen on 3.15.2.
+Lib/asyncio/proactor_events.py	464	_ProactorDatagramTransport.__init__	FAITHFUL	yes	yes	yes	Both fields before the base constructor, the deque and the planned read after it, and the three defaults agree.
+Lib/asyncio/proactor_events.py	476	_ProactorDatagramTransport._set_extra	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	479	_ProactorDatagramTransport.get_write_buffer_size	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	482	_ProactorDatagramTransport.abort	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	485	_ProactorDatagramTransport._force_close	FAITHFUL	yes	yes	yes	_buffer_size is 0 first and then the law of the base body follows.
+Lib/asyncio/proactor_events.py	490	_ProactorDatagramTransport.sendto	HOLLOW	yes	no	yes	The English says that without an _address a datagram is buffered although the connection is lost, but after abort() or a fatal error _buffer is None and sendto() raises AttributeError "'NoneType' object has no attribute 'append'"; the Lean law is right.
+Lib/asyncio/proactor_events.py	516	_ProactorDatagramTransport._loop_writing	FAITHFUL	yes	yes	yes	Lost, empty, both ways of sending, the OSError path with write_next() and its own law, and _fatal_error() agree.
+Lib/asyncio/proactor_events.py	574	_ProactorDatagramTransport._loop_reading	FAITHFUL	yes	yes	yes	Both forms of the result, the next read, the exceptions and the finally for data that is true agree.
+Lib/asyncio/proactor_events.py	624	_ProactorDuplexPipeTransport.can_write_eof	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	627	_ProactorDuplexPipeTransport.write_eof	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	638	_ProactorSocketTransport.__init__	FAITHFUL	yes	yes	yes	The constructor of the read transport with 65536, then _set_nodelay(sock).
+Lib/asyncio/proactor_events.py	643	_ProactorSocketTransport._set_extra	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	646	_ProactorSocketTransport.can_write_eof	FAITHFUL	yes	yes	yes	Short body; its exact outcome, the call or field and the unchanged rest are fixed for every state.
+Lib/asyncio/proactor_events.py	649	_ProactorSocketTransport.write_eof	FAITHFUL	yes	yes	yes	Guard, flag and shutdown(1) only without a write under way agree.
+Lib/asyncio/proactor_events.py	659	BaseProactorEventLoop.__init__	FAITHFUL	yes	yes	yes	Base init, debug log, attributes, set_loop, self-pipe, and wakeup fd in the main thread only, each in the order of the body.
+Lib/asyncio/proactor_events.py	672	BaseProactorEventLoop._make_socket_transport	FAITHFUL	yes	yes	yes	Six arguments by position to _ProactorSocketTransport, defaults for the short call, context unused.
+Lib/asyncio/proactor_events.py	677	BaseProactorEventLoop._make_ssl_transport	FAITHFUL	yes	yes	yes	SSLProtocol with both timeouts by keyword, the transport below it not kept, and _app_transport as the answer.
+Lib/asyncio/proactor_events.py	692	BaseProactorEventLoop._make_datagram_transport	FAITHFUL	yes	yes	yes	Class, order of arguments and defaults are those of the body.
+Lib/asyncio/proactor_events.py	697	BaseProactorEventLoop._make_duplex_pipe_transport	FAITHFUL	yes	yes	yes	Class, order of arguments and defaults are those of the body.
+Lib/asyncio/proactor_events.py	702	BaseProactorEventLoop._make_read_pipe_transport	FAITHFUL	yes	yes	yes	Class, order of arguments and defaults are those of the body.
+Lib/asyncio/proactor_events.py	706	BaseProactorEventLoop._make_write_pipe_transport	FAITHFUL	yes	yes	yes	Class, order of arguments and defaults are those of the body.
+Lib/asyncio/proactor_events.py	712	BaseProactorEventLoop.close	FAITHFUL	yes	yes	yes	Running before closed, text, main-thread test, order of the stops and the base close agree; run on 3.15.2.
+Lib/asyncio/proactor_events.py	732	BaseProactorEventLoop.sock_recv	FAITHFUL	yes	yes	yes	The call on self._proactor with its arguments, and the awaited answer, are those of the body.
+Lib/asyncio/proactor_events.py	735	BaseProactorEventLoop.sock_recv_into	FAITHFUL	yes	yes	yes	The call on self._proactor with its arguments, and the awaited answer, are those of the body.
+Lib/asyncio/proactor_events.py	738	BaseProactorEventLoop.sock_recvfrom	FAITHFUL	yes	yes	yes	The call on self._proactor with its arguments, and the awaited answer, are those of the body.
+Lib/asyncio/proactor_events.py	741	BaseProactorEventLoop.sock_recvfrom_into	FAITHFUL	yes	yes	yes	nbytes that is not true becomes len(buf), with a conjunct for the short call; awaited answer given.
+Lib/asyncio/proactor_events.py	747	BaseProactorEventLoop.sock_sendall	FAITHFUL	yes	yes	yes	The call on self._proactor with its arguments, and the awaited answer, are those of the body.
+Lib/asyncio/proactor_events.py	750	BaseProactorEventLoop.sock_sendto	FAITHFUL	yes	yes	yes	The flags 0 stand between data and address, and the awaited answer is given.
+Lib/asyncio/proactor_events.py	753	BaseProactorEventLoop.sock_connect	FAITHFUL	yes	yes	yes	The gettimeout() test only in debug mode, None too, with its text; else the awaited answer of connect.
+Lib/asyncio/proactor_events.py	758	BaseProactorEventLoop.sock_accept	FAITHFUL	yes	yes	yes	The call on self._proactor with its arguments, and the awaited answer, are those of the body.
+Lib/asyncio/proactor_events.py	761	BaseProactorEventLoop._sock_sendfile_native	FAITHFUL	yes	yes	yes	Errors, sizes, blocks, sum and the final seek after success, failure and cancellation agree with runs on 3.15.2.
+Lib/asyncio/proactor_events.py	789	BaseProactorEventLoop._sendfile_native	FAITHFUL	yes	yes	yes	The first await is outside the try in law and text, so a cancellation there leaves the transport paused, as a run shows.
+Lib/asyncio/proactor_events.py	801	BaseProactorEventLoop._close_self_pipe	FAITHFUL	yes	yes	yes	Cancel and reset only for a future that is not None, both ends closed and None, counter less 1.
+Lib/asyncio/proactor_events.py	811	BaseProactorEventLoop._make_self_pipe	FAITHFUL	yes	yes	yes	Unpacking of the pair, two setblocking(False), counter plus 1, failures of each step go on.
+Lib/asyncio/proactor_events.py	818	BaseProactorEventLoop._loop_self_reading	FAITHFUL	yes	yes	yes	Stale future, cancellation, the two exits, the handler dict and the next read agree; run with six exceptions.
+Lib/asyncio/proactor_events.py	846	BaseProactorEventLoop._write_to_self	FAITHFUL	yes	yes	yes	One read of _csock, one zero byte, OSError kept back with a debug log; the text b'\0' is right here.
+Lib/asyncio/proactor_events.py	864	BaseProactorEventLoop._start_serving	FAITHFUL	yes	yes	yes	call_soon of a function whose every call has a law of its own, with each except branch, log, dict and close.
+Lib/asyncio/proactor_events.py	909	BaseProactorEventLoop._process_events	FAITHFUL	yes	yes	yes	Constant body: None, and neither log nor state changes, for all arguments.
+Lib/asyncio/proactor_events.py	913	BaseProactorEventLoop._stop_accept_futures	FAITHFUL	yes	yes	yes	cancel() on each value in order, then clear(); failures go on.
+Lib/asyncio/proactor_events.py	918	BaseProactorEventLoop._stop_serving	FAITHFUL	yes	yes	yes	pop with default None, cancel when true, the stop of the proactor and the close, in this order.

@@ -1,0 +1,116 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/ssl.py	280	_dnsname_match	FAITHFUL	yes	yes	yes	Order and texts of the four errors, the empty dn, the label that may not be empty and both lower-case comparisons are fixed; seen on 3.15.2; a dn or host of bytes is a written limit of a private function that nothing calls.
+Lib/ssl.py	329	_inet_paton	FAITHFUL	yes	yes	yes	inet_aton, the comparison with inet_ntoa, inet_pton and the three texts are fixed for any argument; 127.1, a trailing newline, NUL and a lone surrogate agree.
+Lib/ssl.py	364	_ipaddress_match	FAITHFUL	yes	yes	yes	Strip at the end only, then _inet_paton, then == with host_ip as it comes; bytes and None are a written limit of a private function that nothing calls.
+Lib/ssl.py	376	_check_sslobject_params	FAITHFUL	yes	yes	yes	Order and texts of the three errors, '' as a name and the None context are fixed.
+Lib/ssl.py	394	get_default_verify_paths	FAITHFUL	yes	yes	yes	Both lookups with their defaults before the two tests, None for a path that is not there, and the six members in order are fixed.
+Lib/ssl.py	413	_ASN1Object.__new__	FAITHFUL	yes	yes	yes	txt2obj(oid, name=False) and the base __new__ with cls and the members are fixed.
+Lib/ssl.py	417	_ASN1Object.fromnid	FAITHFUL	yes	yes	yes	nid2obj(nid) and the base __new__ with cls and the members are fixed.
+Lib/ssl.py	423	_ASN1Object.fromname	FAITHFUL	yes	yes	yes	txt2obj(name, name=True) and the base __new__ with cls and the members are fixed.
+Lib/ssl.py	444	SSLContext.__new__	FAITHFUL	yes	yes	yes	The warning with category and stacklevel for None given or left out, then PROTOCOL_TLS, and cls passed on are fixed.
+Lib/ssl.py	455	SSLContext._encode_hostname	FAITHFUL	yes	yes	yes	None, str through idna, other values through decode('ascii') with the UnicodeDecodeError text agree with 3.15.2.
+Lib/ssl.py	463	SSLContext.wrap_socket	FAITHFUL	yes	yes	yes	The class read from self, all seven keywords and each default are fixed.
+Lib/ssl.py	479	SSLContext.wrap_bio	FAITHFUL	yes	yes	yes	_create is read before the name is encoded, two arguments by place, four by name, and the defaults are fixed.
+Lib/ssl.py	489	SSLContext.set_npn_protocols	HOLLOW	yes	no	yes	The mirror is right, but the English ends the good call with the answer None, while _SSLContext of 3.15.2 has no _set_npn_protocols, so each good list ends in AttributeError "'SSLContext' object has no attribute '_set_npn_protocols'" after the warning, and neither the statement nor a limit says so.
+Lib/ssl.py	505	SSLContext.set_servername_callback	FAITHFUL	yes	yes	yes	None, the callable() test with its text, the new function and, by its own law, its call with the encoded name are fixed.
+Lib/ssl.py	518	SSLContext.set_alpn_protocols	FAITHFUL	yes	yes	yes	Length byte and bytes in order, the 1 to 255 rule with its text, TypeError, UnicodeEncodeError and nothing set after an error agree with 3.15.2.
+Lib/ssl.py	529	SSLContext._load_windows_store_certs	FAITHFUL	yes	yes	yes	The encoding test, `is True` or the oid, the SSLError reported per certificate and the PermissionError that ends the loop are fixed.
+Lib/ssl.py	542	SSLContext.load_default_certs	FAITHFUL	yes	yes	yes	TypeError with str(purpose), the stores on win32 only, then set_default_verify_paths() are fixed.
+Lib/ssl.py	552	SSLContext.minimum_version	FAITHFUL	yes	yes	yes	TLSVersion of the base property is fixed.
+Lib/ssl.py	556	SSLContext.minimum_version	FAITHFUL	yes	yes	yes	== 768 first, OP_NO_SSLv3 cleared through self.options, then the base setter with the value as it is; the mask agrees with 3.15.2.
+Lib/ssl.py	562	SSLContext.maximum_version	FAITHFUL	yes	yes	yes	TLSVersion of the base property is fixed.
+Lib/ssl.py	566	SSLContext.maximum_version	FAITHFUL	yes	yes	yes	The base setter gets the value as it is, and nothing else is done.
+Lib/ssl.py	570	SSLContext.options	FAITHFUL	yes	yes	yes	Options of the base property is fixed.
+Lib/ssl.py	574	SSLContext.options	FAITHFUL	yes	yes	yes	The base setter gets the value as it is, and nothing else is done.
+Lib/ssl.py	579	SSLContext.hostname_checks_common_name	FAITHFUL	yes	yes	yes	The bit 32 of _host_flags and the bool that it is not set are fixed.
+Lib/ssl.py	584	SSLContext.hostname_checks_common_name	FAITHFUL	yes	yes	yes	The truth of the value first, then the bit cleared or set through _host_flags.
+Lib/ssl.py	591	SSLContext.hostname_checks_common_name	FAITHFUL	yes	yes	yes	A constant body, True, stated with no look at self; 3.15.2 with OpenSSL 3 does not reach it.
+Lib/ssl.py	595	SSLContext._msg_callback	FAITHFUL	yes	yes	yes	None, else user_function of what is stored.
+Lib/ssl.py	634	SSLContext._msg_callback	FAITHFUL	yes	yes	yes	None, the hasattr test with its text, and the new function with its user_function; its call, with the number kept after a ValueError and the class of msg_type, has a law of its own.
+Lib/ssl.py	672	SSLContext.protocol	FAITHFUL	yes	yes	yes	_SSLMethod of the base property is fixed.
+Lib/ssl.py	676	SSLContext.verify_flags	FAITHFUL	yes	yes	yes	VerifyFlags of the base property is fixed.
+Lib/ssl.py	680	SSLContext.verify_flags	FAITHFUL	yes	yes	yes	The base setter gets the value as it is, and nothing else is done.
+Lib/ssl.py	684	SSLContext.verify_mode	FAITHFUL	yes	yes	yes	VerifyMode of the base value, or the value itself after a ValueError only.
+Lib/ssl.py	692	SSLContext.verify_mode	FAITHFUL	yes	yes	yes	The base setter gets the value as it is, and nothing else is done.
+Lib/ssl.py	696	create_default_context	FAITHFUL	yes	yes	yes	Purpose checks, the two protocols, both settings of a client, the flags 524320, the order of the trust arguments and the key log file are fixed.
+Lib/ssl.py	744	_create_unverified_context	FAITHFUL	yes	yes	yes	Every default, check_hostname before verify_mode and again after it, the keyfile rule, trust and the key log file are fixed in their order.
+Lib/ssl.py	823	SSLObject.__init__	FAITHFUL	yes	yes	yes	The TypeError with the class name and no look at the arguments is fixed; text seen on 3.15.2.
+Lib/ssl.py	830	SSLObject._create	FAITHFUL	yes	yes	yes	The checks first, then __new__, _wrap_bio with owner and each keyword, the setting of _sslobj and the object as the answer are fixed.
+Lib/ssl.py	844	SSLObject.context	FAITHFUL	yes	yes	yes	The attribute of _sslobj with this name is read and given back.
+Lib/ssl.py	849	SSLObject.context	FAITHFUL	yes	yes	yes	The attribute of _sslobj with this name is set to the value.
+Lib/ssl.py	853	SSLObject.session	FAITHFUL	yes	yes	yes	The attribute of _sslobj with this name is read and given back.
+Lib/ssl.py	858	SSLObject.session	FAITHFUL	yes	yes	yes	The attribute of _sslobj with this name is set to the value.
+Lib/ssl.py	862	SSLObject.session_reused	FAITHFUL	yes	yes	yes	The attribute of _sslobj with this name is read and given back.
+Lib/ssl.py	867	SSLObject.server_side	FAITHFUL	yes	yes	yes	The attribute of _sslobj with this name is read and given back.
+Lib/ssl.py	872	SSLObject.server_hostname	FAITHFUL	yes	yes	yes	The attribute of _sslobj with this name is read and given back.
+Lib/ssl.py	877	SSLObject.read	FAITHFUL	yes	yes	yes	One argument without a buffer, two with one, 1024 as the default and the answer are fixed.
+Lib/ssl.py	889	SSLObject.write	FAITHFUL	yes	yes	yes	The data is passed on and the answer is given back.
+Lib/ssl.py	897	SSLObject.getpeercert	FAITHFUL	yes	yes	yes	binary_form is passed by place, False when left out, and the answer is given back.
+Lib/ssl.py	906	SSLObject.get_verified_chain	FAITHFUL	yes	yes	yes	None gives a new empty list, else a new list of public_bytes(2) of each certificate in order; ENCODING_DER is 2.
+Lib/ssl.py	920	SSLObject.get_unverified_chain	FAITHFUL	yes	yes	yes	None gives a new empty list, else a new list of public_bytes(2) of each certificate in order; ENCODING_DER is 2.
+Lib/ssl.py	931	SSLObject.selected_npn_protocol	FAITHFUL	yes	yes	yes	The warning with category and stacklevel, None, and nothing asked of _sslobj are fixed.
+Lib/ssl.py	941	SSLObject.selected_alpn_protocol	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	947	SSLObject.cipher	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	952	SSLObject.group	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	956	SSLObject.client_sigalg	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	960	SSLObject.server_sigalg	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	964	SSLObject.shared_ciphers	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	970	SSLObject.compression	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	975	SSLObject.pending	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	979	SSLObject.do_handshake	FAITHFUL	yes	yes	yes	The call and None as the answer, whatever _sslobj gives, are fixed.
+Lib/ssl.py	983	SSLObject.unwrap	FAITHFUL	yes	yes	yes	_sslobj.shutdown() and its answer are fixed.
+Lib/ssl.py	987	SSLObject.get_channel_binding	FAITHFUL	yes	yes	yes	cb_type is passed on, 'tls-unique' when left out, and the answer is given back.
+Lib/ssl.py	993	SSLObject.version	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	998	SSLObject.verify_client_post_handshake	FAITHFUL	yes	yes	yes	The method of _sslobj with this name is called without arguments and its answer given back.
+Lib/ssl.py	1002	_sslcopydoc	FAITHFUL	yes	yes	yes	The lookup by __name__ on SSLObject, the setting of __doc__ and func itself as the answer are fixed.
+Lib/ssl.py	1512	cert_time_to_seconds	HOLLOW	yes	no	yes	The law is typed over str only, so the usual wrong types of this public function are in no law: bytes (CPython: ValueError with the repr of the bytes) and None (TypeError "'NoneType' object is not subscriptable"); AGENTS.md keeps wrong types with their exceptions inside, even when the entry names the limit.
+Lib/ssl.py	1545	DER_cert_to_PEM_cert	FAITHFUL	yes	yes	yes	wrapcol=64, str(..., 'ASCII'), both lines and the last newline are fixed for any argument; empty bytes give an empty middle line, as seen.
+Lib/ssl.py	1552	PEM_cert_to_DER_cert	HOLLOW	yes	no	yes	The law is typed over str only, so the PEM read as bytes, the usual mistake with this public function (CPython: TypeError 'startswith first arg must be bytes or a tuple of bytes, not str'), and None (AttributeError) are in no law; the scope rule keeps them inside.
+Lib/ssl.py	1565	get_server_certificate	FAITHFUL	yes	yes	yes	Unpacking first, CERT_REQUIRED for '' too, the host for SNI, both with blocks with their exits, getpeercert(True) and the three defaults are fixed.
+Lib/ssl.py	1587	get_protocol_name	FAITHFUL	yes	yes	yes	The six names, equal numbers, '<unknown>' and the frozendict TypeError agree with 3.15.2; the OpenSSL 3 table is a written limit.
+Lib/ssl.py	1017	SSLSocket.__init__	FAITHFUL	yes	yes	yes	TypeError text with the class's __name__; no argument is looked at.
+Lib/ssl.py	1025	SSLSocket._create	FAITHFUL	yes	yes	yes	Order of checks, fields taken from sock, detach, the recv(1) test with its errnos, the SSLError and its attributes, timeout, handshake and close() on any exception all match :1024-1110.
+Lib/ssl.py	1114	SSLSocket.context	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1118	SSLSocket.context	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1124	SSLSocket.session	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1129	SSLSocket.session	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1136	SSLSocket.session_reused	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1140	SSLSocket.dup	FAITHFUL	yes	yes	yes	Text and class name match.
+Lib/ssl.py	1144	SSLSocket._checkClosed	FAITHFUL	yes	yes	yes	Constant body, stated as such.
+Lib/ssl.py	1148	SSLSocket._check_connected	FAITHFUL	yes	yes	yes	getpeername() only when _connected is not true; answer dropped, exception goes on.
+Lib/ssl.py	1156	SSLSocket.read	FAITHFUL	yes	yes	yes	Default 1024, both call forms, ValueError without _sslobj, args[0]==8 with suppress_ragged_eofs on and off match.
+Lib/ssl.py	1177	SSLSocket.write	FAITHFUL	yes	yes	yes	_checkClosed, ValueError text and _sslobj.write match.
+Lib/ssl.py	1187	SSLSocket.getpeercert	HOLLOW	yes	no	yes	The Lean law is right, but the sentence 'These three are an AttributeError when _sslobj is None' is false for the ordinary socket that is not connected yet: getpeercert() is OSError 107 (ENOTCONN) from _check_connected() there.
+Lib/ssl.py	1193	SSLSocket.get_verified_chain	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1202	SSLSocket.get_unverified_chain	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1211	SSLSocket.selected_npn_protocol	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1221	SSLSocket.selected_alpn_protocol	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1229	SSLSocket.cipher	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1237	SSLSocket.group	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1245	SSLSocket.client_sigalg	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1253	SSLSocket.server_sigalg	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1261	SSLSocket.shared_ciphers	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1269	SSLSocket.compression	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1276	SSLSocket.send	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1287	SSLSocket.sendto	FAITHFUL	yes	yes	yes	Refused with _sslobj; the two forms of the super() call match.
+Lib/ssl.py	1297	SSLSocket.sendmsg	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1303	SSLSocket.sendall	FAITHFUL	yes	yes	yes	Flags, cast to B, both with statements, the loop over send() and the None answer match; a loop without end is named.
+Lib/ssl.py	1319	SSLSocket.sendfile	HOLLOW	yes	no	yes	The fallback self._sendfile_use_send(...) runs inside `except _GiveupOnSSLSendfile`, so sys.exception() is the _GiveupOnSSLSendfile there (seen on 3.15.2), but xsKernel/XsKernel ask it with an empty log entry while the frame says each call made in an except clause has the handled exception in the log: the law is false on the KTLS give-up path.
+Lib/ssl.py	1340	SSLSocket.recv	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1351	SSLSocket.recv_into	FAITHFUL	yes	yes	yes	Size from the memoryview, 1024 for None or empty, a given 0 kept, flags text and the read(nbytes, buffer) call match.
+Lib/ssl.py	1370	SSLSocket.recvfrom	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1378	SSLSocket.recvfrom_into	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1386	SSLSocket.recvmsg	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1390	SSLSocket.recvmsg_into	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1395	SSLSocket.pending	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1402	SSLSocket.shutdown	FAITHFUL	yes	yes	yes	_sslobj is None before socket.shutdown(self, how), also after its exception.
+Lib/ssl.py	1408	SSLSocket.unwrap	FAITHFUL	yes	yes	yes	_sslobj is None only after a shutdown() that returns; ValueError text with str(self) matches.
+Lib/ssl.py	1417	SSLSocket.verify_client_post_handshake	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1423	SSLSocket._real_close	FAITHFUL	yes	yes	yes	_sslobj is None and then socket._real_close(self).
+Lib/ssl.py	1428	SSLSocket.do_handshake	FAITHFUL	yes	yes	yes	settimeout(None) only for 0.0 and block, and the timeout set again after success and exception, match.
+Lib/ssl.py	1438	SSLSocket._real_connect	FAITHFUL	yes	yes	yes	Both refusals, _wrap_socket arguments, connect_ex code, and _sslobj/_connected after each failure match (refused connect and second call run on 3.15.2).
+Lib/ssl.py	1464	SSLSocket.connect	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1469	SSLSocket.connect_ex	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
+Lib/ssl.py	1474	SSLSocket.accept	FAITHFUL	yes	yes	yes	Keyword arguments of wrap_socket, their order and the unpacking match; list and tuple are one value by the frame.
+Lib/ssl.py	1487	SSLSocket.get_channel_binding	FAITHFUL	yes	yes	yes	Asks _sslobj for each type; without it None for tls-unique and the ValueError text else.
+Lib/ssl.py	1498	SSLSocket.version	FAITHFUL	yes	yes	yes	Reads, calls, defaults, refusals and the answer without _sslobj match the body in order, and the law fixes the whole log and outcome.
