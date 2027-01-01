@@ -1,6 +1,6 @@
 import PyLean.CoreLibs.Irx.Model
 
-/-! The import state from the start to the end of the runtime and of an interpreter. Python/import.c:3368-3486, 4709-4893, CPython 3.15.2, as it is written, when NDEBUG is set. Objects, exceptions too, are of a type O; tables of built-in modules, interpreters and thread states are addresses; `none` is NULL. -/
+/-! The import state from the start to the end of the runtime and of an interpreter. Python/import.c:3368-3486, 4713-4893, CPython 3.15.2, as it is written, when NDEBUG is set. Objects, exceptions too, are of a type O; tables of built-in modules, interpreters and thread states are addresses; `none` is NULL. -/
 
 namespace PyLean.CoreLibs.Itl
 open PyLean.CoreLibs.Flp (T cs)
@@ -49,7 +49,7 @@ def put (i : Nat) (f : Field) (v : Option O) (s : St O S) : St O S := { s with i
 /-- if (verbose) PySys_FormatStderr(t) or PySys_WriteStderr(t) -/
 def say (verbose : Int) (formatted : Bool) (t : T) (s : St O S) : St O S := if verbose ≠ 0 then W.eff (.stderr formatted t) s else s
 
-/-- bootstrap_imp() (:3373-3413) -/
+/-- bootstrap_imp() (:3372-3413) -/
 def boot_ (t : Thread) (s : St O S) : Option O × St O S := match W.call (.text (cs "_imp")) s with
   | (none, s) => (none, s)
   | (some name, s) => match W.call (.attrs (cs "name") name) s with
