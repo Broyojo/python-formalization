@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Modules/posixmodule.c	1739	_Py_Sigset_Converter	FAITHFUL	yes	yes	yes	Range text, overflow as -1, exceptions of items and iterator, EINVAL as a warning and the final check agree with the source and with 3.15.2.

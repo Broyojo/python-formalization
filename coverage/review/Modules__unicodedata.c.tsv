@@ -1,0 +1,33 @@
+file	line	name	verdict	mirror	property	settled	reason
+Modules/unicodedata.c	86	_getrecord_ex	FAITHFUL	yes	yes	yes	Index arithmetic with both tables and record 0 from 0x110000 on is fixed for any tables.
+Modules/unicodedata.c	172	unicodedata_UCD_decimal_impl	FAITHFUL	yes	yes	yes	New, 255 and changed cases, the default itself and the ValueError text are fixed; checked on 3.15.2.
+Modules/unicodedata.c	224	unicodedata_UCD_digit_impl	FAITHFUL	yes	yes	yes	The law holds for any self and so says that the older record is ignored, as the C does; default and text fixed.
+Modules/unicodedata.c	258	unicodedata_UCD_numeric_impl	FAITHFUL	yes	yes	yes	New, 0.0/-0.0, -1.0 and changed cases, default and text are fixed on the bits of the double.
+Modules/unicodedata.c	305	unicodedata_UCD_category_impl	FAITHFUL	yes	yes	yes	Name by the record number or category_changed unless 255, 0 included.
+Modules/unicodedata.c	333	unicodedata_UCD_bidirectional_impl	FAITHFUL	yes	yes	yes	0 for a new character, else bidir_changed unless 255, else the record; U+0378 (L now, empty in 3.2.0) agrees.
+Modules/unicodedata.c	363	unicodedata_UCD_combining_impl	FAITHFUL	yes	yes	yes	0 for a new character, else always the class of now.
+Modules/unicodedata.c	392	unicodedata_UCD_mirrored_impl	FAITHFUL	yes	yes	yes	0 for a new character, else mirrored_changed unless 255, else the record, as the number itself.
+Modules/unicodedata.c	420	unicodedata_UCD_east_asian_width_impl	FAITHFUL	yes	yes	yes	0 for a new character, else the change unless 255, else the record, with the right table of names.
+Modules/unicodedata.c	461	unicodedata_UCD_decomposition_impl	FAITHFUL	yes	yes	yes	Empty for new, all Hangul syllables, prefix, spaces and %04X are fixed; the 255 byte limit is named and holds for the real tables.
+Modules/unicodedata.c	534	get_decomp_record	FAITHFUL	yes	yes	yes	Place + 1, prefix and count are fixed for every code and self, place 0 for new and out of range codes.
+Modules/unicodedata.c	563	canonical_ordering_sort_insertion	FAITHFUL	yes	yes	yes	Result is the stable order by class inside the run with both sides untouched, for any run.
+Modules/unicodedata.c	785	find_nfc_index	FAITHFUL	yes	yes	yes	Both ends, offset, gaps and the terminator are fixed for ordered tables, which the real ones are.
+Modules/unicodedata.c	956	is_normalized_quickcheck	FAITHFUL	yes	yes	yes	Older, ASCII and the exact conditions for YES, MAYBE and NO with and without yes_only are fixed.
+Modules/unicodedata.c	1022	unicodedata_UCD_is_normalized_impl	HOLLOW	yes	no	yes	The self handed to nfc_nfkc()/nfd_nfkd() is in neither the law nor the statement (Forms has only nfc, k and the input), so a function that passes the module or NULL for ucd_3_2_0 passes, though ucd_3_2_0.is_normalized("NFD", U+1B06) is then False and not True.
+Modules/unicodedata.c	1090	unicodedata_UCD_normalize_impl	HOLLOW	yes	no	yes	The self handed to nfc_nfkc()/nfd_nfkd() is in neither the law nor the statement (Forms has only nfc, k and the input), so a function that passes the module or NULL for ucd_3_2_0 passes, though ucd_3_2_0.normalize("NFC", U+2F868) is then U+36FC and not U+2136A.
+Modules/unicodedata.c	1702	unicodedata_isxidstart_impl	FAITHFUL	yes	yes	yes	Easy body: bool of the right outside function for the character.
+Modules/unicodedata.c	1719	unicodedata_isxidcontinue_impl	FAITHFUL	yes	yes	yes	Easy body: bool of the right outside function for the character.
+Modules/unicodedata.c	1810	update_ext_pict_state	FAITHFUL	yes	yes	yes	All results for each state and property are fixed, and Matched is tied to GB11 without states.
+Modules/unicodedata.c	1827	update_incb_state	FAITHFUL	yes	yes	yes	All results for each state and property are fixed, and Matched is tied to GB9c without states.
+Modules/unicodedata.c	1844	update_ri_flag	FAITHFUL	yes	yes	yes	Result fixed for all arguments and tied to the parity of the indicators.
+Modules/unicodedata.c	1855	grapheme_break	FAITHFUL	yes	yes	yes	An iff for all arguments with the order of GB3-GB5 before the others; a changed rule fails.
+Modules/unicodedata.c	1938	_Py_InitGraphemeBreak	FAITHFUL	yes	yes	yes	Easy body: every field is fixed.
+Modules/unicodedata.c	1951	_Py_NextGraphemeBreak	FAITHFUL	yes	yes	yes	Next boundary or end, -1 with no change at the end, and the whole state after it are fixed; own sample of 60000 strs against a UAX 29 regex had no difference.
+Modules/unicodedata.c	2010	Segment_str	FAITHFUL	yes	yes	yes	Easy body: exactly the text from start to end.
+Modules/unicodedata.c	2017	Segment_repr	FAITHFUL	yes	yes	yes	Easy body: exact text.
+Modules/unicodedata.c	2079	GBI_iternext	FAITHFUL	yes	yes	yes	Segment from the old start to the boundary with the same str, NULL without exception at the end, and the state after a MemoryError are fixed.
+Modules/unicodedata.c	2138	unicodedata_iter_graphemes_impl	FAITHFUL	yes	yes	yes	Clamping of start and end, no memory and the full list of segments are fixed; checked with negative, too big and crossed bounds.
+Modules/unicodedata.c	2167	unicodedata_block_impl	FAITHFUL	yes	yes	yes	Found block and No_Block are fixed for ordered blocks, which the real table has.
+Modules/unicodedata.c	2200	unicodedata_grapheme_cluster_break_impl	FAITHFUL	yes	yes	yes	Right field and right table of names.
+Modules/unicodedata.c	2218	unicodedata_indic_conjunct_break_impl	FAITHFUL	yes	yes	yes	Right field and right table of names.
+Modules/unicodedata.c	2237	unicodedata_extended_pictographic_impl	FAITHFUL	yes	yes	yes	Bool of the right field.

@@ -1,0 +1,35 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/lock.c	44	_Py_yield	FAITHFUL	yes	yes	yes	One sched_yield() and nothing else, its answer not used; fixed by the law for every world.
+Python/lock.c	54	_PyMutex_LockTimed	FAITHFUL	yes	yes	yes	First look, time 0, clock, end of the wait, finalizing, bit, park and each answer are fixed in order for any changes of the byte; the places of the thread law are proven to lead to the same result.
+Python/lock.c	161	mutex_unpark	FAITHFUL	yes	yes	yes	Fair only later than the time, the stored byte from has_more_waiters, and 0 without a thread are all fixed, and the thread law uses the same steps.
+Python/lock.c	184	_PyMutex_TryUnlock	FAITHFUL	yes	yes	yes	-1, the unpark and the exchange with another look are fixed for any changes; in the thread law an unlock that forgets the bit 2 breaks noneLost.
+Python/lock.c	212	_PyRawMutex_LockSlow	HOLLOW	yes	no	yes	The write of waiter.next before the exchange that publishes the waiter is not in the law: next is seen only in the later semaphore wait, so a function that stores waiter.next after the exchange (an unlock could then read a field that is not set) has the same law, the same difftest log and the same English.
+Python/lock.c	252	_PyRawMutex_UnlockSlow	FAITHFUL	yes	yes	yes	next is read before the exchange, the exchange has the exact words, the wake up comes after it and the fatal text is fixed.
+Python/lock.c	277	_PyEvent_IsSet	FAITHFUL	yes	yes	yes	1 just for the byte 1 after one load.
+Python/lock.c	284	_PyEvent_Notify	FAITHFUL	yes	yes	yes	Exchange with 1, and the wake up of all unless the old byte was 0 or 1.
+Python/lock.c	302	PyEvent_Wait	FAITHFUL	yes	yes	yes	The loop over the same turn with -1 and detach until the result is not 0.
+Python/lock.c	309	PyEvent_WaitTimed	FAITHFUL	yes	yes	yes	Load, exchange 0 to 2 with a new look, one park for 2 with the time and detach, and the result from the last load.
+Python/lock.c	332	unlock_once	FAITHFUL	yes	yes	yes	The new byte for -1 and 0, the wake up from the old byte, the result and the fatal text are fixed.
+Python/lock.c	356	_PyOnceFlag_CallOnceSlow	HOLLOW	yes	no	yes	The argument arg that is handed to fn is in no law and in no sentence: the call is `once` without arguments, so fn(NULL) or fn(flag) for fn(arg) passes.
+Python/lock.c	390	recursive_mutex_is_owned_by	FAITHFUL	yes	yes	yes	Owner from one load, level, order of the store and the call of the PyMutex, results and fatal text are fixed for any changes.
+Python/lock.c	396	_PyRecursiveMutex_IsLockedByCurrentThread	FAITHFUL	yes	yes	yes	Owner from one load, level, order of the store and the call of the PyMutex, results and fatal text are fixed for any changes.
+Python/lock.c	402	_PyRecursiveMutex_Lock	FAITHFUL	yes	yes	yes	Owner from one load, level, order of the store and the call of the PyMutex, results and fatal text are fixed for any changes.
+Python/lock.c	415	_PyRecursiveMutex_LockTimed	FAITHFUL	yes	yes	yes	Owner from one load, level, order of the store and the call of the PyMutex, results and fatal text are fixed for any changes.
+Python/lock.c	431	_PyRecursiveMutex_Unlock	FAITHFUL	yes	yes	yes	Owner from one load, level, order of the store and the call of the PyMutex, results and fatal text are fixed for any changes.
+Python/lock.c	440	_PyRecursiveMutex_TryUnlock	FAITHFUL	yes	yes	yes	Owner from one load, level, order of the store and the call of the PyMutex, results and fatal text are fixed for any changes.
+Python/lock.c	463	_PyRecursiveMutex_at_fork_reinit	FAITHFUL	yes	yes	yes	Owner from one load, level, order of the store and the call of the PyMutex, results and fatal text are fixed for any changes.
+Python/lock.c	480	rwmutex_set_parked_and_wait	FAITHFUL	yes	yes	yes	Each word of the exchanges, the park word, the kept bit and the wake up are fixed for any changes of the word.
+Python/lock.c	498	rwmutex_reader_count	FAITHFUL	yes	yes	yes	Each word of the exchanges, the park word, the kept bit and the wake up are fixed for any changes of the word.
+Python/lock.c	504	_PyRWMutex_RLock	FAITHFUL	yes	yes	yes	Each word of the exchanges, the park word, the kept bit and the wake up are fixed for any changes of the word.
+Python/lock.c	535	_PyRWMutex_RUnlock	FAITHFUL	yes	yes	yes	Each word of the exchanges, the park word, the kept bit and the wake up are fixed for any changes of the word.
+Python/lock.c	548	_PyRWMutex_Lock	FAITHFUL	yes	yes	yes	Each word of the exchanges, the park word, the kept bit and the wake up are fixed for any changes of the word.
+Python/lock.c	569	_PyRWMutex_Unlock	FAITHFUL	yes	yes	yes	Each word of the exchanges, the park word, the kept bit and the wake up are fixed for any changes of the word.
+Python/lock.c	583	_PySeqLock_LockWrite	FAITHFUL	yes	yes	yes	Each load, exchange, fence, yield and the sum modulo 2**32 are fixed in order.
+Python/lock.c	604	_PySeqLock_AbandonWrite	FAITHFUL	yes	yes	yes	Each load, exchange, fence, yield and the sum modulo 2**32 are fixed in order.
+Python/lock.c	611	_PySeqLock_UnlockWrite	FAITHFUL	yes	yes	yes	Each load, exchange, fence, yield and the sum modulo 2**32 are fixed in order.
+Python/lock.c	618	_PySeqLock_BeginRead	FAITHFUL	yes	yes	yes	Each load, exchange, fence, yield and the sum modulo 2**32 are fixed in order.
+Python/lock.c	629	_PySeqLock_EndRead	FAITHFUL	yes	yes	yes	Each load, exchange, fence, yield and the sum modulo 2**32 are fixed in order.
+Python/lock.c	644	_PySeqLock_AfterFork	FAITHFUL	yes	yes	yes	Each load, exchange, fence, yield and the sum modulo 2**32 are fixed in order.
+Python/lock.c	658	PyMutex_Lock	FAITHFUL	yes	yes	yes	The lock law with -1 and the flag DETACH only.
+Python/lock.c	665	PyMutex_Unlock	FAITHFUL	yes	yes	yes	The unlock law, with the fatal text for -1.
+Python/lock.c	675	PyMutex_IsLocked	FAITHFUL	yes	yes	yes	1 for the low bit and else 0; the load is not a step of the law, which is a note.

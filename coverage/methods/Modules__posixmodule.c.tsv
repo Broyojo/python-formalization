@@ -29,7 +29,7 @@ Modules/posixmodule.c	1681	1691	dir_fd_and_follow_symlinks_invalid	dir_fd_and_fo
 Modules/posixmodule.c	1695	1703	idtype_t_converter	idtype_t_converter(PyObject *arg, void *addr)	todo		
 Modules/posixmodule.c	1713	1723	Py_off_t_converter	Py_off_t_converter(PyObject *arg, void *addr)	todo		
 Modules/posixmodule.c	1726	1733	PyLong_FromPy_off_t	PyLong_FromPy_off_t(Py_off_t offset)	todo		
-Modules/posixmodule.c	1739	1793	_Py_Sigset_Converter	_Py_Sigset_Converter(PyObject *obj, void *addr)	todo	signal-sigset-converter	awaiting re-review
+Modules/posixmodule.c	1739	1793	_Py_Sigset_Converter	_Py_Sigset_Converter(PyObject *obj, void *addr)	modelled	signal-sigset-converter	
 Modules/posixmodule.c	1809	1875	convertenviron	convertenviron(void)	todo		changed-in-3.15:
 Modules/posixmodule.c	1880	1883	posix_error	posix_error(void)	todo		
 Modules/posixmodule.c	1887	1899	win32_error	win32_error(const char* function, const char* filename)	excluded		platform: compiled only when MS_WINDOWS is defined (inside an MS_WINDOWS-only preprocessor branch of Modules/posixmodule.c); not in the Linux build this project models

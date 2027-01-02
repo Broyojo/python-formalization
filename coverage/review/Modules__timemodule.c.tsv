@@ -7,8 +7,8 @@ Modules/timemodule.c	150	py_clock	FAITHFUL	yes	yes	yes	The order of the ways, wh
 Modules/timemodule.c	186	time_clockid_converter	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
 Modules/timemodule.c	228	time_clock_gettime_impl	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
 Modules/timemodule.c	250	time_clock_gettime_ns_impl	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
-Modules/timemodule.c	270	time_clock_settime	HOLLOW	yes	no	yes	The law is right, but the sentence that what PyArg_ParseTuple() says of wrong arguments names clock_settime() is false for a number of a wrong kind: clock_settime("x", 5) is the TypeError "'str' object cannot be interpreted as an integer".
-Modules/timemodule.c	301	time_clock_settime_ns	HOLLOW	yes	no	yes	The law is right, but the sentence that what PyArg_ParseTuple() says of wrong arguments names clock_settime() is false for a number of a wrong kind: clock_settime_ns("x", 5) is the TypeError "'str' object cannot be interpreted as an integer".
+Modules/timemodule.c	270	time_clock_settime	FAITHFUL	yes	yes	yes	The mended sentence speaks of a wrong number of arguments only, which is right on 3.15.2; parse, conversion, timespec and errno are fixed by the law.
+Modules/timemodule.c	301	time_clock_settime_ns	FAITHFUL	yes	yes	yes	The mended sentence speaks of a wrong number of arguments only, which is right on 3.15.2; parse, conversion, timespec and errno are fixed by the law.
 Modules/timemodule.c	336	time_clock_getres	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
 Modules/timemodule.c	367	time_pthread_getcpuclockid	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
 Modules/timemodule.c	394	time_sleep	FAITHFUL	yes	yes	yes	Audit, conversion, sign check, one wrapped deadline and the loop with EINTR equal the source; the wrap was seen on 3.15.2.

@@ -1,35 +1,35 @@
 file	line	endline	name	signature	status	entry	note
-Python/lock.c	44	51	_Py_yield	_Py_yield(void)	todo	lock-mutex	awaiting re-review
-Python/lock.c	54	158	_PyMutex_LockTimed	_PyMutex_LockTimed(PyMutex *m, PyTime_t timeout, _PyLockFlags flags)	todo	lock-mutex,lock-mutex-threads	awaiting re-review
-Python/lock.c	161	181	mutex_unpark	mutex_unpark(void *arg, void *park_arg, int has_more_waiters)	todo	lock-mutex,lock-mutex-threads	awaiting re-review
-Python/lock.c	184	202	_PyMutex_TryUnlock	_PyMutex_TryUnlock(PyMutex *m)	todo	lock-mutex,lock-mutex-threads	awaiting re-review
-Python/lock.c	212	249	_PyRawMutex_LockSlow	_PyRawMutex_LockSlow(_PyRawMutex *m)	todo	lock-raw-mutex	awaiting re-review
-Python/lock.c	252	274	_PyRawMutex_UnlockSlow	_PyRawMutex_UnlockSlow(_PyRawMutex *m)	todo	lock-raw-mutex	awaiting re-review
-Python/lock.c	277	281	_PyEvent_IsSet	_PyEvent_IsSet(PyEvent *evt)	todo	lock-event-once	awaiting re-review
-Python/lock.c	284	299	_PyEvent_Notify	_PyEvent_Notify(PyEvent *evt)	todo	lock-event-once	awaiting re-review
-Python/lock.c	302	306	PyEvent_Wait	PyEvent_Wait(PyEvent *evt)	todo	lock-event-once	awaiting re-review
-Python/lock.c	309	329	PyEvent_WaitTimed	PyEvent_WaitTimed(PyEvent *evt, PyTime_t timeout_ns, int detach)	todo	lock-event-once	awaiting re-review
-Python/lock.c	332	353	unlock_once	unlock_once(_PyOnceFlag *o, int res)	todo	lock-event-once	awaiting re-review
-Python/lock.c	356	387	_PyOnceFlag_CallOnceSlow	_PyOnceFlag_CallOnceSlow(_PyOnceFlag *flag, _Py_once_fn_t *fn, void *arg)	todo	lock-event-once	awaiting re-review
-Python/lock.c	390	393	recursive_mutex_is_owned_by	recursive_mutex_is_owned_by(_PyRecursiveMutex *m, PyThread_ident_t tid)	todo	lock-recursive-mutex	awaiting re-review
-Python/lock.c	396	399	_PyRecursiveMutex_IsLockedByCurrentThread	_PyRecursiveMutex_IsLockedByCurrentThread(_PyRecursiveMutex *m)	todo	lock-recursive-mutex	awaiting re-review
-Python/lock.c	402	412	_PyRecursiveMutex_Lock	_PyRecursiveMutex_Lock(_PyRecursiveMutex *m)	todo	lock-recursive-mutex	awaiting re-review
-Python/lock.c	415	428	_PyRecursiveMutex_LockTimed	_PyRecursiveMutex_LockTimed(_PyRecursiveMutex *m, PyTime_t timeout, _PyLockFlags flags)	todo	lock-recursive-mutex	awaiting re-review
-Python/lock.c	431	437	_PyRecursiveMutex_Unlock	_PyRecursiveMutex_Unlock(_PyRecursiveMutex *m)	todo	lock-recursive-mutex	awaiting re-review
-Python/lock.c	440	454	_PyRecursiveMutex_TryUnlock	_PyRecursiveMutex_TryUnlock(_PyRecursiveMutex *m)	todo	lock-recursive-mutex	awaiting re-review
-Python/lock.c	463	472	_PyRecursiveMutex_at_fork_reinit	_PyRecursiveMutex_at_fork_reinit(_PyRecursiveMutex *m, int owned)	todo	lock-recursive-mutex	awaiting re-review
-Python/lock.c	480	494	rwmutex_set_parked_and_wait	rwmutex_set_parked_and_wait(_PyRWMutex *rwmutex, uintptr_t bits)	todo	lock-rw-mutex	awaiting re-review
-Python/lock.c	498	501	rwmutex_reader_count	rwmutex_reader_count(uintptr_t bits)	todo	lock-rw-mutex	awaiting re-review
-Python/lock.c	504	532	_PyRWMutex_RLock	_PyRWMutex_RLock(_PyRWMutex *rwmutex)	todo	lock-rw-mutex	awaiting re-review
-Python/lock.c	535	545	_PyRWMutex_RUnlock	_PyRWMutex_RUnlock(_PyRWMutex *rwmutex)	todo	lock-rw-mutex	awaiting re-review
-Python/lock.c	548	566	_PyRWMutex_Lock	_PyRWMutex_Lock(_PyRWMutex *rwmutex)	todo	lock-rw-mutex	awaiting re-review
-Python/lock.c	569	579	_PyRWMutex_Unlock	_PyRWMutex_Unlock(_PyRWMutex *rwmutex)	todo	lock-rw-mutex	awaiting re-review
-Python/lock.c	583	602	_PySeqLock_LockWrite	void _PySeqLock_LockWrite(_PySeqLock *seqlock)	todo	lock-seqlock	awaiting re-review
-Python/lock.c	604	609	_PySeqLock_AbandonWrite	void _PySeqLock_AbandonWrite(_PySeqLock *seqlock)	todo	lock-seqlock	awaiting re-review
-Python/lock.c	611	616	_PySeqLock_UnlockWrite	void _PySeqLock_UnlockWrite(_PySeqLock *seqlock)	todo	lock-seqlock	awaiting re-review
-Python/lock.c	618	627	_PySeqLock_BeginRead	uint32_t _PySeqLock_BeginRead(_PySeqLock *seqlock)	todo	lock-seqlock	awaiting re-review
-Python/lock.c	629	642	_PySeqLock_EndRead	int _PySeqLock_EndRead(_PySeqLock *seqlock, uint32_t previous)	todo	lock-seqlock	awaiting re-review
-Python/lock.c	644	654	_PySeqLock_AfterFork	int _PySeqLock_AfterFork(_PySeqLock *seqlock)	todo	lock-seqlock	awaiting re-review
-Python/lock.c	658	661	PyMutex_Lock	PyMutex_Lock(PyMutex *m)	todo	lock-mutex	awaiting re-review
-Python/lock.c	665	670	PyMutex_Unlock	PyMutex_Unlock(PyMutex *m)	todo	lock-mutex	awaiting re-review
-Python/lock.c	675	678	PyMutex_IsLocked	PyMutex_IsLocked(PyMutex *m)	todo	lock-mutex	awaiting re-review
+Python/lock.c	44	51	_Py_yield	_Py_yield(void)	modelled	lock-mutex	
+Python/lock.c	54	158	_PyMutex_LockTimed	_PyMutex_LockTimed(PyMutex *m, PyTime_t timeout, _PyLockFlags flags)	modelled	lock-mutex,lock-mutex-threads	
+Python/lock.c	161	181	mutex_unpark	mutex_unpark(void *arg, void *park_arg, int has_more_waiters)	modelled	lock-mutex,lock-mutex-threads	
+Python/lock.c	184	202	_PyMutex_TryUnlock	_PyMutex_TryUnlock(PyMutex *m)	modelled	lock-mutex,lock-mutex-threads	
+Python/lock.c	212	249	_PyRawMutex_LockSlow	_PyRawMutex_LockSlow(_PyRawMutex *m)	todo		withdrawn: The write of waiter.next before the exchange that publishes the waiter is not in the law: next is seen only in the later semaphore wait, so a function that stores waiter.next after the exchange (an unlock could then read a field that is not set) has the same law, the same difftest log and the same English.; entries were lock-raw-mutex
+Python/lock.c	252	274	_PyRawMutex_UnlockSlow	_PyRawMutex_UnlockSlow(_PyRawMutex *m)	modelled	lock-raw-mutex	
+Python/lock.c	277	281	_PyEvent_IsSet	_PyEvent_IsSet(PyEvent *evt)	modelled	lock-event-once	
+Python/lock.c	284	299	_PyEvent_Notify	_PyEvent_Notify(PyEvent *evt)	modelled	lock-event-once	
+Python/lock.c	302	306	PyEvent_Wait	PyEvent_Wait(PyEvent *evt)	modelled	lock-event-once	
+Python/lock.c	309	329	PyEvent_WaitTimed	PyEvent_WaitTimed(PyEvent *evt, PyTime_t timeout_ns, int detach)	modelled	lock-event-once	
+Python/lock.c	332	353	unlock_once	unlock_once(_PyOnceFlag *o, int res)	modelled	lock-event-once	
+Python/lock.c	356	387	_PyOnceFlag_CallOnceSlow	_PyOnceFlag_CallOnceSlow(_PyOnceFlag *flag, _Py_once_fn_t *fn, void *arg)	todo		withdrawn: The argument arg that is handed to fn is in no law and in no sentence: the call is `once` without arguments, so fn(NULL) or fn(flag) for fn(arg) passes.; entries were lock-event-once
+Python/lock.c	390	393	recursive_mutex_is_owned_by	recursive_mutex_is_owned_by(_PyRecursiveMutex *m, PyThread_ident_t tid)	modelled	lock-recursive-mutex	
+Python/lock.c	396	399	_PyRecursiveMutex_IsLockedByCurrentThread	_PyRecursiveMutex_IsLockedByCurrentThread(_PyRecursiveMutex *m)	modelled	lock-recursive-mutex	
+Python/lock.c	402	412	_PyRecursiveMutex_Lock	_PyRecursiveMutex_Lock(_PyRecursiveMutex *m)	modelled	lock-recursive-mutex	
+Python/lock.c	415	428	_PyRecursiveMutex_LockTimed	_PyRecursiveMutex_LockTimed(_PyRecursiveMutex *m, PyTime_t timeout, _PyLockFlags flags)	modelled	lock-recursive-mutex	
+Python/lock.c	431	437	_PyRecursiveMutex_Unlock	_PyRecursiveMutex_Unlock(_PyRecursiveMutex *m)	modelled	lock-recursive-mutex	
+Python/lock.c	440	454	_PyRecursiveMutex_TryUnlock	_PyRecursiveMutex_TryUnlock(_PyRecursiveMutex *m)	modelled	lock-recursive-mutex	
+Python/lock.c	463	472	_PyRecursiveMutex_at_fork_reinit	_PyRecursiveMutex_at_fork_reinit(_PyRecursiveMutex *m, int owned)	modelled	lock-recursive-mutex	
+Python/lock.c	480	494	rwmutex_set_parked_and_wait	rwmutex_set_parked_and_wait(_PyRWMutex *rwmutex, uintptr_t bits)	modelled	lock-rw-mutex	
+Python/lock.c	498	501	rwmutex_reader_count	rwmutex_reader_count(uintptr_t bits)	modelled	lock-rw-mutex	
+Python/lock.c	504	532	_PyRWMutex_RLock	_PyRWMutex_RLock(_PyRWMutex *rwmutex)	modelled	lock-rw-mutex	
+Python/lock.c	535	545	_PyRWMutex_RUnlock	_PyRWMutex_RUnlock(_PyRWMutex *rwmutex)	modelled	lock-rw-mutex	
+Python/lock.c	548	566	_PyRWMutex_Lock	_PyRWMutex_Lock(_PyRWMutex *rwmutex)	modelled	lock-rw-mutex	
+Python/lock.c	569	579	_PyRWMutex_Unlock	_PyRWMutex_Unlock(_PyRWMutex *rwmutex)	modelled	lock-rw-mutex	
+Python/lock.c	583	602	_PySeqLock_LockWrite	void _PySeqLock_LockWrite(_PySeqLock *seqlock)	modelled	lock-seqlock	
+Python/lock.c	604	609	_PySeqLock_AbandonWrite	void _PySeqLock_AbandonWrite(_PySeqLock *seqlock)	modelled	lock-seqlock	
+Python/lock.c	611	616	_PySeqLock_UnlockWrite	void _PySeqLock_UnlockWrite(_PySeqLock *seqlock)	modelled	lock-seqlock	
+Python/lock.c	618	627	_PySeqLock_BeginRead	uint32_t _PySeqLock_BeginRead(_PySeqLock *seqlock)	modelled	lock-seqlock	
+Python/lock.c	629	642	_PySeqLock_EndRead	int _PySeqLock_EndRead(_PySeqLock *seqlock, uint32_t previous)	modelled	lock-seqlock	
+Python/lock.c	644	654	_PySeqLock_AfterFork	int _PySeqLock_AfterFork(_PySeqLock *seqlock)	modelled	lock-seqlock	
+Python/lock.c	658	661	PyMutex_Lock	PyMutex_Lock(PyMutex *m)	modelled	lock-mutex	
+Python/lock.c	665	670	PyMutex_Unlock	PyMutex_Unlock(PyMutex *m)	modelled	lock-mutex	
+Python/lock.c	675	678	PyMutex_IsLocked	PyMutex_IsLocked(PyMutex *m)	modelled	lock-mutex	
