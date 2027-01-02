@@ -43,14 +43,14 @@ def within (W : World O S) (impl : O) (f : Field) (x : O) : M O S Bool := do
     | none => return false
     | some r => yes W (.contains set r)
 
-/-- The set, which is made when it is NULL -/
+/-- The set, which is made when it is NULL. When it cannot be made, *pset is NULL afterwards, also when that call had filled it. -/
 def theSet (W : World O S) (impl : O) (f : Field) : M O S O := do
   match ← read fun s => (s.dataOf impl).get f with
   | some set => return set
   | none =>
-    let set ← W.ptr (.newSet none)
-    change fun s => s.setData impl ((s.dataOf impl).put f set)
-    return set
+    fun s => match W.ptr (.newSet none) s with
+      | (none, s) => (none, s.setData impl ((s.dataOf impl).put f none))
+      | (some set, s) => (some set, s.setData impl ((s.dataOf impl).put f (some set)))
 
 /-- Puts a weak reference to x in a set, which is made when it is NULL. The reference has a callback that holds a weak reference to the set. -/
 def putIn (W : World O S) (impl : O) (f : Field) (x : O) : M O S Bool := do

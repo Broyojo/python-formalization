@@ -207,7 +207,9 @@ def gen_case(rng):
     for _ in range(some([0, 0, 0, 1, 2])):
         # a tuple does not change
         k = some([y for y in base if y[1][0] != "p"])
-        NOW["facts"].append([*k, rng.randint(1, 8), base[some([y for y in base if y[0] == k[0]])]])
+        x = base[some([y for y in base if y[0] == k[0]])]
+        # only the three that are an _abc_data can have this type: C writes to the fields of such an object
+        NOW["facts"].append([*k, rng.randint(1, 8), "t0" if x == "dt" and k[1][0] != "d" else x])
     a, b = some(TYPES + OTHERS[:1]), some(TYPES * 3 + OTHERS[:1])
     if fn == "instancecheck":
         b = some(PLAIN)

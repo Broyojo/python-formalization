@@ -278,7 +278,7 @@ theorem ediv_bound {t k : Int} (ht : I64 t) (hk : 1 < k) : -(2 ^ 62) ≤ t / k �
   · exact Int.ediv_le_of_le_mul (by omega) (by omega)
 
 /-- Each way through the C text gives what the law says -/
-macro "ways" : tactic => `(tactic| ((repeat' split) <;> first | rfl | (congr 1; omega) | (exfalso; omega) | (rw [c64_of (by unfold I64 MIN MAX; omega)] <;> first | rfl | (congr 1; omega))))
+macro "ptm_ways" : tactic => `(tactic| ((repeat' split) <;> first | rfl | (congr 1; omega) | (exfalso; omega) | (rw [c64_of (by unfold I64 MIN MAX; omega)] <;> first | rfl | (congr 1; omega))))
 
 theorem divideUp_law {t k : Int} (ht : I64 t) (hk : 1 < k) : divideUp_ t k = some (rq 3 ((t : Rat) / k)) := by
   have hp := ratpos (t := t) (show 0 < k by omega)
@@ -289,7 +289,7 @@ theorem divideUp_law {t k : Int} (ht : I64 t) (hk : 1 < k) : divideUp_ t k = som
   simp only [show ¬ (3 : Int) = 2 by decide, show ¬ (3 : Int) = 1 by decide, show ¬ (3 : Int) = 0 by decide, ite_false]
   rw [ratceil (by omega), ratdiv (by omega), ceil_cases t hk]
   simp only [hp]
-  rcases tdiv_cases (t := t) hk with ⟨h, e1, e2⟩ | ⟨h, h', e1, e2⟩ | ⟨h, h', e1, e2⟩ <;> rw [e1, e2] <;> (try dsimp only) <;> ways
+  rcases tdiv_cases (t := t) hk with ⟨h, e1, e2⟩ | ⟨h, h', e1, e2⟩ | ⟨h, h', e1, e2⟩ <;> rw [e1, e2] <;> (try dsimp only) <;> ptm_ways
 
 theorem cabs_of {x : Int} (h : -(2 ^ 63) < x ∧ x ≤ 2 ^ 63 - 1) : cabs x = some (if x < 0 then -x else x) := by
   unfold cabs; split
@@ -327,14 +327,14 @@ theorem divide_law {t k : Int} (m : Int) (ht : I64 t) (hk : 1 < k) (h2k : k % 2 
       have a2 : cabs (t / k) = some (t / k) := by rw [cabs_of (by omega), if_neg (by omega)]
       rw [a1, a2]
       simp only [ite_true, Option.bind_eq_bind, Option.bind_some, Int.tmod_eq_emod_of_nonneg hn, hk2]
-      ways
-    · simp only [hm, ite_false]; ways
+      ptm_ways
+    · simp only [hm, ite_false]; ptm_ways
   · by_cases hm : m = 2
     · subst hm
       rw [cabs_of (by omega), cabs_of (by omega)]
       simp only [ite_true, Option.bind_eq_bind, Option.bind_some, hk2]
-      rw [if_neg (by omega)]; show some _ = some _; ways
-    · simp only [hm, ite_false]; ways
+      rw [if_neg (by omega)]; show some _ = some _; ptm_ways
+    · simp only [hm, ite_false]; ptm_ways
   · have hrb : t % k - k > -(2 ^ 63) := by unfold I64 MIN MAX at hkI; omega
     by_cases hm : m = 2
     · subst hm
@@ -344,8 +344,8 @@ theorem divide_law {t k : Int} (m : Int) (ht : I64 t) (hk : 1 < k) (h2k : k % 2 
       have he : (-(t / k + 1)).tmod 2 = (t / k + 1) % 2 := by rw [Int.tmod_eq_emod_of_nonneg (by omega)]; omega
       rw [a1, a2]
       simp only [ite_true, Option.bind_eq_bind, Option.bind_some, hk2, he]
-      ways
-    · simp only [hm, ite_false]; ways
+      ptm_ways
+    · simp only [hm, ite_false]; ptm_ways
 
 theorem divmod_law {t k : Int} (ht : I64 t) (hk : 1 < k) (hk' : I64 k) : divmod_ t k = some (0, t / k, t % k) := by
   have hb := ediv_bound ht hk

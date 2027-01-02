@@ -76,7 +76,10 @@ static PyObject *here_fromll(long long v)
 #define OLD 0x5a5a5a5a5a5a5a5aLL
 static PyObject *num(long long v) { return v == OLD ? Py_NewRef(Py_None) : PyLong_FromLongLong(v); }
 static PyObject *dbl(double d) { uint64_t u; memcpy(&u, &d, 8); return PyLong_FromUnsignedLongLong(u); }
-static PyObject *info(_Py_clock_info_t *i) { return i->implementation ? Py_BuildValue("(siiN)", i->implementation, i->monotonic, i->adjustable, i->resolution == -5.0 ? Py_NewRef(Py_None) : dbl(i->resolution)) : Py_NewRef(Py_None); }
+/* A resolution that is not set: the bits of a NaN that no sum gives */
+static double unset(void) { uint64_t n = 0x7ff8000000005e75; double d; memcpy(&d, &n, 8); return d; }
+static int isunset(double d) { double n = unset(); return memcmp(&d, &n, 8) == 0; }
+static PyObject *info(_Py_clock_info_t *i) { return i->implementation ? Py_BuildValue("(siiN)", i->implementation, i->monotonic, i->adjustable, isunset(i->resolution) ? Py_NewRef(Py_None) : dbl(i->resolution)) : Py_NewRef(Py_None); }
 
 static PyObject *run(PyObject *self, PyObject *args)
 {
@@ -90,7 +93,7 @@ static PyObject *run(PyObject *self, PyObject *args)
     _PyTimeFraction fr = {OLD, OLD};
     struct timespec ts = {OLD, OLD};
     struct timeval tv = {OLD, OLD};
-    _Py_clock_info_t inf = {NULL, 77, 77, -5.0}, *pi = i ? &inf : NULL;
+    _Py_clock_info_t inf = {NULL, 77, 77, unset()}, *pi = i ? &inf : NULL;
     struct tm tm; tm.tm_year = 77;
     PyTime_t T = OLD, U = OLD;
     if (exc != Py_None) PyErr_SetRaisedException(Py_NewRef(exc));

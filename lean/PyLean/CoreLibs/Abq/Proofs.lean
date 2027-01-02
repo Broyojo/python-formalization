@@ -8,7 +8,7 @@ variable {O S : Type} [DecidableEq O]
 
 open Lean Elab Tactic Meta in
 /-- Takes the first call of the world in the goal, and looks at each of its answers -/
-elab "ask" : tactic => withMainContext do
+elab "abq_ask" : tactic => withMainContext do
   let g ← getMainGoal
   let t ← instantiateMVars (← g.getType)
   let call (e : Expr) : Bool := (e.isAppOfArity ``World.ptr 5 || e.isAppOfArity ``World.num 5 || e.isAppOfArity ``World.look 5) && !e.hasLooseBVars
@@ -28,9 +28,9 @@ theorem change_app (f : St O S → St O S) (s : St O S) : change f s = (some (),
 theorem raise_app {A : Type} (c : Cls) (t : String) (s : St O S) : (raise c t : M O S A) s = (none, s.fail c t) := rfl
 theorem ite_app {A : Type} (c : Prop) [Decidable c] (a b : M O S A) (s : St O S) : (if c then a else b) s = if c then a s else b s := by split <;> rfl
 
-macro "run" : tactic => `(tactic| simp (disch := omega) only [bind_app, pure_app, read_app, change_app, raise_app, ite_app, yes, found, if_pos, if_neg, decide_eq_true, decide_eq_false,
+macro "abq_run" : tactic => `(tactic| simp (disch := omega) only [bind_app, pure_app, read_app, change_app, raise_app, ite_app, yes, found, if_pos, if_neg, decide_eq_true, decide_eq_false,
   decide_eq_true_eq, Bool.false_eq_true, Bool.not_eq_true', Bool.not_true, Bool.not_false, ite_true, ite_false, ite_not, ne_eq, not_true_eq_false, not_false_eq_true, reduceCtorEq])
-macro "go" : tactic => `(tactic| repeat' first | rfl | contradiction | omega | (ask <;> try run) | (split <;> first | contradiction | (try run)))
+macro "abq_go" : tactic => `(tactic| repeat' first | rfl | contradiction | omega | (abq_ask <;> try abq_run) | (split <;> first | contradiction | (try abq_run)))
 
 /-- A number of C as an answer -/
 def sign (r : Int × St O S) : Option Bool × St O S := (if r.1 < 0 then none else some (decide (0 < r.1)), r.2)
@@ -45,30 +45,30 @@ theorem yes_eq (W : World O S) (n : Num O) (s : St O S) : yes W n s = sign (W.nu
   unfold yes sign; rcases W.num n s with ⟨r, s⟩; dsimp only; split <;> rfl
 
 theorem impl_law (W : World O S) (o : O) (s : St O S) : impl_ W o s = theImpl W o s := by
-  unfold impl_ theImpl; run; go
+  unfold impl_ theImpl; abq_run; abq_go
 theorem within_eq (W : World O S) (i : O) (f : Field) (x : O) (s : St O S) : within W i f x s = sign (inSet_ W i f x s) := by
-  unfold within inSet_; run
+  unfold within inSet_; abq_run
   generalize (s.dataOf i).get f = g; cases g
   · rfl
-  · run; split
+  · abq_run; split
     · rfl
-    · ask
+    · abq_ask
       · dsimp only; cases typeErr W _ <;> rfl
       · exact yes_eq W _ _
 theorem addTo_eq (W : World O S) (set x : O) (s : St O S) :
     (do let back ← W.ptr (.ref set none); let callback ← W.ptr (.callback back); let r ← W.ptr (.ref x (some callback)); yes W (.add set r) : M O S Bool) s = sign (addTo W set x s) := by
   unfold addTo; simp only [bind_app]
-  ask
+  abq_ask
   · rfl
-  · dsimp only; ask
+  · dsimp only; abq_ask
     · rfl
-    · dsimp only; ask
+    · dsimp only; abq_ask
       · rfl
       · exact yes_eq W _ _
 theorem putIn_eq (W : World O S) (i : O) (f : Field) (x : O) (s : St O S) : putIn W i f x s = sign (add_ W i f x s) := by
   unfold putIn theSet add_; rw [bind_app, bind_app, read_app]; dsimp only
   generalize (s.dataOf i).get f = g; cases g
-  · dsimp only; rw [bind_app]; ask
+  · dsimp only; generalize W.ptr (.newSet none) s = c; rcases c with ⟨_ | set, s⟩
     · rfl
     · exact addTo_eq W _ x _
   · exact addTo_eq W _ x s
@@ -103,7 +103,7 @@ theorem resetCaches_law (W : World O S) (o : O) (s : St O S) :
     · rfl
 
 theorem new_law (W : World O S) (h : O → Bool) (t : O) (s : St O S) : new_ W h t s = fresh W h t s := by
-  unfold new_ fresh; run; ask
+  unfold new_ fresh; abq_run; abq_ask
   · rfl
   · dsimp only; cases h t <;> rfl
 
@@ -137,9 +137,9 @@ theorem note_err (W : World O S) (a k v : O) (s : St O S) : note W a k v s = err
 theorem direct_step (W : World O S) (a items : O) (n i : Nat) (s : St O S) :
     direct W a items (n + 1) i s = if i < W.size items s.rest then (match oneItem W a items i s with | (none, s) => some (true, s) | (some _, s) => direct W a items n (i + 1) s) else some (false, s) := by
   rw [direct]; split
-  · unfold oneItem; run; ask
+  · unfold oneItem; abq_run; abq_ask
     · rfl
-    · run; split
+    · abq_run; split
       · simp only [note_err, bind_app, read_app]; generalize noted W a _ _ _ = c; rcases c with ⟨_ | _, s⟩ <;> rfl
       · rfl
   · rfl
@@ -165,7 +165,7 @@ theorem names_step (W : World O S) (self a it : O) (n : Nat) (s : St O S) :
       | (some k, s) => match oneName W self a k s with | (none, s) => some (true, s) | (some _, s) => names W self a it n s := by
   rw [names]; generalize W.ptr (.next it) s = c; rcases c with ⟨_ | k, s⟩
   · rfl
-  · dsimp only; unfold oneName; run; generalize W.look _ s = c; rcases c with ⟨_ | _ | v, s⟩
+  · dsimp only; unfold oneName; abq_run; generalize W.look _ s = c; rcases c with ⟨_ | _ | v, s⟩
     · rfl
     · rfl
     · dsimp only; rw [note_err]; generalize noted W a _ _ _ = c; rcases c with ⟨_ | _, s⟩ <;> rfl
@@ -193,10 +193,10 @@ theorem inherited_step (W : World O S) (self a : O) (n : Nat) (b : O) (l : List 
       | (none, s) => some (true, s)
       | (some none, s) => inherited W self a n l s
       | (some (some it), s) => match names W self a it n s with | none => none | some (true, s) => some (true, s) | some (false, s) => inherited W self a n l s := by
-  rw [inherited]; unfold ofBase; run; generalize W.look _ s = c; rcases c with ⟨_ | _ | v, s⟩
+  rw [inherited]; unfold ofBase; abq_run; generalize W.look _ s = c; rcases c with ⟨_ | _ | v, s⟩
   · rfl
   · rfl
-  · dsimp only; run; generalize W.ptr _ s = c; rcases c with ⟨_ | it, s⟩ <;> rfl
+  · dsimp only; abq_run; generalize W.ptr _ s = c; rcases c with ⟨_ | it, s⟩ <;> rfl
 theorem inherited_sound {W : World O S} {self a : O} {n : Nat} : ∀ {l s r}, inherited W self a n l s = some r → ∃ m, Bases W self a l s m ∧ r = err m := by
   intro l; induction l with
   | nil => intro s r h; exact ⟨_, .done, (Option.some.inj h).symm⟩

@@ -24,9 +24,9 @@ inductive Field | registry | cache | negative
   deriving DecidableEq, Repr
 def Data.get {O : Type} (d : Data O) : Field → Option O
   | .registry => d.registry | .cache => d.cache | .negative => d.negative
-def Data.put {O : Type} (d : Data O) (f : Field) (x : O) : Data O :=
+def Data.put {O : Type} (d : Data O) (f : Field) (x : Option O) : Data O :=
   match f with
-  | .registry => { d with registry := some x } | .cache => { d with cache := some x } | .negative => { d with negative := some x }
+  | .registry => { d with registry := x } | .cache => { d with cache := x } | .negative => { d with negative := x }
 
 structure St (O S : Type) where
   exc : Option (Exc O)
@@ -161,8 +161,12 @@ def add_ (W : World O S) (impl : O) (f : Field) (obj : O) (s : St O S) : Int × 
   match (s.dataOf impl).get f with
   | some set => addTo W set obj s
   | none => match W.ptr (.newSet none) s with
-    | (none, s) => (-1, s)
-    | (some set, s) => addTo W set obj (s.setData impl ((s.dataOf impl).put f set))
+    | (set, s) =>
+      -- `set = *pset = PySet_New(NULL)`: *pset is written before the check, with NULL too
+      let s := s.setData impl ((s.dataOf impl).put f set)
+      match set with
+      | none => (-1, s)
+      | some set => addTo W set obj s
 
 /-- A set that is not NULL is cleared; true when this failed -/
 def clearOr (W : World O S) (set : Option O) (s : St O S) : Bool × St O S :=
