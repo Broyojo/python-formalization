@@ -37,9 +37,9 @@ def Moved (W : World O S) (change : Bool) (n : Nat) (s : St O S) (l : List O) (r
   r = { s with buf := r.buf, rest := x } ∧ Good r.buf ∧ view r.buf = l ∧
     match p with | some p => r.buf.cap = n ∧ r.buf.mem = some p | none => r.buf.cap = s.buf.cap ∧ r.buf.mem = s.buf.mem
 
-/-- RingBuf_Get(): the oldest item. An array of 16 places or more, of which less than a quarter is used, is changed for half of it, if there is memory. -/
+/-- RingBuf_Get(): the oldest item. An array of more than 8 places, of which less than a quarter is used, is changed for half of it, and at least 8 places, if there is memory. -/
 def TakeSays (W : World O S) (s : St O S) (r : Option O × St O S) : Prop :=
-  r.1 = (view s.buf).head? ∧ Moved W (decide (16 ≤ s.buf.cap ∧ s.buf.num < s.buf.cap / 4)) (max 8 (s.buf.cap / 2)) s (view s.buf).tail r.2
+  r.1 = (view s.buf).head? ∧ Moved W (decide (8 < s.buf.cap ∧ s.buf.num < s.buf.cap / 4)) (max 8 (s.buf.cap / 2)) s (view s.buf).tail r.2
 
 /-- RingBuf_Put(): the item comes behind the others. A full array is changed for twice of it, and one that is not there for 8 places; without memory nothing is changed. -/
 def AppendSays (W : World O S) (item : O) (s : St O S) (r : Int × St O S) : Prop :=
@@ -80,6 +80,33 @@ def GetSays (W : World O S) (cls : O) (wait : Bool) (till : Int) : Nat → St O 
         | ((.again, _), s) => GetSays W cls wait till fuel s r
         | ((.intr, _), s) => if (W.pending s).1 < 0 then r = some (none, (W.pending s).2) else GetSays W cls wait till fuel (W.pending s).2 r
 
+/-- get(): with a timeout that counts, its time first -/
+def CallSays (W : World O S) (n : Nat) (c : O) (b : Int) (t : O) (s : St O S) (r : Option (Option O × St O S)) : Prop :=
+  if b = 0 ∨ W.isNone t = true then GetSays W c (b != 0) 0 n s r
+  else match W.fromSeconds t 1 s with
+    | (none, s1) => r = some (none, s1)
+    | (some d, s1) =>
+      if d < 0 then r = some (none, { s1 with exc := some (.value "'timeout' must be a non-negative number") })
+      else GetSays W c true (W.deadlineInit d s1.rest).1 n { s1 with rest := (W.deadlineInit d s1.rest).2 } r
+
+/-- SimpleQueue.__new__(): a new object with an empty buffer -/
+def NewSays (W : World O S) (c : O) (s : St O S) (r : Option O × St O S) : Prop :=
+  match W.alloc c 0 s with
+  | (none, s1) => r = (none, s1)
+  | (some o, s1) => match W.calloc 8 8 s1.rest with
+    | (none, x) => r = (none, W.eff (.decref o) { s1 with weak := none, buf := Buf.zero, rest := x, exc := some .memory })
+    | (some _, _) => r.1 = some o ∧ InitSays W { s1 with weak := none } (0, r.2)
+
+/-- The module: the class Empty and then SimpleQueue, each put into the state and then into the module -/
+def ExecSays (W : World O S) (m : O) (s : St O S) (r : Int × St O S) : Prop :=
+  match W.newExc "_queue.Empty" "Exception raised by Queue.get(block=0)/get_nowait()." none none s with
+  | (none, s1) => r = (-1, { s1 with rest := W.setEmpty (W.stateOf m) none s1.rest })
+  | (some e, s1) => match W.addObject m "Empty" e { s1 with rest := W.setEmpty (W.stateOf m) (some e) s1.rest } with
+    | (k, s2) => if k < 0 then r = (-1, s2) else match W.fromSpec m none s2 with
+      | (none, s3) => r = (-1, { s3 with rest := W.setType (W.stateOf m) none s3.rest })
+      | (some t, s3) => match W.addType m t { s3 with rest := W.setType (W.stateOf m) (some t) s3.rest } with
+        | (k, s4) => r = (if k < 0 then -1 else 0, s4)
+
 /-- Calls that run other code leave a buffer that is in order, as each of the functions here does -/
 def Kept (W : World O S) : Prop :=
   (∀ o n s, Good s.buf → Good (W.fromSeconds o n s).2.buf) ∧ (∀ b n d s, Good s.buf → Good (W.park b n d s).2.buf) ∧ (∀ s, Good s.buf → Good (W.pending s).2.buf)
@@ -117,63 +144,50 @@ structure Fns (O S : Type) where
 /-- The functions as they are written -/
 def fns : Fns O S := ⟨state_, init_, at_, fini_, resize_, bufGet_, bufPut_, len_, isEmpty_, clear_, dealloc_, new_, handoff_, put_, putNowait_, emptyError_, get_, getNowait_, empty_, qsize_, sizeof_, exec_, pyInit_⟩
 
+/-- One call: the items that it took into the queue, and those that it gave or dropped -/
+def Fns.one (F : Fns O S) (W : World O S) (cls none_ : O) (op : Op O) (s : St O S) : (List O × List O) × St O S :=
+  match op with
+  | .put x b t => match F.put W x b t s with | (ok, s) => ((if ok then [x] else [], []), s)
+  | .putNowait x => match F.putNowait W none_ x s with | (ok, s) => ((if ok then [x] else [], []), s)
+  | .getNowait => match F.getNowait W 1 none_ cls s with | some (x, s) => (([], x.toList), s) | none => (([], []), s)
+  | .clear => (([], view s.buf), (F.clear W s).2)
 /-- Calls in a row: the items that put() took, those that get_nowait() gave and those that tp_clear() dropped, and the state at the end -/
 def Fns.run (F : Fns O S) (W : World O S) (cls none_ : O) : List (Op O) → St O S → (List O × List O) × St O S
   | [], s => (([], []), s)
   | op :: ops, s =>
-    let ((ins, outs), s) : (List O × List O) × St O S := match op with
-      | .put x b t => match F.put W x b t s with | (ok, s) => ((if ok then [x] else [], []), s)
-      | .putNowait x => match F.putNowait W none_ x s with | (ok, s) => ((if ok then [x] else [], []), s)
-      | .getNowait => match F.getNowait W 1 none_ cls s with | some (x, s) => (([], x.toList), s) | none => (([], []), s)
-      | .clear => (([], view s.buf), (F.clear W s).2)
-    let (l, s) := F.run W cls none_ ops s
-    ((ins ++ l.1, outs ++ l.2), s)
+    let r := F.one W cls none_ op s
+    let q := F.run W cls none_ ops r.2
+    ((r.1.1 ++ q.1.1, r.1.2 ++ q.1.2), q.2)
 
 /-- The laws -/
 structure Law (F : Fns O S) : Prop where
-  state : ∀ W m, F.state W m = W.stateOf m
-  init : ∀ W s, InitSays W s (F.init W s)
+  state : ∀ (W : World O S) m, F.state W m = W.stateOf m
+  init : ∀ (W : World O S) s, InitSays W s (F.init W s)
   at_ : ∀ i s, Good s.buf → i < s.buf.num → F.at_ i s = (view s.buf)[i]? ∧ (F.at_ i s).isSome = true
-  fini : ∀ W s, Good s.buf → F.fini W s = dropped W s
-  resize : ∀ W n s, Good s.buf → s.buf.num ≤ max 8 n → ResizeSays W n s (F.resize W n s)
-  bufGet : ∀ W s, Good s.buf → 0 < s.buf.num → TakeSays W s (F.bufGet W s) ∧ (F.bufGet W s).1.isSome = true
-  bufPut : ∀ W x s, Good s.buf → AppendSays W x s (F.bufPut W x s)
+  fini : ∀ (W : World O S) s, Good s.buf → F.fini W s = dropped W s
+  resize : ∀ (W : World O S) n s, Good s.buf → s.buf.num ≤ max 8 n → ResizeSays W n s (F.resize W n s)
+  bufGet : ∀ (W : World O S) s, Good s.buf → 0 < s.buf.num → TakeSays W s (F.bufGet W s) ∧ (F.bufGet W s).1.isSome = true
+  bufPut : ∀ (W : World O S) x s, Good s.buf → AppendSays W x s (F.bufPut W x s)
   len : ∀ s, Good s.buf → F.len s = (view s.buf).length
   isEmpty : ∀ s, Good s.buf → F.isEmpty s = (view s.buf).isEmpty
-  clear : ∀ W s, Good s.buf → F.clear W s = (0, dropped W s)
-  dealloc : ∀ W o s, Good (W.eff (.untrack o) s).buf → F.dealloc W o s =
+  clear : ∀ (W : World O S) s, Good s.buf → F.clear W s = (0, dropped W s)
+  dealloc : ∀ (W : World O S) o s, Good (W.eff (.untrack o) s).buf → F.dealloc W o s =
     let t := dropped W (W.eff (.untrack o) s)
     W.eff (.decref (W.typeOf o)) (W.eff (.tpFree (W.typeOf o) o) (if t.weak = none then t else W.eff (.clearWeak o) t))
-  new : ∀ W c s, match W.alloc c 0 s with
-    | (none, s1) => F.new W c s = (none, s1)
-    | (some o, s1) => match W.calloc 8 8 s1.rest with
-      | (none, x) => F.new W c s = (none, W.eff (.decref o) { s1 with weak := none, buf := Buf.zero, rest := x, exc := some .memory })
-      | (some _, _) => (F.new W c s).1 = some o ∧ InitSays W { s1 with weak := none } (0, (F.new W c s).2)
-  handoff : ∀ W x p m s, F.handoff W x p m s = (p.isSome, { s with waiting := m, rest := match p with | some p => W.store p x s.rest | none => s.rest })
-  put : ∀ W x b t s, Good s.buf → PutSays W x s (F.put W x b t s)
-  putNowait : ∀ W n x s, Good s.buf → PutSays W x s (F.putNowait W n x s)
-  emptyError : ∀ W c s, F.emptyError W c s = noItem W c s
-  get : ∀ W n c b t s, Kept W → Good s.buf →
-    if b = 0 ∨ W.isNone t = true then GetSays W c (b != 0) 0 n s (F.get W n c b t s)
-    else match W.fromSeconds t 1 s with
-      | (none, s1) => F.get W n c b t s = some (none, s1)
-      | (some d, s1) =>
-        if d < 0 then F.get W n c b t s = some (none, { s1 with exc := some (.value "'timeout' must be a non-negative number") })
-        else GetSays W c true (W.deadlineInit d s1.rest).1 n { s1 with rest := (W.deadlineInit d s1.rest).2 } (F.get W n c b t s)
-  getNowait : ∀ W n o c s, Kept W → Good s.buf → GetSays W c false 0 n s (F.getNowait W n o c s)
+  new : ∀ (W : World O S) c s, NewSays W c s (F.new W c s)
+  handoff : ∀ (W : World O S) x p m s, F.handoff W x p m s = (p.isSome, { s with waiting := m, rest := match p with | some p => W.store p x s.rest | none => s.rest })
+  put : ∀ (W : World O S) x b t s, Good s.buf → PutSays W x s (F.put W x b t s)
+  putNowait : ∀ (W : World O S) n x s, Good s.buf → PutSays W x s (F.putNowait W n x s)
+  emptyError : ∀ (W : World O S) c s, F.emptyError W c s = noItem W c s
+  get : ∀ (W : World O S) n c b t s, Kept W → Good s.buf → CallSays W n c b t s (F.get W n c b t s)
+  getNowait : ∀ (W : World O S) n o c s, Kept W → Good s.buf → GetSays W c false 0 n s (F.getNowait W n o c s)
   empty : ∀ s, Good s.buf → F.empty s = if view s.buf = [] then 1 else 0
   qsize : ∀ s, Good s.buf → F.qsize s = (view s.buf).length
   sizeof : ∀ s, F.sizeof s = 72 + 8 * s.buf.cap
-  exec : ∀ W m s, match W.newExc "_queue.Empty" "Exception raised by Queue.get(block=0)/get_nowait()." none none s with
-    | (none, s1) => F.exec W m s = (-1, { s1 with rest := W.setEmpty (W.stateOf m) none s1.rest })
-    | (some e, s1) => match W.addObject m "Empty" e { s1 with rest := W.setEmpty (W.stateOf m) (some e) s1.rest } with
-      | (r, s2) => if r < 0 then F.exec W m s = (-1, s2) else match W.fromSpec m none s2 with
-        | (none, s3) => F.exec W m s = (-1, { s3 with rest := W.setType (W.stateOf m) none s3.rest })
-        | (some t, s3) => match W.addType m t { s3 with rest := W.setType (W.stateOf m) (some t) s3.rest } with
-          | (r, s4) => F.exec W m s = (if r < 0 then -1 else 0, s4)
-  pyInit : ∀ W s, F.pyInit W s = W.defInit s
+  exec : ∀ (W : World O S) m s, ExecSays W m s (F.exec W m s)
+  pyInit : ∀ (W : World O S) s, F.pyInit W s = W.defInit s
   /-- Any calls in a row, in a queue on which no thread waits: what comes out, and then what is left, is what went in, in this order. W is one whose Py_DECREF() does not change the queue. -/
-  order : ∀ W c n ops s, (∀ x (s : St O S), (W.eff (.decref x) s).buf = s.buf ∧ (W.eff (.decref x) s).waiting = s.waiting) → Kept W → Good s.buf → s.waiting = false →
+  order : ∀ (W : World O S) c n ops s, (∀ x (s : St O S), (W.eff (.decref x) s).buf = s.buf ∧ (W.eff (.decref x) s).waiting = s.waiting) → Kept W → Good s.buf → s.waiting = false →
     match F.run W c n ops s with
     | ((ins, outs), s1) => outs ++ view s1.buf = view s.buf ++ ins ∧ Good s1.buf ∧ s1.waiting = false
 
