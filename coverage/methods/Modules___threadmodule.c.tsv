@@ -1,35 +1,35 @@
 file	line	endline	name	signature	status	entry	note
 Modules/_threadmodule.c	57	62	get_thread_state	get_thread_state(PyObject *module)	todo		
 Modules/_threadmodule.c	65	73	get_thread_state_by_cls	get_thread_state_by_cls(PyTypeObject *cls)	todo		changed-in-3.15: new function
-Modules/_threadmodule.c	156	162	get_thread_handle_state	get_thread_handle_state(ThreadHandle *handle)	todo		
-Modules/_threadmodule.c	165	170	set_thread_handle_state	set_thread_handle_state(ThreadHandle *handle, ThreadHandleState state)	todo		
-Modules/_threadmodule.c	173	179	ThreadHandle_ident	ThreadHandle_ident(ThreadHandle *handle)	todo		
-Modules/_threadmodule.c	182	191	ThreadHandle_get_os_handle	ThreadHandle_get_os_handle(ThreadHandle *handle, PyThread_handle_t *os_handle)	todo		
-Modules/_threadmodule.c	194	199	add_to_shutdown_handles	add_to_shutdown_handles(thread_module_state *state, ThreadHandle *handle)	todo		
-Modules/_threadmodule.c	202	210	clear_shutdown_handles	clear_shutdown_handles(thread_module_state *state)	todo		
-Modules/_threadmodule.c	213	220	remove_from_shutdown_handles	remove_from_shutdown_handles(ThreadHandle *handle)	todo		
-Modules/_threadmodule.c	223	245	ThreadHandle_new	ThreadHandle_new(void)	todo		
-Modules/_threadmodule.c	248	251	ThreadHandle_incref	ThreadHandle_incref(ThreadHandle *self)	todo		
-Modules/_threadmodule.c	254	265	detach_thread	detach_thread(ThreadHandle *self)	todo		
-Modules/_threadmodule.c	271	295	ThreadHandle_decref	ThreadHandle_decref(ThreadHandle *self)	todo		
-Modules/_threadmodule.c	298	329	_PyThread_AfterFork	_PyThread_AfterFork(struct _pythread_runtime_state *state)	todo		
+Modules/_threadmodule.c	156	162	get_thread_handle_state	get_thread_handle_state(ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	165	170	set_thread_handle_state	set_thread_handle_state(ThreadHandle *handle, ThreadHandleState state)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	173	179	ThreadHandle_ident	ThreadHandle_ident(ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	182	191	ThreadHandle_get_os_handle	ThreadHandle_get_os_handle(ThreadHandle *handle, PyThread_handle_t *os_handle)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	194	199	add_to_shutdown_handles	add_to_shutdown_handles(thread_module_state *state, ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	202	210	clear_shutdown_handles	clear_shutdown_handles(thread_module_state *state)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	213	220	remove_from_shutdown_handles	remove_from_shutdown_handles(ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	223	245	ThreadHandle_new	ThreadHandle_new(void)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	248	251	ThreadHandle_incref	ThreadHandle_incref(ThreadHandle *self)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	254	265	detach_thread	detach_thread(ThreadHandle *self)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	271	295	ThreadHandle_decref	ThreadHandle_decref(ThreadHandle *self)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	298	329	_PyThread_AfterFork	_PyThread_AfterFork(struct _pythread_runtime_state *state)	todo	thread-handle-fields	awaiting re-review
 Modules/_threadmodule.c	344	353	thread_bootstate_free	thread_bootstate_free(struct bootstate *boot, int decref)	todo		
 Modules/_threadmodule.c	356	419	thread_run	thread_run(void *boot_raw)	todo		
 Modules/_threadmodule.c	422	429	force_done	force_done(void *arg)	todo		
 Modules/_threadmodule.c	432	500	ThreadHandle_start	ThreadHandle_start(ThreadHandle *self, PyObject *func, PyObject *args, PyObject *kwargs, int daemon)	todo		changed-in-3.15:
-Modules/_threadmodule.c	503	520	join_thread	join_thread(void *arg)	todo		
-Modules/_threadmodule.c	523	531	check_started	check_started(ThreadHandle *self)	todo		
-Modules/_threadmodule.c	534	594	ThreadHandle_join	ThreadHandle_join(ThreadHandle *self, PyTime_t timeout_ns)	todo		
-Modules/_threadmodule.c	597	608	set_done	set_done(void *arg)	todo		
-Modules/_threadmodule.c	611	623	ThreadHandle_set_done	ThreadHandle_set_done(ThreadHandle *self)	todo		
-Modules/_threadmodule.c	635	652	PyThreadHandleObject_new	PyThreadHandleObject_new(PyTypeObject *type)	todo		
-Modules/_threadmodule.c	655	658	PyThreadHandleObject_tp_new	PyThreadHandleObject_tp_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		
-Modules/_threadmodule.c	661	669	PyThreadHandleObject_dealloc	PyThreadHandleObject_dealloc(PyObject *op)	todo		
-Modules/_threadmodule.c	672	678	PyThreadHandleObject_repr	PyThreadHandleObject_repr(PyObject *op)	todo		
-Modules/_threadmodule.c	681	685	PyThreadHandleObject_get_ident	PyThreadHandleObject_get_ident(PyObject *op, void *Py_UNUSED(closure))	todo		
-Modules/_threadmodule.c	688	709	PyThreadHandleObject_join	PyThreadHandleObject_join(PyObject *op, PyObject *args)	todo		
-Modules/_threadmodule.c	712	724	PyThreadHandleObject_is_done	PyThreadHandleObject_is_done(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		
-Modules/_threadmodule.c	727	734	PyThreadHandleObject_set_done	PyThreadHandleObject_set_done(PyObject *op, PyObject *Py_UNUSED(dummy))	todo		
+Modules/_threadmodule.c	503	520	join_thread	join_thread(void *arg)	todo	thread-handle-join	awaiting re-review
+Modules/_threadmodule.c	523	531	check_started	check_started(ThreadHandle *self)	todo	thread-handle-join	awaiting re-review
+Modules/_threadmodule.c	534	594	ThreadHandle_join	ThreadHandle_join(ThreadHandle *self, PyTime_t timeout_ns)	todo	thread-handle-join	awaiting re-review
+Modules/_threadmodule.c	597	608	set_done	set_done(void *arg)	todo	thread-handle-join	awaiting re-review
+Modules/_threadmodule.c	611	623	ThreadHandle_set_done	ThreadHandle_set_done(ThreadHandle *self)	todo	thread-handle-join	awaiting re-review
+Modules/_threadmodule.c	635	652	PyThreadHandleObject_new	PyThreadHandleObject_new(PyTypeObject *type)	todo	thread-handle-object	awaiting re-review
+Modules/_threadmodule.c	655	658	PyThreadHandleObject_tp_new	PyThreadHandleObject_tp_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo	thread-handle-object	awaiting re-review
+Modules/_threadmodule.c	661	669	PyThreadHandleObject_dealloc	PyThreadHandleObject_dealloc(PyObject *op)	todo	thread-handle-object	awaiting re-review
+Modules/_threadmodule.c	672	678	PyThreadHandleObject_repr	PyThreadHandleObject_repr(PyObject *op)	todo	thread-handle-object	awaiting re-review
+Modules/_threadmodule.c	681	685	PyThreadHandleObject_get_ident	PyThreadHandleObject_get_ident(PyObject *op, void *Py_UNUSED(closure))	todo	thread-handle-object	awaiting re-review
+Modules/_threadmodule.c	688	709	PyThreadHandleObject_join	PyThreadHandleObject_join(PyObject *op, PyObject *args)	todo	thread-handle-object	awaiting re-review
+Modules/_threadmodule.c	712	724	PyThreadHandleObject_is_done	PyThreadHandleObject_is_done(PyObject *op, PyObject *Py_UNUSED(dummy))	todo	thread-handle-object	awaiting re-review
+Modules/_threadmodule.c	727	734	PyThreadHandleObject_set_done	PyThreadHandleObject_set_done(PyObject *op, PyObject *Py_UNUSED(dummy))	todo	thread-handle-object	awaiting re-review
 Modules/_threadmodule.c	769	776	lock_dealloc	lock_dealloc(PyObject *self)	todo	thread-lock-object	awaiting re-review
 Modules/_threadmodule.c	780	815	lock_acquire_parse_timeout	lock_acquire_parse_timeout(PyObject *timeout_obj, int blocking, PyTime_t *timeout)	todo	thread-lock-object	awaiting re-review
 Modules/_threadmodule.c	832	854	_thread_lock_acquire_impl	_thread_lock_acquire_impl(lockobject *self, int blocking, PyObject *timeoutobj) /*[clinic end generated code: output=569d6b25d508bf6f input=73e75b3d2ec32677]*/	todo	thread-lock-object	awaiting re-review

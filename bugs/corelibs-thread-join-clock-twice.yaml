@@ -1,0 +1,60 @@
+id: corelibs-thread-join-clock-twice
+title: "Thread.join(timeout) can wait without a limit when the time runs out between two looks at the clock"
+priority: P3
+kind: hang
+module: _thread
+files: [Modules/_threadmodule.c, Include/pymacro.h]
+functions: ["ThreadHandle_join", "threading.Thread.join"]
+status: known
+duplicate_of: python/cpython#161712 (closed as fixed in the 3.14 and 3.15 branches, after 3.15.2)
+summary: |
+  After a wait that ended early, ThreadHandle_join() computes the time that is left as
+  Py_MAX(_PyDeadline_Get(deadline), 0). The macro names its first argument twice, so the clock is read
+  twice: the first answer is compared with 0 and the second is taken. When the deadline passes in
+  between, the time is negative, which PyEvent_WaitTimed() takes as no limit. join() then returns only
+  when the thread ends. NOT A NEW FINDING: python/cpython#161712. Found here independently.
+likelihood: |
+  Low for one call: a signal, or a coarse timer on Windows, has to end a wait within some nanoseconds
+  before the deadline. A program that polls join() with a short timeout gets there in the end.
+maybe_intended: |
+  No. The comment above the line says that the negative value is to be replaced by 0.
+reproducer: |
+  import random, signal, threading, time
+  signal.signal(signal.SIGALRM, lambda *a: None)
+  done, beat = threading.Event(), [time.monotonic()]
+  worker = threading.Thread(target=done.wait, daemon=True)
+  worker.start()
+  def watch():
+      while time.monotonic() < beat[0] + 1:
+          time.sleep(.1)
+      done.set()
+  threading.Thread(target=watch, daemon=True).start()
+  end = time.monotonic() + 90
+  while time.monotonic() < end:
+      beat[0] = start = time.monotonic()
+      signal.setitimer(signal.ITIMER_REAL, .0003)
+      worker.join(.0003 + random.uniform(-4e-5, 4e-5))
+      if time.monotonic() - start > .9:
+          print('join() of 0.0003 s took', round(time.monotonic() - start, 1), 's')
+          print('REPRODUCED corelibs-thread-join-clock-twice')
+          break
+expected: |
+  Each join() returns after about 0.0003 seconds, for the thread does not end.
+observed: |
+  After some thousand calls one join() waits until the thread is told to end, a second later.
+tested: "REPRODUCED twice on each of python3 3.15.2 and python3.14 (3.14.4), once on 3.13.13. Not on main (3.16.0a2+dev), which reads the clock once, and not on 3.10.22 and 3.12.13, whose join() is another."
+promised_by: |
+  Doc/library/threading.rst, Thread.join: the timeout specifies "a timeout for the operation in seconds".
+cause: |
+  Modules/_threadmodule.c:574 with Include/pymacro.h:122; the negative time reaches
+  _PySemaphore_Wait() of Python/parking_lot.c, which waits without a limit below 0.
+possible_fix: |
+  Read the clock into timeout_ns first and then take the maximum, as main and the two branches do now.
+lean: |
+  waitsEnd_refuted (lean/PyLean/CoreLibs/Thn/Forever.lean); join() itself is in thread-handle-join.
+duplicates:
+  issues:
+    - {number: 161712, state: closed, relation: same, reason: "the same line and cause; fixed by 161771 (3.15) and 161843 (3.14), and on main by 157591"}
+  queries: ["Py_MAX _PyDeadline_Get", "thread join timeout hangs signal", "ThreadHandle_join timeout negative", "Thread.join timeout never returns interrupted", "join timeout ignored signal handler deadline", "Py_MAX evaluated twice", "Py_MAX macro double evaluation deadline", "PyEvent_WaitTimed negative timeout"]
+  search: "gh search issues --repo python/cpython --include-prs, open and closed, 2027-01-02"
+  bugforge: "no match in vendor/bugforge-results/README.md"
