@@ -13,8 +13,8 @@ from corelibs_child import child
 from corelibs_cln import SRC, build
 
 
-def made():
-    text = (SRC / "Python/pythonrun.c").read_text()
+def sources(text):
+    """The parts of pythonrun.c: the functions, and those with fewer arguments"""
     line = lambda i: text.count("\n", 0, i) + 1
     parts = [r"^/\* Check whether a file maybe a pyc file.*?^PyRun_SimpleStringFlags\(.*?^\}\n", r"^static int\ncheck_start\(.*?^#if defined\(USE_STACKCHECK\)"]
     out = ""
@@ -23,10 +23,14 @@ def made():
         out += '#line %d "Python/pythonrun.c"\n%s\n' % (line(m.start()), re.sub(r"#if defined\(USE_STACKCHECK\)$", "", m[0]))
     # the #undef lines are left out, as they would take away the names of the test
     m = re.search(r"^#undef PyRun_File\n.*?^#undef PyRun_InteractiveOne$", text, re.M | re.S)
-    short = re.sub(r"^#undef .*$", "", m[0], flags=re.M)
+    return out, '#line %d "Python/pythonrun.c"\n%s' % (line(m.start()), re.sub(r"^#undef .*$", "", m[0], flags=re.M))
+
+
+def made():
+    out, short = sources((SRC / "Python/pythonrun.c").read_text())
     with tempfile.TemporaryDirectory() as tmp:
         Path(tmp, "rsc_source.h").write_text(out)
-        Path(tmp, "rsc_short.h").write_text('#line %d "Python/pythonrun.c"\n%s' % (line(m.start()), short))
+        Path(tmp, "rsc_short.h").write_text(short)
         os.environ["CPATH"] = tmp
         try:
             return build("corelibs_rsc_shim")

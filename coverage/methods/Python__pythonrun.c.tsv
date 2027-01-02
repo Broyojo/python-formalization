@@ -1,12 +1,12 @@
 file	line	endline	name	signature	status	entry	note
-Python/pythonrun.c	64	91	_PyRun_AnyFile	_PyRun_AnyFile(FILE *fp, PyObject *filename, int closeit, PyCompilerFlags *flags)	todo		
-Python/pythonrun.c	94	114	PyRun_AnyFileExFlags	PyRun_AnyFileExFlags(FILE *fp, const char *filename, int closeit, PyCompilerFlags *flags)	todo		
-Python/pythonrun.c	118	191	_PyRun_InteractiveLoop	_PyRun_InteractiveLoop(FILE *fp, PyObject *filename, PyCompilerFlags *flags)	todo		changed-in-3.15:
-Python/pythonrun.c	195	211	PyRun_InteractiveLoopFlags	PyRun_InteractiveLoopFlags(FILE *fp, const char *filename, PyCompilerFlags *flags)	todo		
-Python/pythonrun.c	216	300	pyrun_one_parse_ast	pyrun_one_parse_ast(FILE *fp, PyObject *filename, PyCompilerFlags *flags, PyArena *arena, mod_ty *pmod, PyObject** interactive_src)	todo		changed-in-3.15:
-Python/pythonrun.c	306	375	_PyRun_InteractiveOne	_PyRun_InteractiveOne(FILE *fp, PyObject *filename, PyCompilerFlags *flags)	todo		
-Python/pythonrun.c	378	386	PyRun_InteractiveOneObject	PyRun_InteractiveOneObject(FILE *fp, PyObject *filename, PyCompilerFlags *flags)	todo		
-Python/pythonrun.c	389	402	PyRun_InteractiveOneFlags	PyRun_InteractiveOneFlags(FILE *fp, const char *filename_str, PyCompilerFlags *flags)	todo		
+Python/pythonrun.c	64	91	_PyRun_AnyFile	_PyRun_AnyFile(FILE *fp, PyObject *filename, int closeit, PyCompilerFlags *flags)	todo	runloop-any	awaiting re-review
+Python/pythonrun.c	94	114	PyRun_AnyFileExFlags	PyRun_AnyFileExFlags(FILE *fp, const char *filename, int closeit, PyCompilerFlags *flags)	todo	runloop-any	awaiting re-review
+Python/pythonrun.c	118	191	_PyRun_InteractiveLoop	_PyRun_InteractiveLoop(FILE *fp, PyObject *filename, PyCompilerFlags *flags)	todo	runloop-loop	awaiting re-review
+Python/pythonrun.c	195	211	PyRun_InteractiveLoopFlags	PyRun_InteractiveLoopFlags(FILE *fp, const char *filename, PyCompilerFlags *flags)	todo	runloop-loop	awaiting re-review
+Python/pythonrun.c	216	300	pyrun_one_parse_ast	pyrun_one_parse_ast(FILE *fp, PyObject *filename, PyCompilerFlags *flags, PyArena *arena, mod_ty *pmod, PyObject** interactive_src)	todo	runloop-one	awaiting re-review
+Python/pythonrun.c	306	375	_PyRun_InteractiveOne	_PyRun_InteractiveOne(FILE *fp, PyObject *filename, PyCompilerFlags *flags)	todo	runloop-one	awaiting re-review
+Python/pythonrun.c	378	386	PyRun_InteractiveOneObject	PyRun_InteractiveOneObject(FILE *fp, PyObject *filename, PyCompilerFlags *flags)	todo	runloop-one	awaiting re-review
+Python/pythonrun.c	389	402	PyRun_InteractiveOneFlags	PyRun_InteractiveOneFlags(FILE *fp, const char *filename_str, PyCompilerFlags *flags)	todo	runloop-one	awaiting re-review
 Python/pythonrun.c	409	451	maybe_pyc_file	maybe_pyc_file(FILE *fp, PyObject *filename, int closeit)	modelled	runsrc-main	
 Python/pythonrun.c	455	477	set_main_loader	set_main_loader(PyObject *d, PyObject *filename, const char *loader_name)	modelled	runsrc-main	
 Python/pythonrun.c	481	550	_PyRun_SimpleFile	_PyRun_SimpleFile(FILE *fp, PyObject *filename, int closeit, PyCompilerFlags *flags)	modelled	runsrc-main	
@@ -49,9 +49,9 @@ Python/pythonrun.c	1593	1603	Py_CompileStringExFlags	Py_CompileStringExFlags(con
 Python/pythonrun.c	1606	1623	_PyObject_SupportedAsScript	_PyObject_SupportedAsScript(PyObject *cmd)	modelled	runsrc-source	
 Python/pythonrun.c	1626	1672	_Py_SourceAsString	_Py_SourceAsString(PyObject *cmd, const char *funcname, const char *what, PyCompilerFlags *cf, PyObject **cmd_copy)	todo	runsrc-source	awaiting re-review
 Python/pythonrun.c	1682	1686	PyOS_CheckStack	PyOS_CheckStack(void)	excluded		platform: it is compiled only where USE_STACKCHECK is defined, which Include/pythonrun.h:24-26 does for WIN32 only
-Python/pythonrun.c	1693	1697	PyRun_AnyFile	PyAPI_FUNC(int) PyRun_AnyFile(FILE *fp, const char *name)	todo		
-Python/pythonrun.c	1700	1704	PyRun_AnyFileEx	PyAPI_FUNC(int) PyRun_AnyFileEx(FILE *fp, const char *name, int closeit)	todo		
-Python/pythonrun.c	1707	1711	PyRun_AnyFileFlags	PyAPI_FUNC(int) PyRun_AnyFileFlags(FILE *fp, const char *name, PyCompilerFlags *flags)	todo		
+Python/pythonrun.c	1693	1697	PyRun_AnyFile	PyAPI_FUNC(int) PyRun_AnyFile(FILE *fp, const char *name)	todo	runloop-any	awaiting re-review
+Python/pythonrun.c	1700	1704	PyRun_AnyFileEx	PyAPI_FUNC(int) PyRun_AnyFileEx(FILE *fp, const char *name, int closeit)	todo	runloop-any	awaiting re-review
+Python/pythonrun.c	1707	1711	PyRun_AnyFileFlags	PyAPI_FUNC(int) PyRun_AnyFileFlags(FILE *fp, const char *name, PyCompilerFlags *flags)	todo	runloop-any	awaiting re-review
 Python/pythonrun.c	1714	1718	PyRun_File	PyAPI_FUNC(PyObject *) PyRun_File(FILE *fp, const char *p, int s, PyObject *g, PyObject *l)	modelled	runsrc-file	
 Python/pythonrun.c	1721	1725	PyRun_FileEx	PyAPI_FUNC(PyObject *) PyRun_FileEx(FILE *fp, const char *p, int s, PyObject *g, PyObject *l, int c)	modelled	runsrc-file	
 Python/pythonrun.c	1728	1733	PyRun_FileFlags	PyAPI_FUNC(PyObject *) PyRun_FileFlags(FILE *fp, const char *p, int s, PyObject *g, PyObject *l, PyCompilerFlags *flags)	modelled	runsrc-file	
@@ -61,5 +61,5 @@ Python/pythonrun.c	1751	1755	PyRun_String	PyAPI_FUNC(PyObject *) PyRun_String(co
 Python/pythonrun.c	1758	1762	PyRun_SimpleString	PyAPI_FUNC(int) PyRun_SimpleString(const char *s)	modelled	runsrc-string	
 Python/pythonrun.c	1765	1769	Py_CompileString	PyAPI_FUNC(PyObject *) Py_CompileString(const char *str, const char *p, int s)	modelled	runsrc-compile	
 Python/pythonrun.c	1773	1777	Py_CompileStringFlags	Py_CompileStringFlags(const char *str, const char *p, int s, PyCompilerFlags *flags)	modelled	runsrc-compile	
-Python/pythonrun.c	1780	1784	PyRun_InteractiveOne	PyAPI_FUNC(int) PyRun_InteractiveOne(FILE *f, const char *p)	todo		
-Python/pythonrun.c	1787	1791	PyRun_InteractiveLoop	PyAPI_FUNC(int) PyRun_InteractiveLoop(FILE *f, const char *p)	todo		
+Python/pythonrun.c	1780	1784	PyRun_InteractiveOne	PyAPI_FUNC(int) PyRun_InteractiveOne(FILE *f, const char *p)	todo	runloop-one	awaiting re-review
+Python/pythonrun.c	1787	1791	PyRun_InteractiveLoop	PyAPI_FUNC(int) PyRun_InteractiveLoop(FILE *f, const char *p)	todo	runloop-loop	awaiting re-review

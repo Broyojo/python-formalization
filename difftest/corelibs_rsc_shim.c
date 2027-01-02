@@ -27,15 +27,15 @@ static const char *cp[2];
 static Py_ssize_t number;
 static PyThreadState fake;
 static PyInterpreterState the_interp;
-static PyCompilerFlags cf;
+static PyCompilerFlags cf, *now = &cf;
 static jmp_buf out_of_it;
 #define PTR(o) ((o) == nul ? NULL : (o))
 #define OBJ(o) ((PyObject *)(o) ? (PyObject *)(o) : nul)
 /* told(name, arguments, exception, flags, count) gives (object, number, exception, flags, count) */
 static PyObject *ask(const char *name, PyObject *args)
 {
-    PyObject *o, *e, *t = args ? PyObject_CallFunction(told, "sNOin", name, args, OBJ(the_exc), cf.cf_flags, the_interp._interactive_src_count) : NULL;
-    if (!t || !PyArg_ParseTuple(t, "OnOin", &o, &number, &e, &cf.cf_flags, &the_interp._interactive_src_count)) { PyErr_Print(); Py_FatalError("told"); }
+    PyObject *o, *e, *t = args ? PyObject_CallFunction(told, "sNOin", name, args, OBJ(the_exc), now->cf_flags, the_interp._interactive_src_count) : NULL;
+    if (!t || !PyArg_ParseTuple(t, "OnOin", &o, &number, &e, &now->cf_flags, &the_interp._interactive_src_count)) { PyErr_Print(); Py_FatalError("told"); }
     o = PTR(o); Py_XINCREF(o); Py_INCREF(e);
     the_exc = PTR(e);
     Py_DECREF(t);
@@ -45,7 +45,7 @@ static Py_ssize_t num(PyObject *o) { Py_XDECREF(o); return number; }
 #define ASK(name, ...) ask(name, Py_BuildValue(__VA_ARGS__))
 #define NUM(...) num(ASK(__VA_ARGS__))
 static PyObject *cstr(const char *s) { for (int i = 0; i < 2; i++) if (s == cp[i]) return cs[i]; abort(); }
-static int fl(PyCompilerFlags *f) { if (f && f != &cf) abort(); return f != NULL; }
+static int fl(PyCompilerFlags *f) { if (f && f != now) abort(); return f != NULL; }
 
 static PyArena *here_arena(void) { return (PyArena *)ASK("newarena", "()"); }
 static void here_free(PyArena *a) { NUM("free", "(O)", (PyObject *)a); }

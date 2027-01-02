@@ -32,22 +32,16 @@ def ask (name : String) (args : List String) (s : D) : Ans × D :=
   let (a, rest) : Ans × List Ans := match s.out.rest with | a :: l => (a, l) | [] => (⟨"NULL", -1, some "no more answers", 0, 0⟩, [])
   (a, { exc := a.exc.map .obj, flags := a.flags, count := a.count, out := { tell name (args ++ [showE s.exc, toString s.flags, toString s.count]) s.out with rest := rest } })
 def b2 (b : Bool) : String := if b then "1" else "0"
-def handler : Handler := fun fn j => some do
-  let arr (j : Json) := do pure (← j.getArr?).toList
-  let get (k : String) := j.getObjVal? k
-  let str (k : String) := do (← get k).getStr?
-  let int (k : String) := do (← get k).getInt?
-  let infos ← (← arr (← get "infos")).mapM fun p => do let p ← p.getArr?; pure (← p[0]!.getStr?, ← p[1]!.getStr?, ← p[2]!.getStr?, ← p[3]!.getInt?)
+abbrev Infos := List (String × String × String × Int)
+/-- The world of a case, from what the test tells of each object -/
+def world (infos : Infos) (magic : Int) (builtin anon : String) : World String Out :=
   let kind (o : String) : String := ((infos.lookup o).map (·.1)).getD "other"
   let data (o : String) : String := ((infos.lookup o).map (·.2.1)).getD ""
   let n3 (o : String) : Int := ((infos.lookup o).map (·.2.2)).getD 0
   let ptr (name : String) (args : List String) (s : D) : Option String × D := let r := ask name args s; (opt r.1.obj, r.2)
   let num (name : String) (args : List String) (s : D) : Int × D := let r := ask name args s; (r.1.num, r.2)
   let look (name : String) (args : List String) (s : D) : Got String × D := let r := ask name args s; (if r.1.num < 0 then .bad else match opt r.1.obj with | none => .missing | some o => .found o, r.2)
-  let magic ← int "magic"
-  let builtin ← str "builtins"
-  let anon ← str "anon"
-  let W : World String Out := {
+  {
     ptr := fun c s => match c with
       | .newArena => ptr "newarena" [] s
       | .fromC o => ptr "fromc" [o] s
@@ -95,6 +89,16 @@ def handler : Handler := fun fn j => some do
     builtins := fun _ => builtin
     anon := anon
     magic := magic }
+def handler : Handler := fun fn j => some do
+  let arr (j : Json) := do pure (← j.getArr?).toList
+  let get (k : String) := j.getObjVal? k
+  let str (k : String) := do (← get k).getStr?
+  let int (k : String) := do (← get k).getInt?
+  let infos ← (← arr (← get "infos")).mapM fun p => do let p ← p.getArr?; pure (← p[0]!.getStr?, ← p[1]!.getStr?, ← p[2]!.getStr?, ← p[3]!.getInt?)
+  let magic ← int "magic"
+  let builtin ← str "builtins"
+  let anon ← str "anon"
+  let W := world infos magic builtin anon
   let args ← (← get "args").getArr?
   let arg (i : Nat) : String := (args[i]!.getStr?).toOption.getD "NULL"
   let n ← int "n"; let m ← int "m"; let fl := (← int "fl") ≠ 0
