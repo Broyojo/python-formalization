@@ -13,7 +13,10 @@ def kopBom (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j
   let x := fun i => sixth o i
   let go := fun p : L V => (return total fun w s => p.run 3000 w s : Except String (M V))
-  let t : V → T := fun _ => cs "AnObject"
+  let n : Nat := 5000000
+  let t : BomView := ⟨fun v => if v = .obj (n + 3) then cs "é" ++ List.replicate 120 'n'.toNat else cs "AnObject", fun v =>
+    if v = .obj n ∨ v = .obj (n + 4) ∨ v = .obj (n + 5) then some none else if v = .obj (n + 1) then some (some (Ut.valueX (cs "operation forbidden on released memoryview object")))
+    else if v = .obj (n + 2) then some (some (builtinX "BufferError" [] (cs "memoryview: underlying buffer is not C-contiguous"))) else none⟩
   let ie := "codecs.IncrementalEncoder"
   let id := "codecs.BufferedIncrementalDecoder"
   match s, args with

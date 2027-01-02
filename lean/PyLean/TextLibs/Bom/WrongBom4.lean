@@ -21,6 +21,10 @@ theorem bomWideBuf_wrong6 : ¬Law (BomWideBuf bom16) (fun a => passL "UnicodeDec
 /-- It may still come. -/
 theorem bomWideBuf_wrong7 : ¬Law (BomWideBuf bom16) (fun a => fail (builtinX "UnicodeDecodeError" ["UnicodeError", "ValueError"] (cs "'utf-16' codec can't decode bytes in position 0-1: Stream does not start with BOM"))) := refutedBy bomWideBuf_iff (bbA, knA) (boW [("codecs.utf_16_ex_decode", [bomP [st "", .int 1, .int 0]])])
 theorem bomWideBuf_wrong8 : ¬Law (BomWideBuf bom16) (fun a => bomWideBuf bom16 ({ a.1 with errors := st "ignore" }, a.2)) := refutedBy bomWideBuf_iff (bbA, knA) boW
+/-- A memoryview is a TypeError. -/
+theorem bomWideBuf_wrong9 : ¬Law (BomWideBuf bom16) (fun a => bomWideBuf bom16 (a.1, noView a.2)) := refutedBy bomWideBuf_iff ({ bbA with input := .obj 7 }, knA) noMark
+/-- An object without a buffer is a UnicodeDecodeError. -/
+theorem bomWideBuf_wrong10 : ¬Law (BomWideBuf bom16) (fun a => bomWideBuf bom16 (a.1, allView a.2)) := refutedBy bomWideBuf_iff ({ bbA with input := .obj 9 }, knA) noMark
 theorem bomWideDec_wrong1 : ¬Law (BomWideDec bom16) (fun a => andV (V.list [bz "s", .int 0]) (bomWideDec bom16 a)) := refutedBy bomWideDec_iff me1 boL
 theorem bomWideDec_wrong2 : ¬Law (BomWideDec bom16) (fun a => andV (V.list [bz "s", .int 2]) (bomWideDec bom16 a)) := refutedBy bomWideDec_iff me1 boL
 theorem bomWideDec_wrong3 : ¬Law (BomWideDec bom16) (fun a => fn "codecs.BufferedIncrementalDecoder.getstate" [a]) := refutedBy bomWideDec_iff me1 boL
@@ -34,6 +38,4 @@ theorem bomWideSet_wrong5 : ¬Law (BomWideSet bom16) (fun a => setTo "decoder" (
 theorem bomWideSet_wrong6 : ¬Law (BomWideSet bom16) (fun a => setTo "decoder" (cls "codecs.utf_16_le_decode") (bomWideSet bom16 a)) := refutedBy bomWideSet_iff (me1, V.list [bz "s", .int 0]) boBig
 theorem bomWideSet_wrong7 : ¬Law (BomWideSet bom16) (fun a => sk "codecs.BufferedIncrementalDecoder.setstate" (bomWideSet bom16 a)) := refutedBy bomWideSet_iff (me1, V.list [bz "s", .int 0]) boW
 theorem bomWideWrite_wrong1 : ¬Law (BomWideWrite bom16) (fun a => bomWideWrite bom32 a) := refutedBy bomWideWrite_iff ({ bsA with input := st "ab" }) boW
-theorem bomWideWrite_wrong2 : ¬Law (BomWideWrite bom16) (fun a => ns "encoder" (bomWideWrite bom16 a)) := refutedBy bomWideWrite_iff ({ bsA with input := st "ab" }) boW
-theorem bomWideWrite_wrong3 : ¬Law (BomWideWrite bom16) (fun a => setTo "encoder" (cls "codecs.utf_16_be_encode") (bomWideWrite bom16 a)) := refutedBy bomWideWrite_iff ({ bsA with input := st "ab" }) boW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

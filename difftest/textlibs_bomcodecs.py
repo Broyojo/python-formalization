@@ -2,13 +2,14 @@
 
     python3 difftest/textlibs_bomcodecs.py --cases 50000 --seed 1
 
-The worlds and objects are those of textlibs_lzbfiles.py. The functions and base classes of codecs, and sys.byteorder, are stand-ins that write down what is asked of them: they give an answer of the right kind, mostly, that is made at random.
+The worlds and objects are those of textlibs_lzbfiles.py. The functions and base classes of codecs, and sys.byteorder, are stand-ins that write down what is asked of them: they give an answer of the right kind, mostly, that is made at random. An input of utf_16.py and utf_32.py is also a real memoryview, mmap or instance of a subclass of bytes.
 """
 
 import codecs
 import encodings.utf_16 as E16
 import encodings.utf_32 as E32
 import encodings.utf_8_sig as E8
+import mmap
 import sys
 import types
 
@@ -59,6 +60,20 @@ order = most(r_(-1, 0, 1), r_(C.Word, None, True, lambda w: flt(w, 1.0), 5))
 ordered = most(lambda w: (output(w), count(w), order(w)), r_(("a", 1), (), None, 5, lambda w: C.Each(w, count), "abc", lambda w: known(["a", 1, -1])))
 text = most(r_("ab", "", "é", "a" * 5), r_(b"ab", None, 5, Input, X, ("a",)))
 data = most(r_(b"", b"\xef", b"\xef\xbb", b"\xef\xbb\xbf", b"\xef\xbb\xbfab", b"ab", b"a", b"abcd", b"\xff\xfea\0", bytearray(b"\xef\xbb\xbfx"), bytearray(b"\xef")), r_(Input, Input, Input, None, 5, "", "ab", "abcd", (), (b"",), (b"a", b"\xef"), (5,), ("a",), (b"b", None), (1, 2, 3), lambda w: known([]), lambda w: known([1, 2, 3]), lambda w: known({}), lambda w: known({1: 2, 3: 4, 5: 6}), lambda w: known([1]), X))
+
+
+class Blob(bytes):
+    """A plain subclass of bytes"""
+
+
+Long = type("é" + "n" * 120, (), {})
+gone = memoryview(b"abcd")
+gone.release()
+# Real objects that have a buffer, one whose buffer is released, one whose bytes are not side by side, and one without a buffer
+VIEWS = [memoryview(b"abcdefgh"), gone, memoryview(b"abcdefgh")[::2], Long(), mmap.mmap(-1, 8), Blob(b"ab\0\0")]
+for v in VIEWS:
+    T.VALUES[type(v)] = lambda x: {"o": 5 * 10 ** 6 + next(i for i, v in enumerate(VIEWS) if v is x)}
+wide_data = lambda w: w.rng.choice(VIEWS) if w.rng.random() < .25 else data(w)
 errors = r_("strict", "replace", "ignore", None, X)
 final = r_(False, True, 0, 1, None, X)
 
@@ -133,14 +148,14 @@ for n, m in (("E8", E8), ("E16", E16), ("E32", E32)):
     big = 1 if n == "E8" else .7
     if n == "E8":
         add("E8.encode", m.encode, text, mine=False, weight=2, **e)
-    add(n + ".decode", m.decode, data, mine=False, weight=4 * big if n == "E8" else .7, **e)
+    add(n + ".decode", m.decode, data if n == "E8" else wide_data, mine=False, weight=4 * big if n == "E8" else .7, **e)
     add(n + ".incInit", I.__init__, weight=.5, **e)
     add(n + ".incEncode", I.encode, text, weight=3 * big, **opt(final=final))
     add(n + ".incReset", I.reset, weight=.5)
     add(n + ".incGet", I.getstate, weight=.5)
     add(n + ".incSet", I.setstate, r_(0, 1, 2, None, True, X, "", lambda w: flt(w, 0.0)), weight=1)
     add(n + ".decInit", D.__init__, weight=.5, **e)
-    add(n + ".buffer", D._buffer_decode, data, errors, final, weight=5)
+    add(n + ".buffer", D._buffer_decode, data if n == "E8" else wide_data, errors, final, weight=5)
     add(n + ".decReset", D.reset, weight=.5)
     add(n + ".decGet", D.getstate, weight=2)
     add(n + ".decSet", D.setstate, state, weight=2)
@@ -149,7 +164,7 @@ for n, m in (("E8", E8), ("E16", E16), ("E32", E32)):
     add(n + ".writeReset", W.reset, weight=.7)
     add(n + ".write", W.encode, text, weight=2, **e)
     add(n + ".readReset", R.reset, weight=.7)
-    add(n + ".read", R.decode, data, weight=5, **e)
+    add(n + ".read", R.decode, data if n == "E8" else wide_data, weight=5, **e)
     add(n + ".entry", m.getregentry, mine=False, weight=.2)
 U.OPS.update(F.OPS)
 U.WEIGHTS.update(F.WEIGHTS)

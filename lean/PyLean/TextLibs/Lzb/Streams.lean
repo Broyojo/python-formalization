@@ -38,7 +38,7 @@ structure LzBy where
   factory : V
   trailing : Option V
   args : Names
-/-- `self._decompressor = self._decomp_factory(**self._decomp_args)` (:53, :90-91, :128) -/
+/-- `self._decompressor = self._decomp_factory(**self._decomp_args)` (:53, :88-89, :128) -/
 def lzRenew (o : V) : L V := do let f ← rd o "_decomp_factory"; let k ← rd o "_decomp_args"; let r ← lift (starCall f V.nil k); let _ ← sets o "_decompressor" r; return V.none
 def LzRenew (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_decomp_factory" w s y fun f s => ReadP o "_decomp_args" w s y fun k s => StarCall f V.nil k w s y fun r s => Put o "_decompressor" r w s y fun s => y = (.ok (V.none), s)
 theorem lzRenew_iff {o w s y} : LzRenew o w s y ↔ Gives (lzRenew o) w s y := by
@@ -90,7 +90,7 @@ def lzGo (r : V) : L (V ⊕ V) := do let b ← lift (truthM r); if b = true then
 def LzGo (r : V) (w : World) (s : S) (y : R (V ⊕ V)) : Prop := Truth r w s y fun b s => (b = true → y = (.ok (.inr r), s)) ∧ (¬b = true → y = (.ok (.inl r), s))
 theorem lzGo_iff {r w s y} : LzGo r w s y ↔ Gives (lzGo r) w s y := by
   unfold LzGo lzGo; exact step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (gives_pure) (gives_pure)
-/-- The rest behind a stream, or a new block (:85-86) -/
+/-- The rest behind a stream, or a new block (:83-84) -/
 def lzBlock (o : V) : L V := do let p ← rd o "_decompressor"; let u ← rd p "unused_data"; let b ← lift (truthM u); if b = true then return u else do let f ← rd o "_fp"; me f "read" [.int 131072] [] >>= fun r => return r
 def LzBlock (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_decompressor" w s y fun p s => ReadP p "unused_data" w s y fun u s => Truth u w s y fun b s => (b = true → y = (.ok (u), s)) ∧ (¬b = true → ReadP o "_fp" w s y fun f s => MethK f "read" [.int 131072] [] w s y fun r s => y = (.ok (r), s))
 theorem lzBlock_iff {o w s y} : LzBlock o w s y ↔ Gives (lzBlock o) w s y := by

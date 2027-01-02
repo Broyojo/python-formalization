@@ -127,17 +127,17 @@ def lzEither (v : V) : L Bool := do let b ← lzNamed v "read"; if b = true then
 def LzEither (v : V) (w : World) (s : S) (y : R Bool) : Prop := Behind (LzNamed v "read" w s) y fun b s => (b = true → y = (.ok (true), s)) ∧ (¬b = true → Behind (LzNamed v "write" w s) y fun b s => y = (.ok (b), s))
 theorem lzEither_iff {v w s y} : LzEither v w s y ↔ Gives (lzEither v) w s y := by
   unfold LzEither lzEither; exact behind_iff (fun _ => lzNamed_iff) fun _ _ => gives_if (gives_pure) (behind_iff (fun _ => lzNamed_iff) fun _ _ => gives_pure)
-/-- `if "b" not in mode: mode += "b"` (lzma.py:116-117) -/
+/-- `if "b" not in mode: mode += "b"` (lzma.py:118-119) -/
 def lzWithB (m : V) : L V := do let i ← lzIn "b" m; if i = true then return m else lift (plusM "+=" m (st "b")) >>= fun m => return m
 def LzWithB (m : V) (w : World) (s : S) (y : R V) : Prop := Behind (LzIn "b" m w s) y fun i s => (i = true → y = (.ok (m), s)) ∧ (¬i = true → PlusAt "+=" m (st "b") w s y fun m s => y = (.ok (m), s))
 theorem lzWithB_iff {m w s y} : LzWithB m w s y ↔ Gives (lzWithB m) w s y := by
   unfold LzWithB lzWithB; exact behind_iff (fun _ => lzIn_iff) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => plusAt_iff h) fun _ _ => gives_pure)
-/-- _fp, _closefp and _mode: lzma.py:115-125, where add is true, bz2.py:78-86; code is mode_code. -/
+/-- _fp, _closefp and _mode: lzma.py:117-127, where add is true, bz2.py:80-88; code is mode_code. -/
 def lzFileOf (o f m : V) (add : Bool) (code : Int) : L V := do let i ← lzPath f; if i = true then do if add = true then do let m ← lzWithB m; let x ← fn "builtins.open" [f, m] []; let _ ← sets o "_fp" x; let _ ← sets o "_closefp" (.bool true); let _ ← sets o "_mode" (.int code); return V.none else do let x ← fn "builtins.open" [f, m] []; let _ ← sets o "_fp" x; let _ ← sets o "_closefp" (.bool true); let _ ← sets o "_mode" (.int code); return V.none else do let i ← lzEither f; if i = true then do let _ ← sets o "_fp" f; let _ ← sets o "_mode" (.int code); return V.none else fail (typeX (cs "filename must be a str, bytes, file or PathLike object"))
 def LzFileOf (o f m : V) (add : Bool) (code : Int) (w : World) (s : S) (y : R V) : Prop := Behind (LzPath f w s) y fun i s => (i = true → (add = true → Behind (LzWithB m w s) y fun m s => On (w.ask "builtins.open" [f, m] s []) y fun x s => Put o "_fp" x w s y fun s => Put o "_closefp" (.bool true) w s y fun s => Put o "_mode" (.int code) w s y fun s => y = (.ok (V.none), s)) ∧ (¬add = true → On (w.ask "builtins.open" [f, m] s []) y fun x s => Put o "_fp" x w s y fun s => Put o "_closefp" (.bool true) w s y fun s => Put o "_mode" (.int code) w s y fun s => y = (.ok (V.none), s))) ∧ (¬i = true → Behind (LzEither f w s) y fun i s => (i = true → Put o "_fp" f w s y fun s => Put o "_mode" (.int code) w s y fun s => y = (.ok (V.none), s)) ∧ (¬i = true → y = (.error (typeX (cs "filename must be a str, bytes, file or PathLike object")), s)))
 theorem lzFileOf_iff {o f m add code w s y} : LzFileOf o f m add code w s y ↔ Gives (lzFileOf o f m add code) w s y := by
   unfold LzFileOf lzFileOf; exact behind_iff (fun _ => lzPath_iff) fun _ _ => gives_if (gives_if (behind_iff (fun _ => lzWithB_iff) fun _ _ => step_iff (fun _ h => on_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => gives_pure) (step_iff (fun _ h => on_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => gives_pure)) (behind_iff (fun _ => lzEither_iff) fun _ _ => gives_if (step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => gives_pure) (gives_raise))
-/-- The DecompressReader and its buffer: lzma.py:128-130, bz2.py:89-91, _zstdfile.py:88-94 -/
+/-- The DecompressReader and its buffer: lzma.py:130-132, bz2.py:91-93, _zstdfile.py:88-94 -/
 def lzReader (dec : String) (o : V) (k : Names) : L V := do let f ← rd o "_fp"; let r ← fn "_streams.DecompressReader" [f, cls dec] k; let b ← fn "io.BufferedReader" [r] []; let _ ← sets o "_buffer" b; return V.none
 def LzReader (dec : String) (o : V) (k : Names) (w : World) (s : S) (y : R V) : Prop := ReadP o "_fp" w s y fun f s => On (w.ask "_streams.DecompressReader" [f, cls dec] s k) y fun r s => On (w.ask "io.BufferedReader" [r] s []) y fun b s => Put o "_buffer" b w s y fun s => y = (.ok (V.none), s)
 theorem lzReader_iff {dec o k w s y} : LzReader dec o k w s y ↔ Gives (lzReader dec o k) w s y := by
@@ -178,7 +178,7 @@ def lzbLevel (v : V) : L Bool := do let b ← lift (rightM "<=" ">=" (fun q => d
 def LzbLevel (v : V) (w : World) (s : S) (y : R Bool) : Prop := Right "<=" ">=" (fun q => decide ((1 : Rat) ≤ q)) false 1 v w s y fun b s => (b = true → LoM v (.int 9) w s y fun b s => Truth b w s y fun b s => y = (.ok (b), s)) ∧ (¬b = true → y = (.ok (false), s))
 theorem lzbLevel_iff {v w s y} : LzbLevel v w s y ↔ Gives (lzbLevel v) w s y := by
   unfold LzbLevel lzbLevel; exact step_iff (fun _ h => right_iff h) fun _ _ => gives_if (step_iff (fun _ h => loM_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_pure) (gives_pure)
-/-- (:88-93) -/
+/-- (:90-95) -/
 def lzbLast (o : V) : L V := do let q ← rd o "_mode"; let b ← lzEq q 1; if b = true then lzReader "BZ2Decompressor" o [(cs "trailing_error", cls "OSError")] else do let _ ← sets o "_pos" (.int 0); return V.none
 def LzbLast (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_mode" w s y fun q s => Behind (LzEq q 1 w s) y fun b s => (b = true → LzReader "BZ2Decompressor" o [(cs "trailing_error", cls "OSError")] w s y) ∧ (¬b = true → Put o "_pos" (.int 0) w s y fun s => y = (.ok (V.none), s))
 theorem lzbLast_iff {o w s y} : LzbLast o w s y ↔ Gives (lzbLast o) w s y := by
@@ -193,7 +193,7 @@ def lzbWrite (o f v : V) (m : String) : L V := do let c ← fn "BZ2Compressor" [
 def LzbWrite (o f v : V) (m : String) (w : World) (s : S) (y : R V) : Prop := On (w.ask "BZ2Compressor" [v] s []) y fun c s => Put o "_compressor" c w s y fun s => Behind (LzFileOf o f (st m) false 3 w s) y fun _ s => LzbLast o w s y
 theorem lzbWrite_iff {o f v m w s y} : LzbWrite o f v m w s y ↔ Gives (lzbWrite o f v m) w s y := by
   unfold LzbWrite lzbWrite; exact step_iff (fun _ h => on_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => behind_iff (fun _ => lzFileOf_iff) fun _ _ => lzbLast_iff
-/-- BZ2File.__init__() (bz2.py:37-93) -/
+/-- BZ2File.__init__() (bz2.py:37-95) -/
 def lzbMake (a : LzbBy) : L V := do let m := dflt a.mode (st "r"); let v := dflt a.level (.int 9); let _ ← sets a.self "_fp" .none; let _ ← sets a.self "_closefp" (.bool false); let _ ← sets a.self "_mode" .none; let b ← lzbLevel v; if b = true then do let b ← lzAmong m ["", "r", "rb"]; if b = true then lzbRead a.self a.file else do let b ← lzAmong m ["w", "wb"]; if b = true then lzbWrite a.self a.file v "wb" else do let b ← lzAmong m ["x", "xb"]; if b = true then lzbWrite a.self a.file v "xb" else do let b ← lzAmong m ["a", "ab"]; if b = true then lzbWrite a.self a.file v "ab" else do let r ← lift (repA m); fail (valueX (cs "Invalid mode: " ++ r)) else fail (valueX (cs "compresslevel must be between 1 and 9"))
 def LzbMake (a : LzbBy) (w : World) (s : S) (y : R V) : Prop := ∀ m, Arg a.mode (st "r") m → ∀ v, Arg a.level (.int 9) v → Put a.self "_fp" .none w s y fun s => Put a.self "_closefp" (.bool false) w s y fun s => Put a.self "_mode" .none w s y fun s => Behind (LzbLevel v w s) y fun b s => (b = true → Behind (LzAmong m ["", "r", "rb"] w s) y fun b s => (b = true → LzbRead a.self a.file w s y) ∧ (¬b = true → Behind (LzAmong m ["w", "wb"] w s) y fun b s => (b = true → LzbWrite a.self a.file v "wb" w s y) ∧ (¬b = true → Behind (LzAmong m ["x", "xb"] w s) y fun b s => (b = true → LzbWrite a.self a.file v "xb" w s y) ∧ (¬b = true → Behind (LzAmong m ["a", "ab"] w s) y fun b s => (b = true → LzbWrite a.self a.file v "ab" w s y) ∧ (¬b = true → RepW w y .whole m s fun r s => y = (.error (valueX (cs "Invalid mode: " ++ r)), s)))))) ∧ (¬b = true → y = (.error (valueX (cs "compresslevel must be between 1 and 9")), s))
 theorem lzbMake_iff {a w s y} : LzbMake a w s y ↔ Gives (lzbMake a) w s y := by
@@ -225,12 +225,12 @@ def lzPlain (p r : String) (e x n : V) : L V := do if e = .none then do if x = .
 def LzPlain (p r : String) (e x n : V) (_ : World) (s : S) (y : R V) : Prop := (e = .none → (x = .none → (n = .none → y = (.ok (V.none), s)) ∧ (¬n = .none → y = (.error (valueX (cs (p ++ "newline" ++ r))), s))) ∧ (¬x = .none → y = (.error (valueX (cs (p ++ "errors" ++ r))), s))) ∧ (¬e = .none → y = (.error (valueX (cs (p ++ "encoding" ++ r))), s))
 theorem lzPlain_iff {p r e x n w s y} : LzPlain p r e x n w s y ↔ Gives (lzPlain p r e x n) w s y := by
   unfold LzPlain lzPlain; exact gives_if (gives_if (gives_if (gives_pure) (gives_raise)) (gives_raise)) (gives_raise)
-/-- lzma.py:307-316, bz2.py:301-310 -/
+/-- lzma.py:305-314, bz2.py:300-309 -/
 def lzCheck (m e x n : V) : L V := do let b ← lzIn "t" m; if b = true then do let b ← lzIn "b" m; if b = true then do let r ← lift (repA m); fail (valueX (cs "Invalid mode: " ++ r)) else return V.none else lzPlain "Argument '" "' not supported in binary mode" e x n
 def LzCheck (m e x n : V) (w : World) (s : S) (y : R V) : Prop := Behind (LzIn "t" m w s) y fun b s => (b = true → Behind (LzIn "b" m w s) y fun b s => (b = true → RepW w y .whole m s fun r s => y = (.error (valueX (cs "Invalid mode: " ++ r)), s)) ∧ (¬b = true → y = (.ok (V.none), s))) ∧ (¬b = true → LzPlain "Argument '" "' not supported in binary mode" e x n w s y)
 theorem lzCheck_iff {m e x n w s y} : LzCheck m e x n w s y ↔ Gives (lzCheck m e x n) w s y := by
   unfold LzCheck lzCheck; exact behind_iff (fun _ => lzIn_iff) fun _ _ => gives_if (behind_iff (fun _ => lzIn_iff) fun _ _ => gives_if (step_iff (fun _ h => repW_iff h) fun _ _ => gives_raise) (gives_pure)) (lzPlain_iff)
-/-- lzma.py:319-323, bz2.py:315-319 -/
+/-- lzma.py:320-324, bz2.py:314-318 -/
 def lzWrap (b m e x n : V) : L V := do let t ← lzIn "t" m; if t = true then do let e ← fn "io.text_encoding" [e] []; fn "io.TextIOWrapper" [b, e, x, n] [] >>= fun r => return r else return b
 def LzWrap (b m e x n : V) (w : World) (s : S) (y : R V) : Prop := Behind (LzIn "t" m w s) y fun t s => (t = true → On (w.ask "io.text_encoding" [e] s []) y fun e s => On (w.ask "io.TextIOWrapper" [b, e, x, n] s []) y fun r s => y = (.ok (r), s)) ∧ (¬t = true → y = (.ok (b), s))
 theorem lzWrap_iff {b m e x n w s y} : LzWrap b m e x n w s y ↔ Gives (lzWrap b m e x n) w s y := by

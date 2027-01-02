@@ -19,5 +19,11 @@ def bomI : V := bytesV (bomT ++ cs "ab")
 def biA : BomIncBy := ⟨me1, st "ab", none⟩
 def bbA : BomBufBy := ⟨me1, bomI, st "strict", .bool false⟩
 def bsA : BomStreamBy := ⟨me1, bomI, none⟩
-def knA : V → T := fun _ => cs "X"
+def knA : BomView := ⟨fun _ => cs "X", fun v => if v = .obj 7 then some none else if v = .obj 8 then some (some (valueX (cs "operation forbidden on released memoryview object"))) else none⟩
+/-- A stream of 8 bytes that has no mark -/
+def noMark : World := boW [("codecs.utf_16_ex_decode", [bomP [st "a", .int 8, .int 0]])]
+/-- bomFail() without its first question, as if no object had a buffer -/
+def noView (t : BomView) : BomView := { t with buf := fun _ => none }
+/-- as if each object had one -/
+def allView (t : BomView) : BomView := { t with buf := fun _ => some none }
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

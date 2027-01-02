@@ -6,7 +6,7 @@ Lib/encodings/utf_32.py	28	30	IncrementalEncoder.reset	reset(self)	modelled	bomc
 Lib/encodings/utf_32.py	32	37	IncrementalEncoder.getstate	getstate(self)	modelled	bomcodec32-encoder	
 Lib/encodings/utf_32.py	39	46	IncrementalEncoder.setstate	setstate(self, state)	modelled	bomcodec32-encoder	
 Lib/encodings/utf_32.py	49	51	IncrementalDecoder.__init__	__init__(self, errors='strict')	modelled	bomcodec32-decoder	
-Lib/encodings/utf_32.py	53	64	IncrementalDecoder._buffer_decode	_buffer_decode(self, input, errors, final)	modelled	bomcodec32-decoder	
+Lib/encodings/utf_32.py	53	64	IncrementalDecoder._buffer_decode	_buffer_decode(self, input, errors, final)	todo	bomcodec32-decoder	awaiting re-review: the input may be a memoryview or an mmap, and an object without a buffer is refused by the name of its type
 Lib/encodings/utf_32.py	66	68	IncrementalDecoder.reset	reset(self)	modelled	bomcodec32-decoder	
 Lib/encodings/utf_32.py	70	82	IncrementalDecoder.getstate	getstate(self)	modelled	bomcodec32-decoder	
 Lib/encodings/utf_32.py	84	97	IncrementalDecoder.setstate	setstate(self, state)	modelled	bomcodec32-decoder	
@@ -14,5 +14,5 @@ Lib/encodings/utf_32.py	100	102	StreamWriter.__init__	__init__(self, stream, err
 Lib/encodings/utf_32.py	104	106	StreamWriter.reset	reset(self)	modelled	bomcodec32-streams	
 Lib/encodings/utf_32.py	108	117	StreamWriter.encode	encode(self, input, errors='strict')	modelled	bomcodec32-streams	
 Lib/encodings/utf_32.py	121	126	StreamReader.reset	reset(self)	modelled	bomcodec32-streams	
-Lib/encodings/utf_32.py	128	137	StreamReader.decode	decode(self, input, errors='strict')	todo		withdrawn: false for a memoryview or mmap without a mark, which the documentation of Codec.decode() names as input: the law gives TypeError "a bytes-like object is required", CPython the UnicodeDecodeError; entries were bomcodec32-streams
+Lib/encodings/utf_32.py	128	137	StreamReader.decode	decode(self, input, errors='strict')	todo	bomcodec32-streams	awaiting re-review: the input may be a memoryview or an mmap, and an object without a buffer is refused by the name of its type
 Lib/encodings/utf_32.py	141	150	getregentry	getregentry()	modelled	bomcodec32-entry	

@@ -6,7 +6,7 @@ Lib/encodings/utf_16.py	33	35	IncrementalEncoder.reset	reset(self)	modelled	bomc
 Lib/encodings/utf_16.py	37	42	IncrementalEncoder.getstate	getstate(self)	modelled	bomcodec16-encoder	
 Lib/encodings/utf_16.py	44	51	IncrementalEncoder.setstate	setstate(self, state)	modelled	bomcodec16-encoder	
 Lib/encodings/utf_16.py	54	56	IncrementalDecoder.__init__	__init__(self, errors='strict')	modelled	bomcodec16-decoder	
-Lib/encodings/utf_16.py	58	69	IncrementalDecoder._buffer_decode	_buffer_decode(self, input, errors, final)	modelled	bomcodec16-decoder	
+Lib/encodings/utf_16.py	58	69	IncrementalDecoder._buffer_decode	_buffer_decode(self, input, errors, final)	todo	bomcodec16-decoder	awaiting re-review: the input may be a memoryview or an mmap, and an object without a buffer is refused by the name of its type
 Lib/encodings/utf_16.py	71	73	IncrementalDecoder.reset	reset(self)	modelled	bomcodec16-decoder	
 Lib/encodings/utf_16.py	75	87	IncrementalDecoder.getstate	getstate(self)	modelled	bomcodec16-decoder	
 Lib/encodings/utf_16.py	89	102	IncrementalDecoder.setstate	setstate(self, state)	modelled	bomcodec16-decoder	
@@ -14,5 +14,5 @@ Lib/encodings/utf_16.py	105	107	StreamWriter.__init__	__init__(self, stream, err
 Lib/encodings/utf_16.py	109	111	StreamWriter.reset	reset(self)	modelled	bomcodec16-streams	
 Lib/encodings/utf_16.py	113	122	StreamWriter.encode	encode(self, input, errors='strict')	modelled	bomcodec16-streams	
 Lib/encodings/utf_16.py	126	131	StreamReader.reset	reset(self)	modelled	bomcodec16-streams	
-Lib/encodings/utf_16.py	133	142	StreamReader.decode	decode(self, input, errors='strict')	todo		withdrawn: false for a memoryview or mmap without a mark, which the documentation of Codec.decode() names as input: the law gives TypeError "a bytes-like object is required", CPython the UnicodeDecodeError; entries were bomcodec16-streams
+Lib/encodings/utf_16.py	133	142	StreamReader.decode	decode(self, input, errors='strict')	todo	bomcodec16-streams	awaiting re-review: the input may be a memoryview or an mmap, and an object without a buffer is refused by the name of its type
 Lib/encodings/utf_16.py	146	155	getregentry	getregentry()	modelled	bomcodec16-entry	

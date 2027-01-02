@@ -52,17 +52,17 @@ def lzsMake (a : LzsBy) : L V := do let m := dflt a.mode (st "r"); let l := dflt
 def LzsMake (a : LzsBy) (w : World) (s : S) (y : R V) : Prop := ∀ m, Arg a.mode (st "r") m → ∀ l, Arg a.level .none l → ∀ p, Arg a.options .none p → ∀ d, Arg a.dict .none d → Put a.self "_fp" .none w s y fun s => Put a.self "_close_fp" (.bool false) w s y fun s => Put a.self "_mode" (.int 0) w s y fun s => Put a.self "_buffer" .none w s y fun s => (∀ t, (strOf m) = some t → (p = .none ∨ kindName p = cs "dict" → ∀ u, LzsBare t u → LzsPick a.self a.file u l p d w s y) ∧ (¬(p = .none ∨ kindName p = cs "dict") → y = (.error (typeX (cs "options must be a dict or None")), s))) ∧ ((strOf m) = none → y = (.error (valueX (cs "mode must be a str")), s))
 theorem lzsMake_iff {a w s y} : LzsMake a w s y ↔ Gives (lzsMake a) w s y := by
   unfold LzsMake lzsMake; exact (one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans (step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => optL_iff (fun _ => gives_if ((one_iff fun _ => lzsBare_iff).trans (lzsPick_iff)) (gives_raise)) (gives_raise)))))
-/-- `getattr(self, '_buffer', None)` (:105) -/
+/-- `getattr(self, '_buffer', None)` (:106) -/
 def lzsHeld (o : V) : L V := do match ← tryL (α := V) (rd o "_buffer" >>= fun b => return b) ["AttributeError"] with | .inl _e => (return V.none) | .inr b => (return b)
 def LzsHeld (o : V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => ReadP o "_buffer" w s z' fun b s => z' = (.ok (b), s)) ["AttributeError"] y (fun _e s => y = (.ok (V.none), s)) (fun b s => y = (.ok (b), s))
 theorem lzsHeld_iff {o w s y} : LzsHeld o w s y ↔ Gives (lzsHeld o) w s y := by
   unfold LzsHeld lzsHeld; exact caught_iff (fun _ => step_iff (fun _ h => readP_iff h) fun _ _ => gives_pure) (fun _ _ => gives_pure) (fun _ _ => gives_pure)
-/-- The body of the try (:104-110) -/
+/-- The body of the try (:104-111) -/
 def lzsFlush (o : V) : L V := do let q ← rd o "_mode"; let b ← lzEq q 1; if b = true then do let h ← lzsHeld o; let b ← lift (truthM h); if b = true then do let f ← rd o "_buffer"; let _ ← me f "close" [] []; let _ ← sets o "_buffer" .none; return V.none else return V.none else do let q ← rd o "_mode"; let b ← lzEq q 2; if b = true then do let f ← rd o "flush"; let m ← rd o "FLUSH_FRAME"; let _ ← app f [m] []; let _ ← sets o "_compressor" .none; return V.none else return V.none
 def LzsFlush (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_mode" w s y fun q s => Behind (LzEq q 1 w s) y fun b s => (b = true → Behind (LzsHeld o w s) y fun h s => Truth h w s y fun b s => (b = true → ReadP o "_buffer" w s y fun f s => MethK f "close" [] [] w s y fun _ s => Put o "_buffer" .none w s y fun s => y = (.ok (V.none), s)) ∧ (¬b = true → y = (.ok (V.none), s))) ∧ (¬b = true → ReadP o "_mode" w s y fun q s => Behind (LzEq q 2 w s) y fun b s => (b = true → ReadP o "flush" w s y fun f s => ReadP o "FLUSH_FRAME" w s y fun m s => Called f [m] [] w s y fun _ s => Put o "_compressor" .none w s y fun s => y = (.ok (V.none), s)) ∧ (¬b = true → y = (.ok (V.none), s)))
 theorem lzsFlush_iff {o w s y} : LzsFlush o w s y ↔ Gives (lzsFlush o) w s y := by
   unfold LzsFlush lzsFlush; exact step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => lzEq_iff) fun _ _ => gives_if (behind_iff (fun _ => lzsHeld_iff) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => gives_pure) (gives_pure)) (step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => lzEq_iff) fun _ _ => gives_if (step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => gives_pure) (gives_pure))
-/-- The finally (:111-119) -/
+/-- The finally (:112-119) -/
 def lzsLast (o : V) (k : Names) : L V := do let _ ← sets o "_mode" (.int 0); lzShut "_close_fp" false o k
 def LzsLast (o : V) (k : Names) (w : World) (s : S) (y : R V) : Prop := Put o "_mode" (.int 0) w s y fun s => LzShut "_close_fp" false o k w s y
 theorem lzsLast_iff {o k w s y} : LzsLast o k w s y ↔ Gives (lzsLast o k) w s y := by
@@ -122,12 +122,12 @@ structure LzsOpenBy where
   encoding : Option V
   errors : Option V
   newline : Option V
-/-- (:327-336) -/
+/-- (:327-339) -/
 def lzsText (t : Bool) (m e x n : V) : L V := do if t = true then do let b ← lzIn "b" m; if b = true then do let r ← lift (repA m); fail (valueX (cs "Invalid mode: " ++ r)) else return V.none else lzPlain "Argument \"" "\" not supported in binary mode" e x n
 def LzsText (t : Bool) (m e x n : V) (w : World) (s : S) (y : R V) : Prop := (t = true → Behind (LzIn "b" m w s) y fun b s => (b = true → RepW w y .whole m s fun r s => y = (.error (valueX (cs "Invalid mode: " ++ r)), s)) ∧ (¬b = true → y = (.ok (V.none), s))) ∧ (¬t = true → LzPlain "Argument \"" "\" not supported in binary mode" e x n w s y)
 theorem lzsText_iff {t m e x n w s y} : LzsText t m e x n w s y ↔ Gives (lzsText t m e x n) w s y := by
   unfold LzsText lzsText; exact gives_if (behind_iff (fun _ => lzIn_iff) fun _ _ => gives_if (step_iff (fun _ h => repW_iff h) fun _ _ => gives_raise) (gives_pure)) (lzPlain_iff)
-/-- (:296-345) -/
+/-- (:296-347) -/
 def lzsOpen (a : LzsOpenBy) : L V := do let m := dflt a.mode (st "rb"); let l := dflt a.level .none; let p := dflt a.options .none; let d := dflt a.dict .none; let e := dflt a.encoding .none; let x := dflt a.errors .none; let n := dflt a.newline .none; let t ← lzIn "t" m; let m ← lzDrop m; let _ ← lzsText t m e x n; let b ← fn "ZstdFile" [a.file, m] [(cs "level", l), (cs "options", p), (cs "zstd_dict", d)]; if t = true then fn "io.TextIOWrapper" [b, e, x, n] [] >>= fun r => return r else return b
 def LzsOpen (a : LzsOpenBy) (w : World) (s : S) (y : R V) : Prop := ∀ m, Arg a.mode (st "rb") m → ∀ l, Arg a.level .none l → ∀ p, Arg a.options .none p → ∀ d, Arg a.dict .none d → ∀ e, Arg a.encoding .none e → ∀ x, Arg a.errors .none x → ∀ n, Arg a.newline .none n → Behind (LzIn "t" m w s) y fun t s => Behind (LzDrop m w s) y fun m s => Behind (LzsText t m e x n w s) y fun _ s => On (w.ask "ZstdFile" [a.file, m] s [(cs "level", l), (cs "options", p), (cs "zstd_dict", d)]) y fun b s => (t = true → On (w.ask "io.TextIOWrapper" [b, e, x, n] s []) y fun r s => y = (.ok (r), s)) ∧ (¬t = true → y = (.ok (b), s))
 theorem lzsOpen_iff {a w s y} : LzsOpen a w s y ↔ Gives (lzsOpen a) w s y := by
