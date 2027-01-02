@@ -35,7 +35,7 @@ class Row(C.Each):
 for c in (Store, Row):
     c.__name__ = c.__qualname__ = "AnObject"
 member = r_(X, X, X, X, X, X, X, X, None, None, 5, "a")
-size = r_(4, 4, 5, 5, 6, 6, 7, 7, 7, 7, 4, 5, 6, 7, 3, 8, 0, 1)
+size = r_(*[4, 5, 6, 7, 7] * 6, 3, 8, 0, 1)
 
 
 def members(w):
