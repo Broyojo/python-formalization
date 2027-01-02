@@ -1,0 +1,63 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/pytime.c	62	_PyTime_GCD	FAITHFUL	yes	yes	yes	the law is the greatest common divisor for all x, y >= 1, and the loop is the mirror; one step, x and 1 fail
+Python/pytime.c	78	_PyTimeFraction_Set	FAITHFUL	yes	yes	yes	lowest terms, a*d = b*n and gcd 1 leave one fraction; -1 with frac unwritten when either is below 1
+Python/pytime.c	92	_PyTimeFraction_Resolution	FAITHFUL	yes	yes	yes	both divisions in order, as rounded doubles; a product with 1e-9 or the fraction turned over fails
+Python/pytime.c	99	pytime_time_t_overflow	FAITHFUL	yes	yes	yes	constant body: class and exact text
+Python/pytime.c	107	pytime_overflow	FAITHFUL	yes	yes	yes	constant body: class and exact text
+Python/pytime.c	116	pytime_add	FAITHFUL	yes	yes	yes	clamped exact sum and the code for every pair of 64-bit numbers; a clamp off by one or the other sign fails
+Python/pytime.c	134	_PyTime_Add	FAITHFUL	yes	yes	yes	clamped exact sum
+Python/pytime.c	142	pytime_mul_check_overflow	FAITHFUL	yes	yes	yes	true exactly when the product does not fit, for b >= 0, b = 0 too
+Python/pytime.c	156	pytime_mul	FAITHFUL	yes	yes	yes	clamped exact product by sign, and the code
+Python/pytime.c	172	_PyTime_Mul	FAITHFUL	yes	yes	yes	clamped exact product
+Python/pytime.c	180	_PyTimeFraction_Mul	FAITHFUL	yes	yes	yes	exact quotient to 0 and clamped, and the exact value also where the product of the rest is clamped before the division
+Python/pytime.c	205	_PyLong_AsTime_t	HOLLOW	yes	no	yes	false English: the entry says for all its functions that an object without __index__() is converted by PyFloat_AsDouble(); this function never asks and calls PyLong_AsLongLong(), so 1.5 is a TypeError (os.utime(f, ns=(1.5, 2)) on 3.15.2); the Lean law is right
+Python/pytime.c	225	_PyLong_FromTime_t	FAITHFUL	yes	yes	yes	the same number to PyLong_FromLongLong(), its answer and NULL
+Python/pytime.c	240	_PyTime_AsTime_t	FAITHFUL	yes	yes	yes	0 and the same number with a 64-bit time_t; the branches for a smaller one are named
+Python/pytime.c	369	pytime_round_half_even	FAITHFUL	yes	yes	yes	exact value by rational arithmetic for every finite double, infinities stay, NaN; C round() and half-down fail
+Python/pytime.c	381	pytime_round	FAITHFUL	yes	yes	yes	all four modes exact for every finite double, also negative; infinities and NaN
+Python/pytime.c	405	pytime_double_to_denominator	FAITHFUL	yes	yes	yes	quotient and rest by den with the carry and the negative case, outputs unwritten and the text when out of range, infinity, NaN; checked on 3.15.2 for -1e-20, 0.9999999999, -2**63
+Python/pytime.c	453	pytime_object_to_denominator	FAITHFUL	yes	yes	yes	int and float ways, what is written after each failure, NaN text, only the OverflowError of the int replaced; the English about the numerator after a failure is in the notes
+Python/pytime.c	484	_PyTime_ObjectToTime_t	FAITHFUL	yes	yes	yes	exact rounded number, sec -1 or unwritten, each exception; checked on 3.15.2
+Python/pytime.c	522	_PyTime_ObjectToTimespec	FAITHFUL	yes	yes	yes	the law with 10**9; 10**6, a fixed mode fail
+Python/pytime.c	530	_PyTime_ObjectToTimeval	FAITHFUL	yes	yes	yes	the law with 10**6; 10**9, a fixed mode fail
+Python/pytime.c	538	_PyTime_FromSeconds	FAITHFUL	yes	yes	yes	exact product for each C int
+Python/pytime.c	555	_PyTime_FromMicrosecondsClamp	FAITHFUL	yes	yes	yes	clamped exact product by 1000
+Python/pytime.c	564	pytime_fromtimespec	FAITHFUL	yes	yes	yes	both clamps, *tp written also with -1, raise_exc, class and text
+Python/pytime.c	587	_PyTime_FromTimespec	FAITHFUL	yes	yes	yes	the same with raise_exc
+Python/pytime.c	596	pytime_fromtimeval	FAITHFUL	yes	yes	yes	as for timespec with usec * 1000; the product that C leaves undefined is named and gives none
+Python/pytime.c	618	_PyTime_FromTimeval	FAITHFUL	yes	yes	yes	the same with raise_exc
+Python/pytime.c	626	pytime_from_double	FAITHFUL	yes	yes	yes	one rounded product, then the exact mode; *tp 0 and the text out of range, infinity and NaN
+Python/pytime.c	651	pytime_from_object	FAITHFUL	yes	yes	yes	int product exact or the OverflowError with *tp unwritten; float way, NaN text, *tp 0 only by the double; checked on 3.15.2
+Python/pytime.c	690	_PyTime_FromSecondsObject	FAITHFUL	yes	yes	yes	the law with 10**9
+Python/pytime.c	697	_PyTime_FromMillisecondsObject	FAITHFUL	yes	yes	yes	the law with 10**6
+Python/pytime.c	704	PyTime_AsSecondsDouble	FAITHFUL	yes	yes	yes	whole seconds by integers, else two roundings; one way for both fails
+Python/pytime.c	724	_PyTime_FromSecondsDouble	FAITHFUL	yes	yes	yes	the law with 10**9
+Python/pytime.c	731	pytime_divide_round_up	FAITHFUL	yes	yes	yes	exact quotient away from 0, MIN and MAX too, no overflow
+Python/pytime.c	756	pytime_divide	FAITHFUL	yes	yes	yes	exact quotient in the four modes for an even k; an odd k is named as outside and no caller has one
+Python/pytime.c	802	pytime_divmod	FAITHFUL	yes	yes	yes	floor quotient and rest; the branch for the quotient MIN cannot be reached for k > 1 and is named
+Python/pytime.c	835	_PyTime_AsMicroseconds	FAITHFUL	yes	yes	yes	exact with 1000; checked at MIN, MAX and halves on 3.15.2
+Python/pytime.c	842	_PyTime_AsMilliseconds	FAITHFUL	yes	yes	yes	exact with 10**6; checked at MIN, MAX and halves on 3.15.2
+Python/pytime.c	849	pytime_as_timeval	FAITHFUL	yes	yes	yes	floor and rest of the rounded microseconds, code 0
+Python/pytime.c	863	pytime_as_timeval_struct	FAITHFUL	yes	yes	yes	the same for both values of raise_exc, no exception; the Windows part is no part of the build of the frame
+Python/pytime.c	890	_PyTime_AsTimeval	FAITHFUL	yes	yes	yes	the same, checked on 3.15.2 at MIN and MAX
+Python/pytime.c	897	_PyTime_AsTimeval_clamp	FAITHFUL	yes	yes	yes	the same fields and no exception; nothing is ever clamped
+Python/pytime.c	904	_PyTime_AsTimevalTime_t	FAITHFUL	yes	yes	yes	both outputs, code 0, no exception
+Python/pytime.c	923	pytime_as_timespec	FAITHFUL	yes	yes	yes	exact floor and rest by 10**9
+Python/pytime.c	942	_PyTime_AsTimespec_clamp	FAITHFUL	yes	yes	yes	the same fields and no exception
+Python/pytime.c	948	_PyTime_AsTimespec	FAITHFUL	yes	yes	yes	the same, checked on 3.15.2 at MIN and MAX
+Python/pytime.c	957	py_get_system_clock	HOLLOW	yes	no	yes	the class that PyErr_SetFromErrno() gets is not in the law: World.fromErrno takes the state only, so a function that calls PyErr_SetFromErrno(PyExc_ValueError) when clock_gettime() fails passes; the English says OSError
+Python/pytime.c	1063	PyTime_Time	FAITHFUL	yes	yes	yes	clock 0 with raise_exc, *result 0 after each failure, the overflow too
+Python/pytime.c	1074	PyTime_TimeRaw	FAITHFUL	yes	yes	yes	clock 0 without raise_exc, clamped time with 0, *result 0 when the clock fails, no exception
+Python/pytime.c	1085	_PyTime_TimeWithInfo	FAITHFUL	yes	yes	yes	clock 0 with raise_exc, info or NULL; 1e-9 when clock_getres() fails
+Python/pytime.c	1178	_PyTime_Init	FAITHFUL	yes	yes	yes	constant body on Linux: PyStatus_Ok() and the state as it is
+Python/pytime.c	1191	py_get_monotonic_clock	HOLLOW	yes	no	yes	the class that PyErr_SetFromErrno() gets is not in the law, in both of its calls: one with PyExc_ValueError for a failing clock_gettime() or clock_getres() passes; the English says OSError
+Python/pytime.c	1277	PyTime_Monotonic	FAITHFUL	yes	yes	yes	clock 1 with raise_exc, *result 0 after each failure
+Python/pytime.c	1288	PyTime_MonotonicRaw	FAITHFUL	yes	yes	yes	clock 1 without raise_exc, clamped time with 0, *result 0 when the clock fails
+Python/pytime.c	1299	_PyTime_MonotonicWithInfo	FAITHFUL	yes	yes	yes	clock 1 with raise_exc; a failing clock_getres() is -1 with the time and three fields written
+Python/pytime.c	1306	_PyTime_PerfCounterWithInfo	FAITHFUL	yes	yes	yes	the exact result of the monotonic clock with info
+Python/pytime.c	1313	PyTime_PerfCounter	FAITHFUL	yes	yes	yes	the exact result of PyTime_Monotonic()
+Python/pytime.c	1320	PyTime_PerfCounterRaw	FAITHFUL	yes	yes	yes	the exact result of PyTime_MonotonicRaw()
+Python/pytime.c	1327	_PyTime_localtime	HOLLOW	yes	no	yes	the class that PyErr_SetFromErrno() gets is not in the law: a function with PyExc_ValueError for localtime_r() giving NULL passes; errno 0 before, EINVAL after and -1 are right
+Python/pytime.c	1370	_PyTime_gmtime	HOLLOW	yes	no	yes	the class that PyErr_SetFromErrno() gets is not in the law: a function with PyExc_ValueError for gmtime_r() giving NULL passes; the old errno, EINVAL and -1 are right
+Python/pytime.c	1402	_PyDeadline_Init	FAITHFUL	yes	yes	yes	clamped sum with the time, 0 when there is no clock, no exception
+Python/pytime.c	1412	_PyDeadline_Get	FAITHFUL	yes	yes	yes	exact difference; the one that C leaves undefined is named and gives none

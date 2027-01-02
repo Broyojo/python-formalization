@@ -1,0 +1,23 @@
+file	line	name	verdict	mirror	property	settled	reason
+Modules/_abc.c	28	get_abc_state	FAITHFUL	yes	yes	yes	the state of _PyModule_GetState(module), for every module; the other objects fail
+Modules/_abc.c	36	get_invalidation_counter	FAITHFUL	yes	yes	yes	reads the counter, not a version; whole state equation
+Modules/_abc.c	46	increment_invalidation_counter	FAITHFUL	yes	yes	yes	counter + 1 mod 2**64 and nothing else changed
+Modules/_abc.c	73	get_cache_version	FAITHFUL	yes	yes	yes	reads the version of this impl, not the counter
+Modules/_abc.c	83	set_cache_version	FAITHFUL	yes	yes	yes	writes only the version of this impl
+Modules/_abc.c	124	abc_data_new	FAITHFUL	yes	yes	yes	tp_alloc NULL, no module state, and the new object with NULL sets and the counter of now are all in the law, in order
+Modules/_abc.c	165	_get_impl	FAITHFUL	yes	yes	yes	failure of the attribute stays, exact type check after it with text and TypeError, same object given
+Modules/_abc.c	181	_in_weak_set	FAITHFUL	yes	yes	yes	NULL or empty set without a call, TypeError of the reference cleared to 0, another exception -1, then the answer of PySet_Contains
+Modules/_abc.c	204	_destroy	FAITHFUL	yes	yes	yes	dead set gives None without a call, else PySet_Discard of this reference with its failure
+Modules/_abc.c	223	_add_to_weak_set	FAITHFUL	yes	yes	yes	*pset written also with NULL, then reference to the set, callback, reference with callback, add; each failure -1 in order
+Modules/_abc.c	271	_abc__reset_registry	FAITHFUL	yes	yes	yes	clears only the registry, NULL passed over, failure gives NULL
+Modules/_abc.c	302	_abc__reset_caches	FAITHFUL	yes	yes	yes	both pointers read first, cache then negative cache, a failure stops before the second, version and counter stay
+Modules/_abc.c	341	_abc__get_dump	FAITHFUL	yes	yes	yes	the three copies in their places and the version; the order that C leaves open is stated both ways
+Modules/_abc.c	362	compute_abstract_methods	FAITHFUL	yes	yes	yes	items, then bases in order, each check with its text, missing names skipped, iterator failure told from its end, __abstractmethods__ set last only on success
+Modules/_abc.c	497	_abc__abc_init	FAITHFUL	yes	yes	yes	abstract names, new _abc_data, _abc_impl, then the popped flags with exact int check, both-bits TypeError and two's complement; failures in order
+Modules/_abc.c	558	_abc__abc_register_impl	HOLLOW	yes	no	yes	the Lean law is right, but the English says that subclass and its subclasses get the flags of self, which is false for an immutable class (Sequence.register(str) or of int: flags stay 0, no sequence in match) and for subclasses below a class that has the flags already
+Modules/_abc.c	622	_abc__abc_instancecheck_impl	FAITHFUL	yes	yes	yes	__class__ or type, cache, negative cache only with equal version, one or two questions with the type read before, answers as they are, truth failure gives NULL
+Modules/_abc.c	717	_abc__abc_subclasscheck_impl	FAITHFUL	yes	yes	yes	all six steps in order with caches, version reset, hook answers by identity, texts, list length read anew, what is kept where, each failure
+Modules/_abc.c	857	subclasscheck_check_registry	FAITHFUL	yes	yes	yes	direct hit is not cached, copy of the registry in set order, dead ones passed over, result and *result for 1, 0 and -1
+Modules/_abc.c	932	_abc_get_cache_token_impl	FAITHFUL	yes	yes	yes	the int of the counter, through PyLong_FromUnsignedLongLong
+Modules/_abc.c	952	_abcmodule_exec	FAITHFUL	yes	yes	yes	counter 0 before the type is made, type of the state NULL and -1 on failure
+Modules/_abc.c	1007	PyInit__abc	FAITHFUL	yes	yes	yes	body is one call, whose answer is given; named as such

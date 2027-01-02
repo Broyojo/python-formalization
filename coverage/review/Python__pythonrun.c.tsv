@@ -39,7 +39,7 @@ Python/pythonrun.c	1550	Py_CompileStringObject	FAITHFUL	yes	yes	yes	the decoding
 Python/pythonrun.c	1557	_Py_CompileString	FAITHFUL	yes	yes	yes	start, arena, parser, flags read after the parser, syntax-only bit, tree or code, and the free on each path match the body
 Python/pythonrun.c	1593	Py_CompileStringExFlags	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
 Python/pythonrun.c	1606	_PyObject_SupportedAsScript	FAITHFUL	yes	yes	yes	1 for str, bytes, bytearray and any buffer object, else 0, state unchanged, as in the body
-Python/pythonrun.c	1626	_Py_SourceAsString	HOLLOW	yes	no	yes	PyBuffer_Release() after the copy is left out of the model, law and frame and is a no-op in the shim, so a function that never releases the buffer passes, though __release_buffer__ and a later array.append() show it
+Python/pythonrun.c	1626	_Py_SourceAsString	FAITHFUL	yes	yes	yes	mended: the release of the buffer is a step after the copy on both ways and before the null check; the function without it, with it only on success, or before the copy is refuted
 Python/pythonrun.c	1714	PyRun_File	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
 Python/pythonrun.c	1721	PyRun_FileEx	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
 Python/pythonrun.c	1728	PyRun_FileFlags	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
@@ -49,3 +49,16 @@ Python/pythonrun.c	1751	PyRun_String	FAITHFUL	yes	yes	yes	the decoding, the cons
 Python/pythonrun.c	1758	PyRun_SimpleString	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
 Python/pythonrun.c	1765	Py_CompileString	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
 Python/pythonrun.c	1773	Py_CompileStringFlags	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	64	_PyRun_AnyFile	FAITHFUL	yes	yes	yes	??? for NULL, terminal question, loop then close when closeit, else _PyRun_SimpleFile with closeit and flags
+Python/pythonrun.c	94	PyRun_AnyFileExFlags	FAITHFUL	yes	yes	yes	decoding only for a name that is there, its failure and NULL printed with -1, else 0
+Python/pythonrun.c	118	_PyRun_InteractiveLoop	FAITHFUL	yes	yes	yes	prompts set only when missing with cleared failures, own flags, 17th MemoryError in a row, SystemExit by inspect, print otherwise, ends at 11
+Python/pythonrun.c	195	PyRun_InteractiveLoopFlags	FAITHFUL	yes	yes	yes	decode, loop, NULL printed and -1, else 0, flags handed on
+Python/pythonrun.c	216	pyrun_one_parse_ast	FAITHFUL	yes	yes	yes	encoding only for the stdin of C, both prompts in order with every cleared failure, E_EOF clears the exception, other codes keep it
+Python/pythonrun.c	306	_PyRun_InteractiveOne	FAITHFUL	yes	yes	yes	type check with text, arena freed on each way, run_mod arguments, text only for a SyntaxError with lineno in range, exception put back, flush only on success
+Python/pythonrun.c	378	PyRun_InteractiveOneObject	FAITHFUL	yes	yes	yes	print and then flush for -1 only, other answers as they are
+Python/pythonrun.c	389	PyRun_InteractiveOneFlags	FAITHFUL	yes	yes	yes	decode failure printed without flush, else the object function with the flags
+Python/pythonrun.c	1693	PyRun_AnyFile	FAITHFUL	yes	yes	yes	closeit 0 and NULL flags
+Python/pythonrun.c	1700	PyRun_AnyFileEx	FAITHFUL	yes	yes	yes	closeit handed on and NULL flags
+Python/pythonrun.c	1707	PyRun_AnyFileFlags	FAITHFUL	yes	yes	yes	closeit 0 and flags handed on
+Python/pythonrun.c	1780	PyRun_InteractiveOne	FAITHFUL	yes	yes	yes	NULL flags
+Python/pythonrun.c	1787	PyRun_InteractiveLoop	FAITHFUL	yes	yes	yes	NULL flags
