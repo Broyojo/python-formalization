@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Modules/_threadmodule.c	57	62	get_thread_state	get_thread_state(PyObject *module)	todo		
-Modules/_threadmodule.c	65	73	get_thread_state_by_cls	get_thread_state_by_cls(PyTypeObject *cls)	todo		changed-in-3.15: new function
+Modules/_threadmodule.c	57	62	get_thread_state	get_thread_state(PyObject *module)	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	65	73	get_thread_state_by_cls	get_thread_state_by_cls(PyTypeObject *cls)	todo	thread-module-functions	awaiting re-review
 Modules/_threadmodule.c	156	162	get_thread_handle_state	get_thread_handle_state(ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
 Modules/_threadmodule.c	165	170	set_thread_handle_state	set_thread_handle_state(ThreadHandle *handle, ThreadHandleState state)	todo	thread-handle-fields	awaiting re-review
 Modules/_threadmodule.c	173	179	ThreadHandle_ident	ThreadHandle_ident(ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
@@ -69,23 +69,23 @@ Modules/_threadmodule.c	1696	1745	_ldict	_ldict(localobject *self, thread_module
 Modules/_threadmodule.c	1748	1778	local_setattro	local_setattro(PyObject *op, PyObject *name, PyObject *v)	todo	thread-local-attribute	awaiting re-review
 Modules/_threadmodule.c	1808	1847	local_getattro	local_getattro(PyObject *op, PyObject *name)	todo	thread-local-attribute	awaiting re-review
 Modules/_threadmodule.c	1852	1878	clear_locals	clear_locals(PyObject *locals_and_key, PyObject *dummyweakref)	todo	thread-local-object	awaiting re-review
-Modules/_threadmodule.c	1883	1892	thread_daemon_threads_allowed	thread_daemon_threads_allowed(PyObject *module, PyObject *Py_UNUSED(ignored))	todo		
+Modules/_threadmodule.c	1883	1892	thread_daemon_threads_allowed	thread_daemon_threads_allowed(PyObject *module, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
 Modules/_threadmodule.c	1902	1932	do_start_new_thread	do_start_new_thread(thread_module_state *state, PyObject *func, PyObject *args, PyObject *kwargs, ThreadHandle *handle, int daemon)	todo		changed-in-3.15:
 Modules/_threadmodule.c	1935	1978	thread_PyThread_start_new_thread	thread_PyThread_start_new_thread(PyObject *module, PyObject *fargs)	todo		
 Modules/_threadmodule.c	2000	2055	thread_PyThread_start_joinable_thread	thread_PyThread_start_joinable_thread(PyObject *module, PyObject *fargs, PyObject *fkwargs)	todo		
-Modules/_threadmodule.c	2072	2076	thread_PyThread_exit_thread	thread_PyThread_exit_thread(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
-Modules/_threadmodule.c	2092	2104	thread_PyThread_interrupt_main	thread_PyThread_interrupt_main(PyObject *self, PyObject *args)	todo		
-Modules/_threadmodule.c	2119	2123	thread_PyThread_allocate_lock	thread_PyThread_allocate_lock(PyObject *module, PyObject *Py_UNUSED(ignored))	todo		changed-in-3.15:
-Modules/_threadmodule.c	2139	2147	thread_get_ident	thread_get_ident(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
-Modules/_threadmodule.c	2163	2167	thread_get_native_id	thread_get_native_id(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
-Modules/_threadmodule.c	2179	2183	thread__count	thread__count(PyObject *self, PyObject *Py_UNUSED(ignored))	todo		
-Modules/_threadmodule.c	2198	2230	thread_stack_size	thread_stack_size(PyObject *self, PyObject *args)	todo		
-Modules/_threadmodule.c	2254	2307	thread_excepthook_file	thread_excepthook_file(PyObject *file, PyObject *exc_type, PyObject *exc_value, PyObject *exc_traceback, PyObject *thread)	todo		
-Modules/_threadmodule.c	2332	2386	thread_excepthook	thread_excepthook(PyObject *module, PyObject *args)	todo		changed-in-3.15:
-Modules/_threadmodule.c	2395	2399	thread__is_main_interpreter	thread__is_main_interpreter(PyObject *module, PyObject *Py_UNUSED(ignored))	todo		
+Modules/_threadmodule.c	2072	2076	thread_PyThread_exit_thread	thread_PyThread_exit_thread(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	2092	2104	thread_PyThread_interrupt_main	thread_PyThread_interrupt_main(PyObject *self, PyObject *args)	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	2119	2123	thread_PyThread_allocate_lock	thread_PyThread_allocate_lock(PyObject *module, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	2139	2147	thread_get_ident	thread_get_ident(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	2163	2167	thread_get_native_id	thread_get_native_id(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	2179	2183	thread__count	thread__count(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	2198	2230	thread_stack_size	thread_stack_size(PyObject *self, PyObject *args)	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	2254	2307	thread_excepthook_file	thread_excepthook_file(PyObject *file, PyObject *exc_type, PyObject *exc_value, PyObject *exc_traceback, PyObject *thread)	todo	thread-excepthook	awaiting re-review
+Modules/_threadmodule.c	2332	2386	thread_excepthook	thread_excepthook(PyObject *module, PyObject *args)	todo	thread-excepthook	awaiting re-review
+Modules/_threadmodule.c	2395	2399	thread__is_main_interpreter	thread__is_main_interpreter(PyObject *module, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
 Modules/_threadmodule.c	2408	2445	thread_shutdown	thread_shutdown(PyObject *self, PyObject *args)	todo		changed-in-3.15:
 Modules/_threadmodule.c	2454	2475	thread__make_thread_handle	thread__make_thread_handle(PyObject *module, PyObject *identobj)	todo		
-Modules/_threadmodule.c	2485	2488	thread__get_main_thread_ident	thread__get_main_thread_ident(PyObject *module, PyObject *Py_UNUSED(ignored))	todo		
+Modules/_threadmodule.c	2485	2488	thread__get_main_thread_ident	thread__get_main_thread_ident(PyObject *module, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
 Modules/_threadmodule.c	2514	2554	_thread__get_name_impl	_thread__get_name_impl(PyObject *module) /*[clinic end generated code: output=20026e7ee3da3dd7 input=35cec676833d04c8]*/	todo		
 Modules/_threadmodule.c	2568	2651	_thread_set_name_impl	_thread_set_name_impl(PyObject *module, PyObject *name_obj) /*[clinic end generated code: output=402b0c68e0c0daed input=7e7acd98261be82f]*/	todo		
 Modules/_threadmodule.c	2703	2818	thread_module_exec	thread_module_exec(PyObject *module)	todo		changed-in-3.15:
