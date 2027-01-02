@@ -20,20 +20,24 @@ theorem chcInit_wrong2 : ¬Law (ChcInitAt kcE) (fun a => chcInit kcE { a with er
 /-- The mapping is set first. -/
 theorem chcInit_wrong3 : ¬Law (ChcInitAt kcE) (fun a => do let _ ← sets a.self "mapping" (dflt a.mapping .none); let _ ← fn (kcE ++ ".__init__") [a.self, dflt a.errors (st "strict")] []; return V.none) := refutedBy chcInit_iff kcI kcW
 theorem chcInit_wrong4 : ¬Law (ChcInitAt kcE) (fun a => andV a.self (chcInit kcE a)) := refutedBy chcInit_iff kcI kcW
-theorem chcStep_wrong1 : ¬Law (ChcStep "codecs.charmap_encode") (fun a => do let e ← rd a.1 "errors"; let m ← rd a.1 "mapping"; let r ← fn "codecs.charmap_encode" [a.2, m, e] []; lift (itemAt r 0)) := refutedBy chcStep_iff (me1, st "ab") kcW
+theorem chcStep_wrong1 : ¬Law (ChcStep "codecs.charmap_encode") (fun a => do let e ← rd a.1 "errors"; let m ← rd a.1 "mapping"; let r ← fn "codecs.charmap_encode" [a.2.1, m, e] []; lift (itemAt r 0)) := refutedBy chcStep_iff (me1, st "ab", none) kcW
 /-- The pair is the answer. -/
-theorem chcStep_wrong2 : ¬Law (ChcStep "codecs.charmap_encode") (fun a => do let e ← rd a.1 "errors"; let m ← rd a.1 "mapping"; fn "codecs.charmap_encode" [a.2, e, m] []) := refutedBy chcStep_iff (me1, st "ab") kcW
-theorem chcStep_wrong3 : ¬Law (ChcStep "codecs.charmap_encode") (fun a => do let m ← rd a.1 "mapping"; let r ← fn "codecs.charmap_encode" [a.2, st "strict", m] []; lift (itemAt r 0)) := refutedBy chcStep_iff (me1, st "ab") (kcW "ignore")
-theorem chcStep_wrong4 : ¬Law (ChcStep "codecs.charmap_encode") (fun a => do let e ← rd a.1 "errors"; let m ← rd a.1 "mapping"; let r ← fn "codecs.charmap_encode" [a.2, e, m] []; lift (itemAt r 1)) := refutedBy chcStep_iff (me1, st "ab") kcW
+theorem chcStep_wrong2 : ¬Law (ChcStep "codecs.charmap_encode") (fun a => do let e ← rd a.1 "errors"; let m ← rd a.1 "mapping"; fn "codecs.charmap_encode" [a.2.1, e, m] []) := refutedBy chcStep_iff (me1, st "ab", none) kcW
+theorem chcStep_wrong3 : ¬Law (ChcStep "codecs.charmap_encode") (fun a => do let m ← rd a.1 "mapping"; let r ← fn "codecs.charmap_encode" [a.2.1, st "strict", m] []; lift (itemAt r 0)) := refutedBy chcStep_iff (me1, st "ab", none) (kcW "ignore")
+theorem chcStep_wrong4 : ¬Law (ChcStep "codecs.charmap_encode") (fun a => do let e ← rd a.1 "errors"; let m ← rd a.1 "mapping"; let r ← fn "codecs.charmap_encode" [a.2.1, e, m] []; lift (itemAt r 1)) := refutedBy chcStep_iff (me1, st "ab", none) kcW
+/-- Nothing is done until final is true. -/
+theorem chcStep_wrong5 : ¬Law (ChcStep "codecs.charmap_encode") (fun a => if a.2.2 = none then return bz "" else chcStep "codecs.charmap_encode" a) := refutedBy chcStep_iff (me1, st "ab", none) kcW
 theorem chcStream_wrong1 : ¬Law (ChcStream "Codec.encode") (fun a => chcStream "Codec.encode" (a.1, a.2.1, none)) := refutedBy chcStream_iff (me1, st "ab", some (st "ignore")) kcW
 theorem chcStream_wrong2 : ¬Law (ChcStream "Codec.encode") (fun a => do let r ← chcStream "Codec.encode" a; lift (itemAt r 0)) := refutedBy chcStream_iff (me1, st "ab", none) kcW
 /-- The errors of self are taken. -/
 theorem chcStream_wrong3 : ¬Law (ChcStream "Codec.encode") (fun a => do let e ← rd a.1 "errors"; chcStream "Codec.encode" (a.1, a.2.1, some e)) := refutedBy chcStream_iff (me1, st "ab", none) (kcW "ignore")
 /-- There is no assert. -/
-theorem chcWhole_wrong1 : ¬Law (ChcWhole "binascii.b2a_hex") (fun a => do let _ ← rd a.1 "errors"; fn "binascii.b2a_hex" [a.2] []) := refutedBy chcWhole_iff (me1, bz "ab") (kcW "ignore")
-theorem chcWhole_wrong2 : ¬Law (ChcWhole "binascii.b2a_hex") (fun a => do let e ← rd a.1 "errors"; zcoCode "binascii.b2a_hex" (a.2, some e)) := refutedBy chcWhole_iff (me1, bz "ab") kcW
+theorem chcWhole_wrong1 : ¬Law (ChcWhole "binascii.b2a_hex") (fun a => do let _ ← rd a.1 "errors"; fn "binascii.b2a_hex" [a.2.1] []) := refutedBy chcWhole_iff (me1, bz "ab", none) (kcW "ignore")
+theorem chcWhole_wrong2 : ¬Law (ChcWhole "binascii.b2a_hex") (fun a => do let e ← rd a.1 "errors"; zcoCode "binascii.b2a_hex" (a.2.1, some e)) := refutedBy chcWhole_iff (me1, bz "ab", none) kcW
 /-- The assert comes behind the work. -/
-theorem chcWhole_wrong3 : ¬Law (ChcWhole "binascii.b2a_hex") (fun a => do let e ← rd a.1 "errors"; let r ← fn "binascii.b2a_hex" [a.2] []; let _ ← zcoStrict e; return r) := refutedBy chcWhole_iff (me1, bz "ab") (kcW "ignore")
+theorem chcWhole_wrong3 : ¬Law (ChcWhole "binascii.b2a_hex") (fun a => do let e ← rd a.1 "errors"; let r ← fn "binascii.b2a_hex" [a.2.1] []; let _ ← zcoStrict e; return r) := refutedBy chcWhole_iff (me1, bz "ab", none) (kcW "ignore")
+/-- final is looked at, and given on. -/
+theorem chcWhole_wrong4 : ¬Law (ChcWhole "binascii.b2a_hex") (fun a => do let e ← rd a.1 "errors"; let _ ← zcoStrict e; fn "binascii.b2a_hex" [a.2.1, dflt a.2.2 (.bool false)] []) := refutedBy chcWhole_iff (me1, bz "ab", some (.bool true)) kcW
 /-- Without quotetabs=True -/
 theorem chqCode_wrong1 : ¬Law (ChqCode true) (fun a => do let _ ← zcoStrict (dflt a.2 (st "strict")); let f ← fn "BytesIO" [a.1] []; let g ← fn "BytesIO" [] []; let _ ← fn "quopri.encode" [f, g] []; let r ← me g "getvalue" [] []; let n ← lift (lenZ a.1); return V.list [r, .int n]) := refutedBy chqCode_iff (bz "ab", none) kcW
 /-- The number is that of the answer. -/
@@ -43,9 +47,11 @@ theorem chqCode_wrong4 : ¬Law (ChqCode true) (chqCode false) := refutedBy chqCo
 theorem chqMethod_wrong1 : ¬Law (ChqMethod true) (fun a => chqMethod true (a.1, a.2.1, none)) := refutedBy chqMethod_iff (me1, bz "ab", some (st "ignore")) kcW
 theorem chqMethod_wrong2 : ¬Law (ChqMethod true) (chqMethod false) := refutedBy chqMethod_iff (me1, bz "ab", none) kcW
 theorem chqMethod_wrong3 : ¬Law (ChqMethod true) (fun a => do let r ← chqMethod true a; lift (itemAt r 0)) := refutedBy chqMethod_iff (me1, bz "ab", none) kcW
-theorem chqWhole_wrong1 : ¬Law (ChqWhole true) (fun a => do let e ← rd a.1 "errors"; chqCode true (a.2, some e)) := refutedBy chqWhole_iff (me1, bz "ab") kcW
-theorem chqWhole_wrong2 : ¬Law (ChqWhole true) (fun a => do let r ← chqCode true (a.2, none); lift (itemAt r 0)) := refutedBy chqWhole_iff (me1, bz "ab") (kcW "ignore")
-theorem chqWhole_wrong3 : ¬Law (ChqWhole true) (chqWhole false) := refutedBy chqWhole_iff (me1, bz "ab") kcW
+theorem chqWhole_wrong1 : ¬Law (ChqWhole true) (fun a => do let e ← rd a.1 "errors"; chqCode true (a.2.1, some e)) := refutedBy chqWhole_iff (me1, bz "ab", none) kcW
+theorem chqWhole_wrong2 : ¬Law (ChqWhole true) (fun a => do let r ← chqCode true (a.2.1, none); lift (itemAt r 0)) := refutedBy chqWhole_iff (me1, bz "ab", none) (kcW "ignore")
+theorem chqWhole_wrong3 : ¬Law (ChqWhole true) (chqWhole false) := refutedBy chqWhole_iff (me1, bz "ab", none) kcW
+/-- Nothing is done until final is true. -/
+theorem chqWhole_wrong4 : ¬Law (ChqWhole true) (fun a => if a.2.2 = none then return bz "" else chqWhole true a) := refutedBy chqWhole_iff (me1, bz "ab", none) kcW
 /-- Nothing is done. -/
 theorem rotCode_wrong1 : ¬RotCode (fun s i e => match i with | .text t => .ok (t, t.length) | i => rotCode s i e) := fun l => absurd ((l Unit Unit () none).1 [97]) (by decide +kernel)
 /-- Behind Z comes no A. -/

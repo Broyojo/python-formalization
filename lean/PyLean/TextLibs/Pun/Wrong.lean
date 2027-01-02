@@ -82,9 +82,13 @@ theorem punycodeDecode_wrong3 : ¬Law DecodeAt fun a => punycodeDecode a.1 (if a
 /-- A text with other characters than ASCII is taken by its numbers. -/
 theorem punycodeDecode_wrong4 : ¬Law DecodeAt fun a => match a.1 with | .str t => decodeB t a.2 | i => punycodeDecode i a.2 := wrong punycodeDecode_law (.str [252], cs "strict") (by decide)
 /-- An mmap is taken for bytes. -/
-theorem punycodeDecode_wrong5 : ¬Law DecodeAt fun a => match a.1 with | .mmap (some b) => punycodeDecode (.bytes b) a.2 | i => punycodeDecode i a.2 := wrong punycodeDecode_law (.mmap (some (cs "tda")), cs "strict") (by decide)
+theorem punycodeDecode_wrong5 : ¬Law DecodeAt fun a => match a.1 with | .mmap (some (b, _)) => punycodeDecode (.bytes b) a.2 | i => punycodeDecode i a.2 := wrong punycodeDecode_law (.mmap (some (cs "tda", 0)), cs "strict") (by decide)
 /-- An mmap has no rfind(). -/
-theorem punycodeDecode_wrong6 : ¬Law DecodeAt fun a => match a.1 with | .mmap (some _) => punycodeDecode (.other (cs "mmap.mmap")) a.2 | i => punycodeDecode i a.2 := wrong punycodeDecode_law (.mmap (some (cs "bcher-kva")), cs "strict") (by decide)
+theorem punycodeDecode_wrong6 : ¬Law DecodeAt fun a => match a.1 with | .mmap (some _) => punycodeDecode (.other (cs "mmap.mmap")) a.2 | i => punycodeDecode i a.2 := wrong punycodeDecode_law (.mmap (some (cs "bcher-kva", 0)), cs "strict") (by decide)
+/-- The position of an mmap is not looked at. -/
+theorem punycodeDecode_wrong8 : ¬Law DecodeAt fun a => match a.1 with | .mmap (some (b, _)) => punycodeDecode (.mmap (some (b, 0))) a.2 | i => punycodeDecode i a.2 := wrong punycodeDecode_law (.mmap (some (cs "bcher-kva", 9)), cs "strict") (by decide)
+/-- Only what is behind the position of an mmap is decoded. -/
+theorem punycodeDecode_wrong9 : ¬Law DecodeAt fun a => match a.1 with | .mmap (some (b, p)) => punycodeDecode (.mmap (some (b.drop p, 0))) a.2 | i => punycodeDecode i a.2 := wrong punycodeDecode_law (.mmap (some (cs "bcher-kva", 2)), cs "strict") (by decide)
 /-- An array is taken for bytes. -/
 theorem punycodeDecode_wrong7 : ¬Law DecodeAt fun a => match a.1 with | .array b _ => punycodeDecode (.bytes b) a.2 | i => punycodeDecode i a.2 := wrong punycodeDecode_law (.array (cs "tda") 3, cs "strict") (by decide)
 theorem codecEncode_wrong1 : ¬Law CodecEncodeAt fun i => (codecEncode i).map fun p => (p.1, p.1.length) := wrong codecEncode_law (.str buch) (by decide)
@@ -99,7 +103,9 @@ theorem codecDecode_wrong3 : ¬Law CodecDecodeAt fun a => match codecDecode a.1 
 /-- errors is looked at behind the decoding. -/
 theorem codecDecode_wrong4 : ¬Law CodecDecodeAt fun a => match a.1 with | .other _ => codecDecode a.1 none | i => codecDecode i a.2 := wrong codecDecode_law (.other (cs "int"), some (.str (cs "x"))) (by decide)
 /-- An mmap is taken for bytes by the codec. -/
-theorem codecDecode_wrong5 : ¬Law CodecDecodeAt fun a => match a.1 with | .mmap (some b) => codecDecode (.bytes b) a.2 | i => codecDecode i a.2 := wrong codecDecode_law (.mmap (some (cs "tda")), none) (by decide)
+theorem codecDecode_wrong5 : ¬Law CodecDecodeAt fun a => match a.1 with | .mmap (some (b, _)) => codecDecode (.bytes b) a.2 | i => codecDecode i a.2 := wrong codecDecode_law (.mmap (some (cs "tda", 0)), none) (by decide)
+/-- The codec takes an mmap from its beginning. -/
+theorem codecDecode_wrong6 : ¬Law CodecDecodeAt fun a => match a.1 with | .mmap (some (b, _)) => codecDecode (.mmap (some (b, 0))) a.2 | i => codecDecode i a.2 := wrong codecDecode_law (.mmap (some (cs "bcher-kva", 9)), none) (by decide)
 theorem incEncode_wrong1 : ¬Law (IncEncodeAt (σ := Nat)) fun a => (.ok [], a.1) := wrong incEncode_law (0, .str buch, none) (by decide)
 theorem incEncode_wrong2 : ¬Law (IncEncodeAt (σ := Nat)) fun a => (punycodeEncode a.2.1, a.1 + 1) := wrong incEncode_law (0, .str [], none) (by decide)
 /-- Nothing comes until final is true. -/
@@ -107,6 +113,8 @@ theorem incEncode_wrong3 : ¬Law (IncEncodeAt (σ := Nat)) fun a => if a.2.2 = n
 theorem incDecode_wrong1 : ¬Law IncDecodeAt fun a => incDecode (.str (cs "strict")) a.2.1 a.2.2 := wrong incDecode_law (.str (cs "ignore"), .bytes (cs "!"), none) (by decide)
 theorem incDecode_wrong2 : ¬Law IncDecodeAt fun a => (match a.1 with | .str t => punycodeDecode a.2.1 t | .other _ => punycodeDecode a.2.1 (cs "strict"), a.1) := wrong incDecode_law (.other (cs "None"), .bytes [], none) (by decide)
 theorem incDecode_wrong3 : ¬Law IncDecodeAt fun a => if a.2.2 = none then (.ok [], a.1) else incDecode a.1 a.2.1 a.2.2 := wrong incDecode_law (.str (cs "strict"), .bytes (cs "a-"), none) (by decide)
+/-- The position of an mmap is not looked at. -/
+theorem incDecode_wrong4 : ¬Law IncDecodeAt fun a => match a.2.1 with | .mmap (some (b, _)) => incDecode a.1 (.mmap (some (b, 0))) a.2.2 | i => incDecode a.1 i a.2.2 := wrong incDecode_law (.str (cs "strict"), .mmap (some (cs "bcher-kva", 9)), none) (by decide)
 
 /-! ### What the decoder raises -/
 /-- The decoder refuses bytes that are no Punycode with a UnicodeError, for each of the three errors. -/

@@ -191,6 +191,8 @@ def gen_case(rng):
         c["rawn"] = None if rng.random() < .3 else {"k": rng.choice(["text", "strsub"]), "v": [rng.choice([10, 13, 92, 32, 97, 110, 0]) if rng.random() < .97 else rng.choice([0xe9, 0x20ac, 0x1f600, 0xd800, 255]) for _ in range(rng.randrange(8))]} if rng.random() < .9 else {"k": rng.choice(["none", "int", "bytes", "bav", "path", "long", "list", "float"])}
         c["rawm"] = None if rng.random() < .3 else {"k": "intv", "v": rng.choice([0, 1, 7, 8, 0o644, 0o777, 512, 513, -1, -512, 10 ** 30, -(2 ** 70) + 5, rng.randrange(2000)])} if rng.random() < .9 else {"k": rng.choice(["none", "float", "str", "long", "ienum", "boolv", "list", "bytes"])}
         c["filename"], c["mode"] = c["rawn"] and see_name(c["rawn"]), c["rawm"] and see_mode(c["rawm"])
+    if fn.startswith("inc"):
+        c["final"] = rng.choice([None, True, False, "nobool"])
     c["input"] = see_input(c["raw"])
     return c
 
@@ -201,7 +203,7 @@ def run_python(c):
         return run_norm(c)
     if "op" in c:
         r = common.py_result(lambda: ROT[c["op"]](None, build(c["raw"]), *c["more"]))
-        text = lambda t: [*map(ord, t)]
+        text = lambda t: [type(t) is str and ord(x) for x in t]
         return {"ok": [text(r["ok"][0]), r["ok"][1]] if fn == "rotCode" else text(r["ok"])} if "ok" in r else r
     i = build(c["raw"])
     k = {n: build(c[r]) for n, r in (("errors", "rawe"), ("filename", "rawn"), ("mode", "rawm")) if c.get(r) is not None}
@@ -214,7 +216,7 @@ def run_python(c):
     if "errors" not in k:
         del o.errors
     before = {n: id(v) for n, v in vars(o).items()}
-    r = common.py_result(lambda: list(getattr(o, fn[3:].lower())(i, *[[], [True], [NoBool()]][len(c["cls"]) % 3])))
+    r = common.py_result(lambda: list(getattr(o, fn[3:].lower())(i, *([] if c["final"] is None else [NoBool() if c["final"] == "nobool" else c["final"]]))))
     assert before == {n: id(v) for n, v in vars(o).items()}
     return r
 

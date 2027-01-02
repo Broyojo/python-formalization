@@ -22,9 +22,9 @@ def chcInit (c : String) (a : ChcInit) : L V := do let e := dflt a.errors (st "s
 def ChcInitAt (c : String) (a : ChcInit) (w : World) (s : S) (y : R V) : Prop := ∀ e, Arg a.errors (st "strict") e → ∀ m, Arg a.mapping .none m → On (w.ask (c ++ ".__init__") (a.self :: (a.stream ++ [e])) s []) y fun _ s => Put a.self "mapping" m w s y fun s => y = (.ok (V.none), s)
 theorem chcInit_iff {c a w s y} : ChcInitAt c a w s y ↔ Gives (chcInit c a) w s y := by
   unfold ChcInitAt chcInit; exact (one_iff fun _ => arg_iff).trans ((one_iff fun _ => arg_iff).trans (step_iff (fun _ h => on_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => gives_pure))
-/-- encode(self, input, final=False) (:29-30) and decode() (:37-38): f(input, self.errors, self.mapping)[0] -/
-def chcStep (f : String) (a : V × V) : L V := do let e ← rd a.1 "errors"; let m ← rd a.1 "mapping"; let r ← fn f [a.2, e, m] []; lift (itemAt r 0) >>= fun x => return x
-def ChcStep (f : String) (a : V × V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "errors" w s y fun e s => ReadP a.1 "mapping" w s y fun m s => On (w.ask f [a.2, e, m] s []) y fun r s => ItemAt r 0 w s y fun x s => y = (.ok (x), s)
+/-- encode(self, input, final=False) (:29-30) and decode() (:37-38): f(input, self.errors, self.mapping)[0]; a is self, input and final, here and in the other incremental methods. -/
+def chcStep (f : String) (a : V × V × Option V) : L V := do let e ← rd a.1 "errors"; let m ← rd a.1 "mapping"; let r ← fn f [a.2.1, e, m] []; lift (itemAt r 0) >>= fun x => return x
+def ChcStep (f : String) (a : V × V × Option V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "errors" w s y fun e s => ReadP a.1 "mapping" w s y fun m s => On (w.ask f [a.2.1, e, m] s []) y fun r s => ItemAt r 0 w s y fun x s => y = (.ok (x), s)
 theorem chcStep_iff {f a w s y} : ChcStep f a w s y ↔ Gives (chcStep f a) w s y := by
   unfold ChcStep chcStep; exact step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => on_iff h) fun _ _ => step_iff (fun _ h => itemAt_iff h) fun _ _ => gives_pure
 /-- StreamWriter.encode(self, input, errors='strict') (:46-47) and StreamReader.decode() (:55-56); f is Codec.encode or Codec.decode, which are the functions of codecs. -/
@@ -36,8 +36,8 @@ theorem chcStream_iff {f a w s y} : ChcStream f a w s y ↔ Gives (chcStream f a
 /-! ### hex_codec.py and base64_codec.py: the two functions and the methods of Codec are zcoCode and zcoMethod of Zco/Model.lean. -/
 
 /-- IncrementalEncoder.encode(self, input, final=False) (hex_codec.py:28-30) and decode() (:33-35) -/
-def chcWhole (f : String) (a : V × V) : L V := do let e ← rd a.1 "errors"; let _ ← zcoStrict e; fn f [a.2] [] >>= fun r => return r
-def ChcWhole (f : String) (a : V × V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "errors" w s y fun e s => Behind (ZcoStrict e w s) y fun _ s => On (w.ask f [a.2] s []) y fun r s => y = (.ok (r), s)
+def chcWhole (f : String) (a : V × V × Option V) : L V := do let e ← rd a.1 "errors"; let _ ← zcoStrict e; fn f [a.2.1] [] >>= fun r => return r
+def ChcWhole (f : String) (a : V × V × Option V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "errors" w s y fun e s => Behind (ZcoStrict e w s) y fun _ s => On (w.ask f [a.2.1] s []) y fun r s => y = (.ok (r), s)
 theorem chcWhole_iff {f a w s y} : ChcWhole f a w s y ↔ Gives (chcWhole f a) w s y := by
   unfold ChcWhole chcWhole; exact step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => zcoStrict_iff) fun _ _ => step_iff (fun _ h => on_iff h) fun _ _ => gives_pure
 
@@ -57,8 +57,8 @@ def ChqMethod (enc : Bool) (a : V × V × Option V) (w : World) (s : S) (y : R V
 theorem chqMethod_iff {enc a w s y} : ChqMethod enc a w s y ↔ Gives (chqMethod enc a) w s y := by
   unfold ChqMethod chqMethod; exact (one_iff fun _ => arg_iff).trans (behind_iff (fun _ => chqCode_iff) fun _ _ => gives_pure)
 /-- IncrementalEncoder.encode(self, input, final=False) (:31-32) and IncrementalDecoder.decode() (:35-36) -/
-def chqWhole (enc : Bool) (a : V × V) : L V := do let e ← rd a.1 "errors"; let r ← chqCode enc (a.2, some e); lift (itemAt r 0) >>= fun x => return x
-def ChqWhole (enc : Bool) (a : V × V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "errors" w s y fun e s => Behind (ChqCode enc (a.2, some e) w s) y fun r s => ItemAt r 0 w s y fun x s => y = (.ok (x), s)
+def chqWhole (enc : Bool) (a : V × V × Option V) : L V := do let e ← rd a.1 "errors"; let r ← chqCode enc (a.2.1, some e); lift (itemAt r 0) >>= fun x => return x
+def ChqWhole (enc : Bool) (a : V × V × Option V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "errors" w s y fun e s => Behind (ChqCode enc (a.2.1, some e) w s) y fun r s => ItemAt r 0 w s y fun x s => y = (.ok (x), s)
 theorem chqWhole_iff {enc a w s y} : ChqWhole enc a w s y ↔ Gives (chqWhole enc a) w s y := by
   unfold ChqWhole chqWhole; exact step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => chqCode_iff) fun _ _ => step_iff (fun _ h => itemAt_iff h) fun _ _ => gives_pure
 

@@ -3,6 +3,6 @@ Lib/encodings/uu_codec.py	16	35	uu_encode	uu_encode(input, errors='strict', file
 Lib/encodings/uu_codec.py	37	68	uu_decode	uu_decode(input, errors='strict')	modelled	charset-uu-codec	
 Lib/encodings/uu_codec.py	71	72	Codec.encode	encode(self, input, errors='strict')	modelled	charset-uu-codec	
 Lib/encodings/uu_codec.py	74	75	Codec.decode	decode(self, input, errors='strict')	modelled	charset-uu-codec	
-Lib/encodings/uu_codec.py	78	79	IncrementalEncoder.encode	encode(self, input, final=False)	modelled	charset-uu-codec	
-Lib/encodings/uu_codec.py	82	83	IncrementalDecoder.decode	decode(self, input, final=False)	modelled	charset-uu-codec	
+Lib/encodings/uu_codec.py	78	79	IncrementalEncoder.encode	encode(self, input, final=False)	todo	charset-uu-codec	awaiting re-review: final is an argument of the mirror and of the law
+Lib/encodings/uu_codec.py	82	83	IncrementalDecoder.decode	decode(self, input, final=False)	todo	charset-uu-codec	awaiting re-review: final is an argument of the mirror and of the law
 Lib/encodings/uu_codec.py	93	103	getregentry	getregentry()	modelled	charset-uu-codec	

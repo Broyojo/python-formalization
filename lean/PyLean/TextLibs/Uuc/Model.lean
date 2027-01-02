@@ -126,9 +126,9 @@ def codecEncode (input : In) (errors : Option Err) : Py (Bytes × Nat) := uuEnco
 /-- Codec.decode(self, input, errors='strict') (:74-75) -/
 def codecDecode (input : In) (errors : Option Err) : Py (Bytes × Nat) := uuDecode input (some (errors.getD (.text (lit "strict"))))
 /-- IncrementalEncoder.encode(self, input, final=False) (:78-79) -/
-def incEncode (self : Inc) (input : In) : Py Bytes := self.read.bind fun e => (uuEncode input (some e) none none).bind fun r => .ok r.1
+def incEncode {φ : Type} (self : Inc) (input : In) (_final : Option φ) : Py Bytes := self.read.bind fun e => (uuEncode input (some e) none none).bind fun r => .ok r.1
 /-- IncrementalDecoder.decode(self, input, final=False) (:82-83) -/
-def incDecode (self : Inc) (input : In) : Py Bytes := self.read.bind fun e => (uuDecode input (some e)).bind fun r => .ok r.1
+def incDecode {φ : Type} (self : Inc) (input : In) (_final : Option φ) : Py Bytes := self.read.bind fun e => (uuDecode input (some e)).bind fun r => .ok r.1
 
 /-! ### The laws -/
 
@@ -428,8 +428,8 @@ theorem first_iff {self : Inc} {A} {f : Option Err → Py (Bytes × Nat)} {y} (h
     · intro l
       refine ⟨(fun g => nomatch g), fun e' g r t => ?_⟩
       cases g; rw [(h _ _).1 t]; exact k.2 l
-theorem incEncode_iff {self i y} (q : In.Fine i) : FirstOf self (fun e r => EncodeAt i e none none r) y ↔ y = incEncode self i := first_iff (f := fun e => uuEncode i e none none) fun _ _ => encode_iff q
-theorem incDecode_iff {self i y} : FirstOf self (fun e r => DecodeAt i e r) y ↔ y = incDecode self i := first_iff (f := fun e => uuDecode i e) fun _ _ => decode_iff
+theorem incEncode_iff {φ : Type} {n : Option φ} {self i y} (q : In.Fine i) : FirstOf self (fun e r => EncodeAt i e none none r) y ↔ y = incEncode self i n := first_iff (f := fun e => uuEncode i e none none) fun _ _ => encode_iff q
+theorem incDecode_iff {φ : Type} {n : Option φ} {self i y} : FirstOf self (fun e r => DecodeAt i e r) y ↔ y = incDecode self i n := first_iff (f := fun e => uuDecode i e) fun _ _ => decode_iff
 
 /-! ### What the entry says -/
 
@@ -437,12 +437,12 @@ def EncodeLaw (f : In → Option Err → Option Fname → Option Mode → Py (By
 def DecodeLaw (f : In → Option Err → Py (Bytes × Nat)) : Prop := ∀ i e, DecodeAt i e (f i e)
 /-- The method has the name <data> and the mode 0o666. -/
 def CodecEncodeLaw (f : In → Option Err → Py (Bytes × Nat)) : Prop := ∀ i e, i.Fine → EncodeAt i e none none (f i e)
-def IncEncodeLaw (f : Inc → In → Py Bytes) : Prop := ∀ s i, i.Fine → FirstOf s (fun e r => EncodeAt i e none none r) (f s i)
-def IncDecodeLaw (f : Inc → In → Py Bytes) : Prop := ∀ s i, FirstOf s (fun e r => DecodeAt i e r) (f s i)
+def IncEncodeLaw (f : {φ : Type} → Inc → In → Option φ → Py Bytes) : Prop := ∀ (φ : Type) s i (n : Option φ), i.Fine → FirstOf s (fun e r => EncodeAt i e none none r) (f s i n)
+def IncDecodeLaw (f : {φ : Type} → Inc → In → Option φ → Py Bytes) : Prop := ∀ (φ : Type) s i (n : Option φ), FirstOf s (fun e r => DecodeAt i e r) (f s i n)
 def UuFile : Prop := EncodeLaw uuEncode ∧ DecodeLaw uuDecode ∧ CodecEncodeLaw codecEncode ∧ DecodeLaw codecDecode ∧ IncEncodeLaw incEncode ∧ IncDecodeLaw incDecode
 theorem uuFile : UuFile := ⟨fun _ _ _ _ q => (encode_iff q).2 rfl, fun _ _ => decode_iff.2 rfl,
   fun _ e q => (encode_iff q).2 (by cases e <;> rfl), fun _ e => decode_iff.2 (by cases e <;> rfl),
-  fun _ _ q => (incEncode_iff q).2 rfl, fun _ _ => incDecode_iff.2 rfl⟩
+  fun _ _ _ _ q => (incEncode_iff q).2 rfl, fun _ _ _ _ => incDecode_iff.2 rfl⟩
 
 /-! ### Wrong functions -/
 
@@ -474,12 +474,16 @@ theorem uuDecode_wrong5 : ¬DecodeLaw (fun i e => if i = .none then .error (.typ
 theorem codecEncode_wrong1 : ¬CodecEncodeLaw (fun i e => uuEncode i e (some (.text [])) none) := fun l => absurd ((encode_iff ab_fine).1 (l ab none ab_fine)) (by decide +kernel)
 theorem codecEncode_wrong2 : ¬CodecEncodeLaw (fun i e => uuEncode i e none (some (.int 0o644))) := fun l => absurd ((encode_iff ab_fine).1 (l ab none ab_fine)) (by decide +kernel)
 theorem codecEncode_wrong3 : ¬CodecEncodeLaw (fun i _ => codecEncode i none) := fun l => absurd ((encode_iff ab_fine).1 (l ab (some (.text [])) ab_fine)) (by decide +kernel)
-theorem incEncode_wrong1 : ¬IncEncodeLaw (fun _ i => incEncode ⟨"", some (.text (lit "strict"))⟩ i) := fun l => absurd ((incEncode_iff ab_fine).1 (l ⟨"", some (.text [])⟩ ab ab_fine)) (by decide +kernel)
-theorem incEncode_wrong2 : ¬IncEncodeLaw (fun s i => incEncode { s with errors := some (s.errors.getD (.text (lit "strict"))) } i) := fun l => absurd ((incEncode_iff ab_fine).1 (l ⟨"", none⟩ ab ab_fine)) (by decide +kernel)
+theorem incEncode_wrong1 : ¬IncEncodeLaw (fun _ i n => incEncode ⟨"", some (.text (lit "strict"))⟩ i n) := fun l => absurd ((incEncode_iff (n := (none : Option Unit)) ab_fine).1 (l Unit ⟨"", some (.text [])⟩ ab none ab_fine)) (by decide +kernel)
+theorem incEncode_wrong2 : ¬IncEncodeLaw (fun s i n => incEncode { s with errors := some (s.errors.getD (.text (lit "strict"))) } i n) := fun l => absurd ((incEncode_iff (n := (none : Option Unit)) ab_fine).1 (l Unit ⟨"", none⟩ ab none ab_fine)) (by decide +kernel)
 /-- Without the length, which None has not -/
-theorem incEncode_wrong3 : ¬IncEncodeLaw (fun s i => match i with | .buffer b _ => incEncode s (.buffer b (.ok 0)) | _ => incEncode s i) := fun l => absurd ((incEncode_iff none_fine).1 (l ⟨"", some (.text (lit "strict"))⟩ .none none_fine)) (by decide +kernel)
-theorem incDecode_wrong1 : ¬IncDecodeLaw (fun _ i => incDecode ⟨"", some (.text (lit "strict"))⟩ i) := fun l => absurd (incDecode_iff.1 (l ⟨"", some (.text [])⟩ (sent ""))) (by decide +kernel)
-theorem incDecode_wrong2 : ¬IncDecodeLaw (fun s i => incDecode { s with errors := some (s.errors.getD (.text (lit "strict"))) } i) := fun l => absurd (incDecode_iff.1 (l ⟨"", none⟩ (sent ""))) (by decide +kernel)
-theorem incDecode_wrong3 : ¬IncDecodeLaw (fun s i => match i with | .buffer b _ => incDecode s (.buffer b (.ok 0)) | _ => incDecode s i) := fun l => absurd (incDecode_iff.1 (l ⟨"", some (.text (lit "strict"))⟩ (.buffer (lit "begin\nend\n") (.error (.typeError "no"))))) (by decide +kernel)
+theorem incEncode_wrong3 : ¬IncEncodeLaw (fun s i n => match i with | .buffer b _ => incEncode s (.buffer b (.ok 0)) n | _ => incEncode s i n) := fun l => absurd ((incEncode_iff (n := (none : Option Unit)) none_fine).1 (l Unit ⟨"", some (.text (lit "strict"))⟩ .none none none_fine)) (by decide +kernel)
+/-- Nothing is done until final is given. -/
+theorem incEncode_wrong4 : ¬IncEncodeLaw (fun s i n => if n.isNone then .ok [] else incEncode s i n) := fun l => absurd ((incEncode_iff (n := (none : Option Unit)) ab_fine).1 (l Unit ⟨"", some (.text (lit "strict"))⟩ ab none ab_fine)) (by decide +kernel)
+theorem incDecode_wrong1 : ¬IncDecodeLaw (fun _ i n => incDecode ⟨"", some (.text (lit "strict"))⟩ i n) := fun l => absurd ((incDecode_iff (n := (none : Option Unit))).1 (l Unit ⟨"", some (.text [])⟩ (sent "") none)) (by decide +kernel)
+theorem incDecode_wrong2 : ¬IncDecodeLaw (fun s i n => incDecode { s with errors := some (s.errors.getD (.text (lit "strict"))) } i n) := fun l => absurd ((incDecode_iff (n := (none : Option Unit))).1 (l Unit ⟨"", none⟩ (sent "") none)) (by decide +kernel)
+theorem incDecode_wrong3 : ¬IncDecodeLaw (fun s i n => match i with | .buffer b _ => incDecode s (.buffer b (.ok 0)) n | _ => incDecode s i n) := fun l => absurd ((incDecode_iff (n := (none : Option Unit))).1 (l Unit ⟨"", some (.text (lit "strict"))⟩ (.buffer (lit "begin\nend\n") (.error (.typeError "no"))) none)) (by decide +kernel)
+/-- Nothing is done until final is given. -/
+theorem incDecode_wrong4 : ¬IncDecodeLaw (fun s i n => if n.isNone then .ok [] else incDecode s i n) := fun l => absurd ((incDecode_iff (n := (none : Option Unit))).1 (l Unit ⟨"", none⟩ (sent "") none)) (by decide +kernel)
 
 end PyLean.TextLibs.Uuc

@@ -10,9 +10,9 @@ Lib/encodings/punycode.py	106	115	generate_integers	generate_integers(baselen, d
 Lib/encodings/punycode.py	117	123	punycode_encode	punycode_encode(text)	modelled	punycode-encode	
 Lib/encodings/punycode.py	127	155	decode_generalized_number	decode_generalized_number(extended, extpos, bias, errors)	modelled	punycode-read	
 Lib/encodings/punycode.py	158	186	insertion_sort	insertion_sort(base, extended, errors)	modelled	punycode-read	
-Lib/encodings/punycode.py	188	210	punycode_decode	punycode_decode(text, errors)	todo		withdrawn: The law and the English say that an mmap with a "-" is decoded like its bytes, but mmap.rfind() begins at the current position of the map: after m = mmap.mmap(-1, 9); m.write(b"bcher-kva") the call is an AttributeError 'mmap.mmap' object has no attribute 'upper' and not the text.; entries were punycode-decode
+Lib/encodings/punycode.py	188	210	punycode_decode	punycode_decode(text, errors)	todo	punycode-decode	awaiting re-review: the position of an mmap is in the model and in the law
 Lib/encodings/punycode.py	216	218	Codec.encode	encode(self, input, errors='strict')	modelled	punycode-encode	
-Lib/encodings/punycode.py	220	224	Codec.decode	decode(self, input, errors='strict')	todo		withdrawn: The law and the English say that an mmap with a "-" is decoded like its bytes, but mmap.rfind() begins at the current position of the map: after m = mmap.mmap(-1, 9); m.write(b"bcher-kva") the call is an AttributeError 'mmap.mmap' object has no attribute 'upper' and not the text.; entries were punycode-decode
+Lib/encodings/punycode.py	220	224	Codec.decode	decode(self, input, errors='strict')	todo	punycode-decode	awaiting re-review: the position of an mmap is in the model and in the law
 Lib/encodings/punycode.py	227	228	IncrementalEncoder.encode	encode(self, input, final=False)	modelled	punycode-encode	
-Lib/encodings/punycode.py	231	234	IncrementalDecoder.decode	decode(self, input, final=False)	todo		withdrawn: The law and the English say that an mmap with a "-" is decoded like its bytes, but mmap.rfind() begins at the current position of the map: after m = mmap.mmap(-1, 9); m.write(b"bcher-kva") the call is an AttributeError 'mmap.mmap' object has no attribute 'upper' and not the text.; entries were punycode-decode
+Lib/encodings/punycode.py	231	234	IncrementalDecoder.decode	decode(self, input, final=False)	todo	punycode-decode	awaiting re-review: the position of an mmap is in the model and in the law
 Lib/encodings/punycode.py	244	253	getregentry	getregentry()	modelled	punycode-entry	

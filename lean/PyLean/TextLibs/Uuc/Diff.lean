@@ -55,13 +55,14 @@ def run (fn : String) (j : Json) : Except String Json := do
   let i ← inOf (← field j "input"); let e ← optJ j "errors" errOf
   let pair (p : List Nat × Nat) := Json.arr #[toJson p.1, toJson p.2]
   let self : Inc := ⟨(getStr j "cls").toOption.getD "", e⟩
+  let fin : Option Bool := match j.getObjVal? "final" with | .ok (.bool b) => some b | .ok (.str _) => some true | _ => none
   match fn with
   | "uuc.encode" => return encPy pair (uuEncode i e (← optJ j "filename" nameOf) (← optJ j "mode" modeOf))
   | "uuc.decode" => return encPy pair (uuDecode i e)
   | "uuc.codecEncode" => return encPy pair (codecEncode i e)
   | "uuc.codecDecode" => return encPy pair (codecDecode i e)
-  | "uuc.incEncode" => return encPy toJson (incEncode self i)
-  | "uuc.incDecode" => return encPy toJson (incDecode self i)
+  | "uuc.incEncode" => return encPy toJson (incEncode self i fin)
+  | "uuc.incDecode" => return encPy toJson (incDecode self i fin)
   | _ => throw s!"unknown fn {fn}"
 
 end PyLean.TextLibs.Uuc

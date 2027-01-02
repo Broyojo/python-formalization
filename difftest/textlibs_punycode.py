@@ -84,14 +84,20 @@ def data(r, b):
 
 
 def buffer(r, b):
-    """An mmap, which cannot be empty, or an array of integers"""
+    """An mmap with its position, which cannot be empty, or an array of integers"""
     if b and r.random() < .6:
         m = mmap.mmap(-1, len(b))
-        m[:] = b
+        if r.random() < .5:
+            m[:] = b
+        else:
+            m.write(b)
+        k = m.tell()
+        if r.random() < .7:
+            m.seek(k := r.choice([0, 0, len(b), r.randrange(len(b) + 1), max(b.rfind(b"-"), 0), b.rfind(b"-") + 1]))
         if r.random() < .1:
             m.close()
             return m, ["closed"]
-        return m, ["mmap", list(b)]
+        return m, ["mmap", list(b), k]
     if r.random() < .7:
         return array.array("B", b), ["array", list(b), len(b)]
     b = b[:len(b) // 2 * 2]

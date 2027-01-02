@@ -99,12 +99,12 @@ def width (c : Nat) : Nat := if c < 0x80 then 1 else if c < 0x800 then 2 else if
 def cut : Nat → T → T
   | _, [] => []
   | n, c :: l => if width c ≤ n then c :: cut (n - width c) l else []
-/-- What a caller gives as input: a text; bytes, a bytearray; a memoryview with its bytes and its length, or none when it was released; an mmap with its bytes, or none when it is closed; an array.array of integers with its bytes and its length; an object of another class with the name k, that cannot be iterated and has no rfind() -/
+/-- What a caller gives as input: a text; bytes, a bytearray; a memoryview with its bytes and its length, or none when it was released; an mmap with its bytes and its position, at which the next read() would begin, or none when it is closed; an array.array of integers with its bytes and its length; an object of another class with the name k, that cannot be iterated and has no rfind() -/
 inductive In
   | str (t : T)
   | bytes (b : List Nat)
   | view (v : Option (List Nat × Nat))
-  | mmap (v : Option (List Nat))
+  | mmap (v : Option (List Nat × Nat))
   | array (b : List Nat) (n : Nat)
   | other (k : T)
   deriving DecidableEq, Repr
@@ -129,7 +129,7 @@ def punycodeEncode : In → Res (List Nat)
   | .view (some (_, 0)) => encodeT []
   | .view (some _) => .error ordE
   | .mmap none => .error closedMap
-  | .mmap (some b) => if ∀ c ∈ b, c < 128 then encodeT b else .error (typeE (cs "'<' not supported between instances of 'int' and 'bytes'"))
+  | .mmap (some (b, _)) => if ∀ c ∈ b, c < 128 then encodeT b else .error (typeE (cs "'<' not supported between instances of 'int' and 'bytes'"))
   | .array _ 0 => encodeT []
   | .array _ _ => .error ordE
   | .other k => .error (typeE (cs "'" ++ cut 200 k ++ cs "' object is not iterable"))
@@ -138,7 +138,7 @@ def In.len : In → Nat
   | .str t => t.length
   | .bytes b => b.length
   | .view (some (_, n)) => n
-  | .mmap (some b) => b.length
+  | .mmap (some (b, _)) => b.length
   | .array _ n => n
   | _ => 0
 /-- Codec.encode() (:216-218) -/
@@ -179,6 +179,8 @@ def sortL (ext : List Nat) (errors : T) : Nat → T → Int → Int → Int → 
 def insertionSort (base : T) (ext : List Nat) (errors : T) : Res T := sortL ext errors (ext.length + 1) base 0x80 (-1) 72 0
 /-- text.rfind(b"-") -/
 def rfind (b : List Nat) : Int := match b.reverse.idxOf? 45 with | some k => b.length - 1 - k | none => -1
+/-- rfind(b"-") of an mmap begins at its position p (Modules/mmapmodule.c:601 and 628-646), and gives a place in the whole. When it is not -1 it is the last '-' of all (mapRfind_eq), so that the slices and the places behind it are those of decodeB. -/
+def mapRfind (b : List Nat) (p : Nat) : Int := if rfind (b.drop p) = -1 then -1 else p + rfind (b.drop p)
 def upperB (b : List Nat) : List Nat := b.map fun c => if 97 ≤ c ∧ c ≤ 122 then c - 32 else c
 def asciiR : T := cs "ordinal not in range(128)"
 /-- str(b, "ascii", errors) for the three handlers, where i is the place of b in the whole -/
@@ -210,7 +212,7 @@ def punycodeDecode (i : In) (errors : T) : Res T := match i with
   | .view none => .error released
   | .view (some (b, _)) => decodeB b errors
   | .mmap none => .error closedMap
-  | .mmap (some b) => if rfind b = -1 then .error noUpper else decodeB b errors
+  | .mmap (some (b, p)) => if mapRfind b p = -1 then .error noUpper else decodeB b errors
   | .array _ _ => .error (noRfind (cs "array.array"))
   | .other k => .error (noRfind k)
 /-- errors: a text, or another object, whose format() is t -/

@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
 Lib/encodings/charmap.py	25	27	IncrementalEncoder.__init__	__init__(self, errors='strict', mapping=None)	modelled	charset-charmap	
-Lib/encodings/charmap.py	29	30	IncrementalEncoder.encode	encode(self, input, final=False)	modelled	charset-charmap	
+Lib/encodings/charmap.py	29	30	IncrementalEncoder.encode	encode(self, input, final=False)	todo	charset-charmap	awaiting re-review: final is an argument of the mirror and of the law
 Lib/encodings/charmap.py	33	35	IncrementalDecoder.__init__	__init__(self, errors='strict', mapping=None)	modelled	charset-charmap	
-Lib/encodings/charmap.py	37	38	IncrementalDecoder.decode	decode(self, input, final=False)	modelled	charset-charmap	
+Lib/encodings/charmap.py	37	38	IncrementalDecoder.decode	decode(self, input, final=False)	todo	charset-charmap	awaiting re-review: final is an argument of the mirror and of the law
 Lib/encodings/charmap.py	42	44	StreamWriter.__init__	__init__(self, stream, errors='strict', mapping=None)	modelled	charset-charmap	
 Lib/encodings/charmap.py	46	47	StreamWriter.encode	encode(self, input, errors='strict')	modelled	charset-charmap	
 Lib/encodings/charmap.py	51	53	StreamReader.__init__	__init__(self, stream, errors='strict', mapping=None)	modelled	charset-charmap	
