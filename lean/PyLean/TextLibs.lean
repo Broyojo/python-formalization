@@ -312,6 +312,8 @@ import PyLean.TextLibs.Rlc.Entries
 import PyLean.TextLibs.Clz.Entries
 import PyLean.TextLibs.Txp.Entries
 import PyLean.TextLibs.Scm.Entries
+import PyLean.TextLibs.Cip.Entries
+import PyLean.TextLibs.Fip.Entries
 
 /-!
 Text and binary formats, CPython 3.15.2. `Modules/_struct.c` is modelled in
@@ -1945,7 +1947,7 @@ def laterEntries : List Entry :=
   gpEntries ++ ckEntries ++ zgEntries ++ emEntries ++ emHvEntries ++ emAddrEntries ++ emUtilEntries ++ hpEntries ++ ppEntries ++ domBuilderEntries ++ domPullEntries ++ reTplEntries ++ plGlobEntries ++ xbEntries ++ bdEntries ++ pdbEntries ++ dtEntries ++ pydEntries ++ EtC.etcEntries ++ utEntries ++ pydEntriesB ++ osEntries ++ utUtilEntries ++ utRestEntries ++ xrEntries ++ utRunnerEntries ++ utMainEntries ++ utAsyncEntries ++ utMockEntries ++ utKallEntries ++ xrWireEntries ++ xsEntries ++ utSetupEntries ++ utChecksEntries ++ utCallsEntries ++ utAwaitsEntries ++ utDictPatchEntries ++ utMagicEntries ++ utThreadingEntries ++ imEntries ++ utNcEntries ++ utPatchEntries ++ utAutoEntries ++ utOpenEntries ++ slEntries ++ hsEntries ++ poEntries ++ ftEntries ++ svEntries ++ tmEntries ++ fiEntries ++ sxEntries ++ pmEntries ++ skEntries ++ whEntries
 /-- The third part, for the same reason; it stands at the end of the chain of `entries`, and new lists go to the end of this one. -/
 def lastEntries : List Entry :=
-  aioScopesEntries ++ aioSmallEntries ++ aioGraphEntries ++ aioBaseEntries ++ aioServeEntries ++ aioConnEntries ++ aioDialEntries ++ aioStagEntries ++ aioTrSockEntries ++ aioSubprocEntries ++ aioBaseSubEntries ++ aioSelectEntries ++ aioWireEntries ++ aioUnixEntries ++ aioSslEntries ++ aioReplEntries ++ aioToolsEntries ++ aioProEntries ++ tlsEntries ++ tlsSockEntries ++ dbmDumbEntries ++ dbmLiteEntries ++ dbmWhichEntries ++ cmaEntries ++ ptyEntries ++ ctuEntries ++ lzStreamsEntries ++ lzLzmaEntries ++ lzBzEntries ++ lzZfileEntries ++ lzZinitEntries ++ bom8Entries ++ bom16Entries ++ bom32Entries ++ zcoZEntries ++ zcoBEntries ++ punEntries ++ sprEntries ++ idnEntries ++ hmaEntries ++ codEntries ++ cprEntries ++ sgnEntries ++ ascEntries ++ aslEntries ++ ptmEntries ++ pyaEntries ++ rlcEntries ++ clzEntries ++ txpEntries ++ scmEntries
+  aioScopesEntries ++ aioSmallEntries ++ aioGraphEntries ++ aioBaseEntries ++ aioServeEntries ++ aioConnEntries ++ aioDialEntries ++ aioStagEntries ++ aioTrSockEntries ++ aioSubprocEntries ++ aioBaseSubEntries ++ aioSelectEntries ++ aioWireEntries ++ aioUnixEntries ++ aioSslEntries ++ aioReplEntries ++ aioToolsEntries ++ aioProEntries ++ tlsEntries ++ tlsSockEntries ++ dbmDumbEntries ++ dbmLiteEntries ++ dbmWhichEntries ++ cmaEntries ++ ptyEntries ++ ctuEntries ++ lzStreamsEntries ++ lzLzmaEntries ++ lzBzEntries ++ lzZfileEntries ++ lzZinitEntries ++ bom8Entries ++ bom16Entries ++ bom32Entries ++ zcoZEntries ++ zcoBEntries ++ punEntries ++ sprEntries ++ idnEntries ++ hmaEntries ++ codEntries ++ cprEntries ++ sgnEntries ++ ascEntries ++ aslEntries ++ ptmEntries ++ pyaEntries ++ rlcEntries ++ clzEntries ++ txpEntries ++ scmEntries ++ cipEntries ++ fipEntries
 
 def entries : List Entry := [
   { id := "textlibs-struct-int-round-trip", pyFile := "Modules/_struct.c", pyFns := structIntFns
