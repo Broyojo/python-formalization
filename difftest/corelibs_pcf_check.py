@@ -86,7 +86,7 @@ with tempfile.TemporaryDirectory() as t:
     os.symlink(t + "/a/b/x.py", t + "/c/abs")
     os.symlink("rel", t + "/c/plain")
     same((first("c/rel", cwd=t), first("rel", cwd=t + "/c"), first("c/abs", cwd=t), first("c/plain", cwd=t)), (t + "/a/b",) * 4)
-    # no current directory: no entry for -m
+    # -c does not ask for the current directory, which is gone here
     r = subprocess.run(["bash", "-c", "cd gone; rmdir ../gone; exec %s -E -S -c 'import sys; print(sys.path)'" % sys.executable], cwd=t, capture_output=True, text=True)
     same(eval(r.stdout)[0], "")
 print("the path configuration is checked")

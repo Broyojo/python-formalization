@@ -127,6 +127,15 @@ class File(io.StringIO):
 
 
 raises(OSError, "name", hook, KeyError, e, Bad(), io.StringIO())
+
+
+class Without:
+    @property
+    def name(self):
+        raise AttributeError("lost")
+
+
+same(text(KeyError, e, Without()), "Exception in thread %d:\nKeyError: 'k'\n" % me)
 for s in "Exception in thread ", "n", ":\n", "flush":
     f = File()
     f.fails = s

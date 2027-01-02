@@ -43,12 +43,17 @@ def state(rng):
     """The argument of _acquire_restore(), and what PyArg_Parse() makes of it"""
     n = rng.choice([1, 1, 2, 3, 0, -1, MAX, -MAX - 1, 1, 2, rng.randint(1, 1000)])
     t = rng.choice([0, 1, 12345, 2**64 - 1, 140000000000000, -1, 2**64 + 5, rng.randrange(2**64)])
-    if rng.random() < .8:
-        return ["pair", str(n), str(t)], [str(n), str(t % 2**64)]
-    return rng.choice([["none"], ["int"], ["one"], ["three"], ["strs"], ["big"], ["float"]]), None
+    k = rng.random()
+    if k < .7:
+        return [rng.choice(["pair", "pair", "list"]), str(n), str(t)], [str(n), str(t % 2**64)]
+    if k < .8:
+        # range(n, n + 2 * d, d)
+        d = rng.choice([1, -1, 7])
+        return ["range", str(n), str(n + d)], [str(n), str((n + d) % 2**64)]
+    return [rng.choice(list(OBJECTS))], None
 
 
-OBJECTS = {"none": None, "int": 5, "one": (1,), "three": (1, 2, 3), "strs": ("a", "b"), "big": (2**63, 1), "float": (1, 2.0)}
+OBJECTS = {"none": None, "int": 5, "one": (1,), "three": (1, 2, 3), "strs": ("a", "b"), "big": (2**63, 1), "float": (1, 2.0), "str": "ab", "bytes": b"ab", "bytearray": bytearray(b"ab"), "onelist": [1], "threelist": [1, 2, 3], "norange": range(0), "longrange": range(3), "set": {1, 2}, "dict": {1: 2, 3: 4}, "liststrs": ["a", 1]}
 
 
 def gen_case(rng):
@@ -91,7 +96,11 @@ def run_python(c):
         kind, v = c["timeout"]
         o = int(v) if kind == "int" else struct.unpack("<d", struct.pack("<q", v))[0] if kind == "float" else (v,) if kind == "ns" else v
     s = c["state"]
-    s = (int(s[1]), int(s[2])) if s[0] == "pair" else OBJECTS[s[0]]
+    if s[0] in OBJECTS:
+        s = OBJECTS[s[0]]
+    else:
+        a, b = int(s[1]), int(s[2])
+        s = (a, b) if s[0] == "pair" else [a, b] if s[0] == "list" else range(a, a + 2 * (b - a), b - a)
     r, e, m, p = shim.run(told, c["f"], tuple(map(int, c["m"])), int(c["ident"]), c["name"], c["blocking"], o, s)
     exc = "NULL" if e is None else "parse" if c["f"] == "restore" else "%s: %s" % (type(e).__name__, e)
     r = "NULL" if r is ... else str(r).replace(hex(p), "0xfeed")

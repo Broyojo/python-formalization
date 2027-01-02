@@ -12,7 +12,7 @@ summary: |
   Py_MAX(_PyDeadline_Get(deadline), 0). The macro names its first argument twice, so the clock is read
   twice: the first answer is compared with 0 and the second is taken. When the deadline passes in
   between, the time is negative, which PyEvent_WaitTimed() takes as no limit. join() then returns only
-  when the thread ends. NOT A NEW FINDING: python/cpython#161712. Found here independently.
+  when the thread ends or another signal comes. NOT A NEW FINDING: python/cpython#161712. Found here independently.
 likelihood: |
   Low for one call: a signal, or a coarse timer on Windows, has to end a wait within some nanoseconds
   before the deadline. A program that polls join() with a short timeout gets there in the end.

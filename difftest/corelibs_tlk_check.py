@@ -5,6 +5,7 @@ import re
 import signal
 import threading
 import time
+import warnings
 import weakref
 
 Lock, RLock = _thread.lock, _thread.RLock
@@ -79,6 +80,14 @@ same(repr(l), "<locked _thread.lock object at %#x>" % id(l))
 l.release()
 same(repr(l), "<unlocked _thread.lock object at %#x>" % id(l))
 
+# -1 second after the rounding
+signal.signal(signal.SIGALRM, lambda *a: l.release())
+for f in l.acquire, l.acquire_lock:
+    l.acquire(False)
+    signal.setitimer(signal.ITIMER_REAL, .05)
+    same(f(True, -0.9999999999), True)
+l.release()
+
 # an RLock: its owner counts
 me = _thread.get_ident()
 same([r.acquire() for _ in range(3)], [True] * 3)
@@ -103,7 +112,24 @@ same((r._recursion_count(), r._at_fork_reinit(), r.locked(), r._is_owned()), (0,
 r.acquire()
 r._acquire_restore((1, me))
 same((r._recursion_count(), r.release(), r.locked()), (1, None, False))
-for a, t in (None, TypeError), (5, TypeError), ((1,), TypeError), ((1, 2, 3), TypeError), (("a", 1), TypeError), ((2**63, 1), OverflowError):
+for a, n, t in ([2, me], 2, me), (range(0, 2), 0, 1), ((1, -1), 1, 2**64 - 1), ((3, -2**63), 3, 2**63), ([1, 2**64 - 1], 1, 2**64 - 1), ((True, True), 1, 1):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        same((r._acquire_restore(a), r.locked()), (None, True))
+    same(repr(r).split()[3:5], ["owner=%d" % t, "count=%d" % n])
+    same(r._at_fork_reinit(), None)
+for i in 2**64 + 5, -2**63 - 1:
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        same(r._acquire_restore((1, i)), None)
+    same([(x.category, str(x.message)) for x in w], [(DeprecationWarning, "integer value out of range")])
+    same(repr(r).split()[3], "owner=%d" % (i % 2**64))
+    same(r._at_fork_reinit(), None)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        raises(DeprecationWarning, "integer value out of range", r._acquire_restore, (1, i))
+    same(r.locked(), False)
+for a, t in (None, TypeError), (5, TypeError), ((1,), TypeError), ((1, 2, 3), TypeError), (("a", 1), TypeError), ((2**63, 1), OverflowError), ("ab", TypeError), (b"ab", TypeError), (bytearray(b"ab"), TypeError), ([1], TypeError), ([1, 2, 3], TypeError), (range(3), TypeError), ({1, 2}, TypeError), ({1: 2, 3: 4}, TypeError), ((1, 2.0), TypeError), (["a", 1], TypeError):
     try:
         r._acquire_restore(a)
     except t:
