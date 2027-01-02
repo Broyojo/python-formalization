@@ -1,29 +1,29 @@
 file	line	endline	name	signature	status	entry	note
-Modules/_abc.c	28	33	get_abc_state	get_abc_state(PyObject *module)	todo		
-Modules/_abc.c	36	43	get_invalidation_counter	get_invalidation_counter(_abcmodule_state *state)	todo		
-Modules/_abc.c	46	53	increment_invalidation_counter	increment_invalidation_counter(_abcmodule_state *state)	todo		
-Modules/_abc.c	73	80	get_cache_version	get_cache_version(_abc_data *impl)	todo		
-Modules/_abc.c	83	90	set_cache_version	set_cache_version(_abc_data *impl, uint64_t version)	todo		
-Modules/_abc.c	93	101	abc_data_traverse	abc_data_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Modules/_abc.c	104	111	abc_data_clear	abc_data_clear(PyObject *op)	todo		
-Modules/_abc.c	114	121	abc_data_dealloc	abc_data_dealloc(PyObject *self)	todo		
-Modules/_abc.c	124	143	abc_data_new	abc_data_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo		
-Modules/_abc.c	165	178	_get_impl	_get_impl(PyObject *module, PyObject *self)	todo		
-Modules/_abc.c	181	201	_in_weak_set	_in_weak_set(_abc_data *impl, PyObject **pset, PyObject *obj)	todo		
-Modules/_abc.c	204	216	_destroy	_destroy(PyObject *setweakref, PyObject *objweakref)	todo		
-Modules/_abc.c	223	257	_add_to_weak_set	_add_to_weak_set(_abc_data *impl, PyObject **pset, PyObject *obj)	todo		
-Modules/_abc.c	271	288	_abc__reset_registry	_abc__reset_registry(PyObject *module, PyObject *self) /*[clinic end generated code: output=92d591a43566cc10 input=12a0b7eb339ac35c]*/	todo		
-Modules/_abc.c	302	325	_abc__reset_caches	_abc__reset_caches(PyObject *module, PyObject *self) /*[clinic end generated code: output=f296f0d5c513f80c input=c0ac616fd8acfb6f]*/	todo		
-Modules/_abc.c	341	358	_abc__get_dump	_abc__get_dump(PyObject *module, PyObject *self) /*[clinic end generated code: output=9d9569a8e2c1c443 input=2c5deb1bfe9e3c79]*/	todo		
-Modules/_abc.c	362	482	compute_abstract_methods	compute_abstract_methods(PyObject *self)	todo		
-Modules/_abc.c	497	544	_abc__abc_init	_abc__abc_init(PyObject *module, PyObject *self) /*[clinic end generated code: output=594757375714cda1 input=0b3513f947736d39]*/	todo		
-Modules/_abc.c	558	607	_abc__abc_register_impl	_abc__abc_register_impl(PyObject *module, PyObject *self, PyObject *subclass) /*[clinic end generated code: output=7851e7668c963524 input=135ab13a581b4414]*/	todo		
-Modules/_abc.c	622	696	_abc__abc_instancecheck_impl	_abc__abc_instancecheck_impl(PyObject *module, PyObject *self, PyObject *instance) /*[clinic end generated code: output=b8b5148f63b6b56f input=0bbc8da0ea346719]*/	todo		
-Modules/_abc.c	717	853	_abc__abc_subclasscheck_impl	_abc__abc_subclasscheck_impl(PyObject *module, PyObject *self, PyObject *subclass) /*[clinic end generated code: output=b56c9e4a530e3894 input=5bf1ef712f5d3610]*/	todo		
-Modules/_abc.c	857	919	subclasscheck_check_registry	subclasscheck_check_registry(_abc_data *impl, PyObject *subclass, PyObject **result)	todo		
-Modules/_abc.c	932	937	_abc_get_cache_token_impl	_abc_get_cache_token_impl(PyObject *module) /*[clinic end generated code: output=c7d87841e033dacc input=d87acc04492f6bf3]*/	todo		
-Modules/_abc.c	952	962	_abcmodule_exec	_abcmodule_exec(PyObject *module)	todo		
-Modules/_abc.c	965	970	_abcmodule_traverse	_abcmodule_traverse(PyObject *module, visitproc visit, void *arg)	todo		
-Modules/_abc.c	973	978	_abcmodule_clear	_abcmodule_clear(PyObject *module)	todo		
-Modules/_abc.c	981	984	_abcmodule_free	_abcmodule_free(void *module)	todo		
-Modules/_abc.c	1007	1010	PyInit__abc	PyInit__abc(void)	todo		
+Modules/_abc.c	28	33	get_abc_state	get_abc_state(PyObject *module)	todo	abccore-state	awaiting re-review
+Modules/_abc.c	36	43	get_invalidation_counter	get_invalidation_counter(_abcmodule_state *state)	todo	abccore-state	awaiting re-review
+Modules/_abc.c	46	53	increment_invalidation_counter	increment_invalidation_counter(_abcmodule_state *state)	todo	abccore-state	awaiting re-review
+Modules/_abc.c	73	80	get_cache_version	get_cache_version(_abc_data *impl)	todo	abccore-state	awaiting re-review
+Modules/_abc.c	83	90	set_cache_version	set_cache_version(_abc_data *impl, uint64_t version)	todo	abccore-state	awaiting re-review
+Modules/_abc.c	93	101	abc_data_traverse	abc_data_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal (Py_VISIT of the type and the three sets); only tp_traverse for the cycle collector, no Python-visible result of its own
+Modules/_abc.c	104	111	abc_data_clear	abc_data_clear(PyObject *op)	excluded		no-behaviour: tp_clear; only drops the references to the three sets
+Modules/_abc.c	114	121	abc_data_dealloc	abc_data_dealloc(PyObject *self)	excluded		no-behaviour: tp_dealloc; only drops the references to the three sets and the type and frees the object
+Modules/_abc.c	124	143	abc_data_new	abc_data_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo	abccore-state	awaiting re-review
+Modules/_abc.c	165	178	_get_impl	_get_impl(PyObject *module, PyObject *self)	todo	abccore-state	awaiting re-review
+Modules/_abc.c	181	201	_in_weak_set	_in_weak_set(_abc_data *impl, PyObject **pset, PyObject *obj)	todo	abccore-weakset	awaiting re-review
+Modules/_abc.c	204	216	_destroy	_destroy(PyObject *setweakref, PyObject *objweakref)	todo	abccore-weakset	awaiting re-review
+Modules/_abc.c	223	257	_add_to_weak_set	_add_to_weak_set(_abc_data *impl, PyObject **pset, PyObject *obj)	todo	abccore-weakset	awaiting re-review
+Modules/_abc.c	271	288	_abc__reset_registry	_abc__reset_registry(PyObject *module, PyObject *self) /*[clinic end generated code: output=92d591a43566cc10 input=12a0b7eb339ac35c]*/	todo	abccore-weakset	awaiting re-review
+Modules/_abc.c	302	325	_abc__reset_caches	_abc__reset_caches(PyObject *module, PyObject *self) /*[clinic end generated code: output=f296f0d5c513f80c input=c0ac616fd8acfb6f]*/	todo	abccore-weakset	awaiting re-review
+Modules/_abc.c	341	358	_abc__get_dump	_abc__get_dump(PyObject *module, PyObject *self) /*[clinic end generated code: output=9d9569a8e2c1c443 input=2c5deb1bfe9e3c79]*/	todo	abccore-weakset	awaiting re-review
+Modules/_abc.c	362	482	compute_abstract_methods	compute_abstract_methods(PyObject *self)	todo	abccore-init	awaiting re-review
+Modules/_abc.c	497	544	_abc__abc_init	_abc__abc_init(PyObject *module, PyObject *self) /*[clinic end generated code: output=594757375714cda1 input=0b3513f947736d39]*/	todo	abccore-init	awaiting re-review
+Modules/_abc.c	558	607	_abc__abc_register_impl	_abc__abc_register_impl(PyObject *module, PyObject *self, PyObject *subclass) /*[clinic end generated code: output=7851e7668c963524 input=135ab13a581b4414]*/	todo	abccore-register	awaiting re-review
+Modules/_abc.c	622	696	_abc__abc_instancecheck_impl	_abc__abc_instancecheck_impl(PyObject *module, PyObject *self, PyObject *instance) /*[clinic end generated code: output=b8b5148f63b6b56f input=0bbc8da0ea346719]*/	todo	abccore-instancecheck	awaiting re-review
+Modules/_abc.c	717	853	_abc__abc_subclasscheck_impl	_abc__abc_subclasscheck_impl(PyObject *module, PyObject *self, PyObject *subclass) /*[clinic end generated code: output=b56c9e4a530e3894 input=5bf1ef712f5d3610]*/	todo	abccore-subclasscheck	awaiting re-review
+Modules/_abc.c	857	919	subclasscheck_check_registry	subclasscheck_check_registry(_abc_data *impl, PyObject *subclass, PyObject **result)	todo	abccore-subclasscheck	awaiting re-review
+Modules/_abc.c	932	937	_abc_get_cache_token_impl	_abc_get_cache_token_impl(PyObject *module) /*[clinic end generated code: output=c7d87841e033dacc input=d87acc04492f6bf3]*/	todo	abccore-state	awaiting re-review
+Modules/_abc.c	952	962	_abcmodule_exec	_abcmodule_exec(PyObject *module)	todo	abccore-state	awaiting re-review
+Modules/_abc.c	965	970	_abcmodule_traverse	_abcmodule_traverse(PyObject *module, visitproc visit, void *arg)	excluded		no-behaviour: GC traversal (Py_VISIT of the type _abc_data); only m_traverse for the cycle collector, no Python-visible result of its own
+Modules/_abc.c	973	978	_abcmodule_clear	_abcmodule_clear(PyObject *module)	excluded		no-behaviour: module teardown; only drops the reference to the type _abc_data
+Modules/_abc.c	981	984	_abcmodule_free	_abcmodule_free(void *module)	excluded		no-behaviour: module teardown; only calls _abcmodule_clear()
+Modules/_abc.c	1007	1010	PyInit__abc	PyInit__abc(void)	todo	abccore-state	awaiting re-review
