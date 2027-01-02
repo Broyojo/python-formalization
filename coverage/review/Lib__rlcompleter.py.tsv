@@ -3,5 +3,5 @@ Lib/rlcompleter.py	44	Completer.__init__	FAITHFUL	yes	yes	yes	The truth test bef
 Lib/rlcompleter.py	71	Completer.complete	FAITHFUL	yes	yes	yes	Namespace rebound, blank text, state 0 inside catch_warnings, and the IndexError of reading or indexing matches are those of the body.
 Lib/rlcompleter.py	103	Completer._callable_postfix	FAITHFUL	yes	yes	yes	callable, signature, parameters and the swallowed ValueError are those of the body.
 Lib/rlcompleter.py	114	Completer.global_matches	FAITHFUL	yes	yes	yes	Keywords with their suffixes, the two namespaces, seen names and the cut by len(text) are those of the body.
-Lib/rlcompleter.py	141	Completer.attr_matches	HOLLOW	yes	no	yes	False sentence: for attr '' the second try does not leave out names with '__' (word[:1] is never '__'), so 'c.' for a class with only _b gives c._b() and all dunder names, as the Lean law has it; the law also says got 'object' for every object as text, where CPython names its type (PurePosixPath).
+Lib/rlcompleter.py	141	Completer.attr_matches	FAITHFUL	yes	yes	yes	Mended: the second try for attr '' takes all words, and the type name is in the error; the rest is as the body, and it agrees with the bug record.
 Lib/rlcompleter.py	215	get_class_members	FAITHFUL	yes	yes	yes	dir(), hasattr of __bases__ and the lists of the bases appended in order are those of the body.

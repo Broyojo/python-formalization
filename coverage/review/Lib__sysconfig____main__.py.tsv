@@ -1,5 +1,5 @@
 file	line	name	verdict	mirror	property	settled	reason
-Lib/sysconfig/__main__.py	29	_parse_makefile	HOLLOW	yes	no	yes	The law mirrors the body, but two sentences are false for ordinary files: 'PY_CFLAGS=-O2, PY_LDFLAGS=$(CFLAGS)' gives PY_LDFLAGS -O2 and not empty, and 'PY_CFLAGS=-O2, AB=$(CFLAGS)' gives AB -O2 and no AssertionError, because CFLAGS is in done already.
+Lib/sysconfig/__main__.py	29	_parse_makefile	FAITHFUL	yes	yes	yes	Mended: the sentences on CFLAGS, LDFLAGS and CPPFLAGS hold on twelve makefiles that were run.
 Lib/sysconfig/__main__.py	130	_print_config_dict	FAITHFUL	yes	yes	yes	Brace, sorted names with repr() of name and value, brace, each with file=stream.
 Lib/sysconfig/__main__.py	137	_get_pybuilddir	FAITHFUL	yes	yes	yes	Platform, version and the comparison with the text '1' in the order of the body.
 Lib/sysconfig/__main__.py	144	_get_json_data_name	FAITHFUL	yes	yes	yes	The assert, each occurrence replaced, and .json are those of the body.

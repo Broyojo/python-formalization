@@ -7,4 +7,4 @@ Lib/timeit.py	161	185	Timer.repeat	repeat(self, repeat=default_repeat, number=de
 Lib/timeit.py	187	207	Timer.autorange	autorange(self, callback=None, target_time=default_target_time)	modelled	timeit-runs	
 Lib/timeit.py	210	213	timeit	timeit(stmt='pass', setup='pass', timer=default_timer, number=default_number, globals=None)	modelled	timeit-functions	
 Lib/timeit.py	216	219	repeat	repeat(stmt='pass', setup='pass', timer=default_timer, repeat=default_repeat, number=default_number, globals=None)	modelled	timeit-functions	
-Lib/timeit.py	222	427	main	main(args=None, *, _wrap_timer=None)	todo	timeit-main	awaiting re-review: first claim
+Lib/timeit.py	222	427	main	main(args=None, *, _wrap_timer=None)	todo		withdrawn: False English sentence: an exception of the empty line print() after autorange() is said to be shown by print_exc with 1 given, but :375-376 is outside the try, so a BrokenPipeError there leaves main(['-v']); the Lean law has it right.; entries were timeit-main

@@ -1,0 +1,3 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_pyrepl/trace.py	28	trace	FAITHFUL	yes	yes	yes	None file, format only with arguments, write attribute read before line + newline, then flush, as in the body.
+Lib/_pyrepl/trace.py	37	trace_text	HOLLOW	yes	no	yes	The law is false for a dict longer than limit, a kind that the shared scope covers: trace_text({1:2,3:4}, 1) is KeyError 'slice(None, 1, None)', the law gives KeyError '[:limit]', and no sentence leaves it out.

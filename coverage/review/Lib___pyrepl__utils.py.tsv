@@ -1,0 +1,11 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_pyrepl/utils.py	29	THEME	FAITHFUL	yes	yes	yes	get_theme(**kwargs).syntax asked anew for each call.
+Lib/_pyrepl/utils.py	41	Span.from_re	FAITHFUL	yes	yes	yes	cls(a, b - 1) of m.span(group).
+Lib/_pyrepl/utils.py	46	Span.from_token	FAITHFUL	yes	yes	yes	Brace exception for types 60 and 63, line offsets, negative index and IndexError match the body.
+Lib/_pyrepl/utils.py	70	_ascii_control_repr	FAITHFUL	yes	yes	yes	Below 32, 127, None and the TypeErrors of ord() match the runs.
+Lib/_pyrepl/utils.py	80	str_width	HOLLOW	yes	no	yes	The law is false for an unhashable argument: str_width([]) is TypeError "unhashable type: 'list'" from functools.cache, the law gives the TypeError of ord(); neither the entry nor the test (only '', 'ab', None, 5) names it.
+Lib/_pyrepl/utils.py	95	wlen	FAITHFUL	yes	yes	yes	One-character path, sum, matched escapes subtracted and \x1a added as in the body; texts only is named.
+Lib/_pyrepl/utils.py	105	unbracket	FAITHFUL	yes	yes	yes	Both branches, lazy match, newline barrier and default are right; texts only is named.
+Lib/_pyrepl/utils.py	445	StyleRef.from_tag	FAITHFUL	yes	yes	yes	cls(tag=tag, sgr=sgr) with the default.
+Lib/_pyrepl/utils.py	449	StyleRef.from_sgr	FAITHFUL	yes	yes	yes	cls() for a false sgr and else cls(sgr=sgr).
+Lib/_pyrepl/utils.py	455	StyleRef.is_plain	FAITHFUL	yes	yes	yes	tag is None and not sgr, with sgr read only for None.

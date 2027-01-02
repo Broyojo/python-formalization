@@ -1,42 +1,42 @@
 file	line	endline	name	signature	status	entry	note
-Lib/_pyrepl/commands.py	48	57	Command.__init__	__init__(self, reader: HistoricalReader, event_name: str, event: list[str])	todo	pyrepl-command	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	59	60	Command.do	do(self)	todo	pyrepl-command	awaiting re-review: first claim
+Lib/_pyrepl/commands.py	48	57	Command.__init__	__init__(self, reader: HistoricalReader, event_name: str, event: list[str])	modelled	pyrepl-command	
+Lib/_pyrepl/commands.py	59	60	Command.do	do(self)	modelled	pyrepl-command	
 Lib/_pyrepl/commands.py	64	79	KillCommand.kill_range	kill_range(self, start: int, end: int)	todo		changed-in-3.15:
-Lib/_pyrepl/commands.py	99	100	is_kill	is_kill(command: type[Command] | None)	todo	pyrepl-command	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	103	104	is_yank	is_yank(command: type[Command] | None)	todo	pyrepl-command	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	113	130	digit_arg.do	do(self)	todo	pyrepl-command-digit	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	134	138	clear_screen.do	do(self)	todo	pyrepl-command-screen	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	142	144	refresh.do	do(self)	todo	pyrepl-command-screen	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	148	151	repaint.do	do(self)	todo	pyrepl-command-screen	awaiting re-review: first claim
+Lib/_pyrepl/commands.py	99	100	is_kill	is_kill(command: type[Command] | None)	modelled	pyrepl-command	
+Lib/_pyrepl/commands.py	103	104	is_yank	is_yank(command: type[Command] | None)	modelled	pyrepl-command	
+Lib/_pyrepl/commands.py	113	130	digit_arg.do	do(self)	modelled	pyrepl-command-digit	
+Lib/_pyrepl/commands.py	134	138	clear_screen.do	do(self)	modelled	pyrepl-command-screen	
+Lib/_pyrepl/commands.py	142	144	refresh.do	do(self)	modelled	pyrepl-command-screen	
+Lib/_pyrepl/commands.py	148	151	repaint.do	do(self)	modelled	pyrepl-command-screen	
 Lib/_pyrepl/commands.py	155	164	kill_line.do	do(self)	todo		
-Lib/_pyrepl/commands.py	168	170	unix_line_discard.do	do(self)	todo	pyrepl-command-kill	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	174	177	unix_word_rubout.do	do(self)	todo	pyrepl-command-kill	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	181	184	kill_word.do	do(self)	todo	pyrepl-command-kill	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	188	191	backward_kill_word.do	do(self)	todo	pyrepl-command-kill	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	195	200	yank.do	do(self)	todo	pyrepl-command-kill	awaiting re-review: first claim
+Lib/_pyrepl/commands.py	168	170	unix_line_discard.do	do(self)	modelled	pyrepl-command-kill	
+Lib/_pyrepl/commands.py	174	177	unix_word_rubout.do	do(self)	modelled	pyrepl-command-kill	
+Lib/_pyrepl/commands.py	181	184	kill_word.do	do(self)	modelled	pyrepl-command-kill	
+Lib/_pyrepl/commands.py	188	191	backward_kill_word.do	do(self)	modelled	pyrepl-command-kill	
+Lib/_pyrepl/commands.py	195	200	yank.do	do(self)	todo		withdrawn: The law is right, but the sentence calls r.kill_ring[-1] 'the last text that was killed', which is false after an ordinary yank_pop: kill 'ab', kill 'cd', yank, yank_pop, yank inserts 'ab'.; entries were pyrepl-command-kill
 Lib/_pyrepl/commands.py	204	219	yank_pop.do	do(self)	todo		changed-in-3.15:
-Lib/_pyrepl/commands.py	223	228	interrupt.do	do(self)	todo	pyrepl-command-screen	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	232	235	ctrl_c.do	do(self)	todo	pyrepl-command-screen	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	239	253	suspend.do	do(self)	todo	pyrepl-command-screen	awaiting re-review: first claim
+Lib/_pyrepl/commands.py	223	228	interrupt.do	do(self)	modelled	pyrepl-command-screen	
+Lib/_pyrepl/commands.py	232	235	ctrl_c.do	do(self)	modelled	pyrepl-command-screen	
+Lib/_pyrepl/commands.py	239	253	suspend.do	do(self)	modelled	pyrepl-command-screen	
 Lib/_pyrepl/commands.py	257	283	up.do	do(self)	todo		
 Lib/_pyrepl/commands.py	287	315	down.do	do(self)	todo		
-Lib/_pyrepl/commands.py	319	326	left.do	do(self)	todo	pyrepl-command-motion	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	330	338	right.do	do(self)	todo	pyrepl-command-motion	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	342	343	beginning_of_line.do	do(self)	todo	pyrepl-command-motion	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	347	348	end_of_line.do	do(self)	todo	pyrepl-command-motion	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	352	353	home.do	do(self)	todo	pyrepl-command-motion	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	357	358	end.do	do(self)	todo	pyrepl-command-motion	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	362	365	forward_word.do	do(self)	todo	pyrepl-command-motion	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	369	372	backward_word.do	do(self)	todo	pyrepl-command-motion	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	376	387	self_insert.do	do(self)	todo	pyrepl-command-insert	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	391	393	insert_nl.do	do(self)	todo	pyrepl-command-insert	awaiting re-review: first claim
+Lib/_pyrepl/commands.py	319	326	left.do	do(self)	modelled	pyrepl-command-motion	
+Lib/_pyrepl/commands.py	330	338	right.do	do(self)	modelled	pyrepl-command-motion	
+Lib/_pyrepl/commands.py	342	343	beginning_of_line.do	do(self)	modelled	pyrepl-command-motion	
+Lib/_pyrepl/commands.py	347	348	end_of_line.do	do(self)	modelled	pyrepl-command-motion	
+Lib/_pyrepl/commands.py	352	353	home.do	do(self)	modelled	pyrepl-command-motion	
+Lib/_pyrepl/commands.py	357	358	end.do	do(self)	modelled	pyrepl-command-motion	
+Lib/_pyrepl/commands.py	362	365	forward_word.do	do(self)	modelled	pyrepl-command-motion	
+Lib/_pyrepl/commands.py	369	372	backward_word.do	do(self)	modelled	pyrepl-command-motion	
+Lib/_pyrepl/commands.py	376	387	self_insert.do	do(self)	todo		withdrawn: The law and the frame admit every int as r.get_arg(), but for one below -2**63 (-10**30) CPython raises OverflowError "cannot fit 'int' into an index-sized integer" while the law demands r.insert([]); the named limit is only about results too long for the memory.; entries were pyrepl-command-insert
+Lib/_pyrepl/commands.py	391	393	insert_nl.do	do(self)	todo		withdrawn: For r.get_arg() below -2**63 (-2**63-1, -10**30) CPython raises OverflowError, while the law and the sentence ('the empty text for a number below 1') demand r.insert(''); the named limit is only about results too long for the memory.; entries were pyrepl-command-insert
 Lib/_pyrepl/commands.py	397	411	transpose_characters.do	do(self)	todo		changed-in-3.15:
 Lib/_pyrepl/commands.py	415	427	backspace.do	do(self)	todo		changed-in-3.15:
 Lib/_pyrepl/commands.py	431	453	delete.do	do(self)	todo		changed-in-3.15:
-Lib/_pyrepl/commands.py	457	458	accept.do	do(self)	todo	pyrepl-command	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	462	467	help.do	do(self)	todo	pyrepl-command-messages	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	471	474	invalid_key.do	do(self)	todo	pyrepl-command-messages	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	478	480	invalid_command.do	do(self)	todo	pyrepl-command-messages	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	484	499	show_history.do	do(self)	todo	pyrepl-command-messages	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	503	505	paste_mode.do	do(self)	todo	pyrepl-command-insert	awaiting re-review: first claim
-Lib/_pyrepl/commands.py	509	521	perform_bracketed_paste.do	do(self)	todo	pyrepl-command-insert	awaiting re-review: first claim
+Lib/_pyrepl/commands.py	457	458	accept.do	do(self)	modelled	pyrepl-command	
+Lib/_pyrepl/commands.py	462	467	help.do	do(self)	modelled	pyrepl-command-messages	
+Lib/_pyrepl/commands.py	471	474	invalid_key.do	do(self)	modelled	pyrepl-command-messages	
+Lib/_pyrepl/commands.py	478	480	invalid_command.do	do(self)	modelled	pyrepl-command-messages	
+Lib/_pyrepl/commands.py	484	499	show_history.do	do(self)	modelled	pyrepl-command-messages	
+Lib/_pyrepl/commands.py	503	505	paste_mode.do	do(self)	modelled	pyrepl-command-insert	
+Lib/_pyrepl/commands.py	509	521	perform_bracketed_paste.do	do(self)	modelled	pyrepl-command-insert	

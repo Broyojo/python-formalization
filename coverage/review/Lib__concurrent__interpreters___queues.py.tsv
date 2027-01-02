@@ -1,0 +1,21 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/concurrent/interpreters/_queues.py	52	_serialize_unbound	FAITHFUL	yes	yes	yes	Both mappings are computed through the mirrors of _crossinterp.py, with the texts for None, 1, 2 and unknown values; run on 3.15.2.
+Lib/concurrent/interpreters/_queues.py	58	_resolve_unbound	FAITHFUL	yes	yes	yes	Both mappings are computed through the mirrors of _crossinterp.py, with the texts for None, 1, 2 and unknown values; run on 3.15.2.
+Lib/concurrent/interpreters/_queues.py	65	create	FAITHFUL	yes	yes	yes	Order of refusal, creation, lookup, registration, bind and _set_unbound is the one of the source, with defaults and assertions.
+Lib/concurrent/interpreters/_queues.py	82	list_all	FAITHFUL	yes	yes	yes	Order of refusal, creation, lookup, registration, bind and _set_unbound is the one of the source, with defaults and assertions.
+Lib/concurrent/interpreters/_queues.py	100	Queue.__new__	FAITHFUL	yes	yes	yes	Order of refusal, creation, lookup, registration, bind and _set_unbound is the one of the source, with defaults and assertions.
+Lib/concurrent/interpreters/_queues.py	115	Queue.__del__	FAITHFUL	yes	yes	yes	Body mirrored with its attribute, its call and the exceptions that are swallowed.
+Lib/concurrent/interpreters/_queues.py	125	Queue.__repr__	FAITHFUL	yes	yes	yes	Body mirrored with its attribute, its call and the exceptions that are swallowed.
+Lib/concurrent/interpreters/_queues.py	128	Queue.__hash__	FAITHFUL	yes	yes	yes	Body mirrored with its attribute, its call and the exceptions that are swallowed.
+Lib/concurrent/interpreters/_queues.py	132	Queue.__reduce__	FAITHFUL	yes	yes	yes	Body mirrored with its attribute, its call and the exceptions that are swallowed.
+Lib/concurrent/interpreters/_queues.py	135	Queue._set_unbound	FAITHFUL	yes	yes	yes	Order of refusal, creation, lookup, registration, bind and _set_unbound is the one of the source, with defaults and assertions.
+Lib/concurrent/interpreters/_queues.py	144	Queue.id	FAITHFUL	yes	yes	yes	Body mirrored with its attribute, its call and the exceptions that are swallowed.
+Lib/concurrent/interpreters/_queues.py	148	Queue.unbounditems	FAITHFUL	yes	yes	yes	Order of refusal, creation, lookup, registration, bind and _set_unbound is the one of the source, with defaults and assertions.
+Lib/concurrent/interpreters/_queues.py	157	Queue.maxsize	FAITHFUL	yes	yes	yes	Body mirrored with its attribute, its call and the exceptions that are swallowed.
+Lib/concurrent/interpreters/_queues.py	164	Queue.empty	FAITHFUL	yes	yes	yes	Body mirrored with its attribute, its call and the exceptions that are swallowed.
+Lib/concurrent/interpreters/_queues.py	167	Queue.full	FAITHFUL	yes	yes	yes	Body mirrored with its attribute, its call and the exceptions that are swallowed.
+Lib/concurrent/interpreters/_queues.py	170	Queue.qsize	FAITHFUL	yes	yes	yes	Body mirrored with its attribute, its call and the exceptions that are swallowed.
+Lib/concurrent/interpreters/_queues.py	173	Queue.put	FAITHFUL	yes	yes	yes	Defaults, flag, int(timeout), refusal below 0, monotonic deadline, retry with _delay and the same QueueFull are fixed.
+Lib/concurrent/interpreters/_queues.py	234	Queue.put_nowait	FAITHFUL	yes	yes	yes	Defaults, flag, int(timeout), refusal below 0, monotonic deadline, retry with _delay and the same QueueFull are fixed.
+Lib/concurrent/interpreters/_queues.py	241	Queue.get	FAITHFUL	yes	yes	yes	Defaults, int(timeout), monotonic deadline, retry, the same QueueEmpty and the treatment of the pair (None, op) are fixed.
+Lib/concurrent/interpreters/_queues.py	273	Queue.get_nowait	FAITHFUL	yes	yes	yes	Defaults, int(timeout), monotonic deadline, retry, the same QueueEmpty and the treatment of the pair (None, op) are fixed.

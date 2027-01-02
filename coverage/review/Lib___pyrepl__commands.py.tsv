@@ -1,0 +1,34 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_pyrepl/commands.py	48	Command.__init__	FAITHFUL	yes	yes	yes	Three attributes are set to the right arguments in source order, and exchanging name and event fails.
+Lib/_pyrepl/commands.py	59	Command.do	FAITHFUL	yes	yes	yes	Constant body: None for every self with no call and no change.
+Lib/_pyrepl/commands.py	99	is_kill	FAITHFUL	yes	yes	yes	False for None without a question, else exactly issubclass(command, KillCommand) with its answer or exception.
+Lib/_pyrepl/commands.py	103	is_yank	FAITHFUL	yes	yes	yes	False for None without a question, else exactly issubclass(command, YankCommand) with its answer or exception.
+Lib/_pyrepl/commands.py	113	digit_arg.do	FAITHFUL	yes	yes	yes	Event, minus, digit, None, negative and other arg branches fix the number exactly; ValueError and IndexError leave arg alone; checked on 3.15.2.
+Lib/_pyrepl/commands.py	134	clear_screen.do	FAITHFUL	yes	yes	yes	Every call, its arguments, the order and the failure of each step are fixed as in the body; compared with a real Reader on 3.15.2.
+Lib/_pyrepl/commands.py	142	refresh.do	FAITHFUL	yes	yes	yes	Every call, its arguments, the order and the failure of each step are fixed as in the body; compared with a real Reader on 3.15.2.
+Lib/_pyrepl/commands.py	148	repaint.do	FAITHFUL	yes	yes	yes	Every call, its arguments, the order and the failure of each step are fixed as in the body; compared with a real Reader on 3.15.2.
+Lib/_pyrepl/commands.py	168	unix_line_discard.do	FAITHFUL	yes	yes	yes	kill_range(r.bol(), r.pos) with the order of the reads and calls; it does not lean on a law of kill_range.
+Lib/_pyrepl/commands.py	174	unix_word_rubout.do	FAITHFUL	yes	yes	yes	get_arg once, then kill_range(r.bow(), r.pos) with fresh places each turn; 0, negative and non-int counts are right.
+Lib/_pyrepl/commands.py	181	kill_word.do	FAITHFUL	yes	yes	yes	get_arg once, then kill_range(r.pos, r.eow()) in this order each turn; counts checked.
+Lib/_pyrepl/commands.py	188	backward_kill_word.do	FAITHFUL	yes	yes	yes	Same body as unix_word_rubout and the shared mirror fits it; counts 0, negative and large checked.
+Lib/_pyrepl/commands.py	195	yank.do	HOLLOW	yes	no	yes	The law is right, but the sentence calls r.kill_ring[-1] 'the last text that was killed', which is false after an ordinary yank_pop: kill 'ab', kill 'cd', yank, yank_pop, yank inserts 'ab'.
+Lib/_pyrepl/commands.py	223	interrupt.do	FAITHFUL	yes	yes	yes	Every call, its arguments, the order and the failure of each step are fixed as in the body; compared with a real Reader on 3.15.2.
+Lib/_pyrepl/commands.py	232	ctrl_c.do	FAITHFUL	yes	yes	yes	Every call, its arguments, the order and the failure of each step are fixed as in the body; compared with a real Reader on 3.15.2.
+Lib/_pyrepl/commands.py	239	suspend.do	FAITHFUL	yes	yes	yes	Every call, its arguments, the order and the failure of each step are fixed as in the body; compared with a real Reader on 3.15.2.
+Lib/_pyrepl/commands.py	319	left.do	FAITHFUL	yes	yes	yes	The place set, the loop over get_arg and any error text are fixed as in the body; compared with a real Reader at both ends and with counts 0, negative and large.
+Lib/_pyrepl/commands.py	330	right.do	FAITHFUL	yes	yes	yes	The place set, the loop over get_arg and any error text are fixed as in the body; compared with a real Reader at both ends and with counts 0, negative and large.
+Lib/_pyrepl/commands.py	342	beginning_of_line.do	FAITHFUL	yes	yes	yes	The place set, the loop over get_arg and any error text are fixed as in the body; compared with a real Reader at both ends and with counts 0, negative and large.
+Lib/_pyrepl/commands.py	347	end_of_line.do	FAITHFUL	yes	yes	yes	The place set, the loop over get_arg and any error text are fixed as in the body; compared with a real Reader at both ends and with counts 0, negative and large.
+Lib/_pyrepl/commands.py	352	home.do	FAITHFUL	yes	yes	yes	The place set, the loop over get_arg and any error text are fixed as in the body; compared with a real Reader at both ends and with counts 0, negative and large.
+Lib/_pyrepl/commands.py	357	end.do	FAITHFUL	yes	yes	yes	The place set, the loop over get_arg and any error text are fixed as in the body; compared with a real Reader at both ends and with counts 0, negative and large.
+Lib/_pyrepl/commands.py	362	forward_word.do	FAITHFUL	yes	yes	yes	The place set, the loop over get_arg and any error text are fixed as in the body; compared with a real Reader at both ends and with counts 0, negative and large.
+Lib/_pyrepl/commands.py	369	backward_word.do	FAITHFUL	yes	yes	yes	The place set, the loop over get_arg and any error text are fixed as in the body; compared with a real Reader at both ends and with counts 0, negative and large.
+Lib/_pyrepl/commands.py	376	self_insert.do	HOLLOW	yes	no	yes	The law and the frame admit every int as r.get_arg(), but for one below -2**63 (-10**30) CPython raises OverflowError "cannot fit 'int' into an index-sized integer" while the law demands r.insert([]); the named limit is only about results too long for the memory.
+Lib/_pyrepl/commands.py	391	insert_nl.do	HOLLOW	yes	no	yes	For r.get_arg() below -2**63 (-2**63-1, -10**30) CPython raises OverflowError, while the law and the sentence ('the empty text for a number below 1') demand r.insert(''); the named limit is only about results too long for the memory.
+Lib/_pyrepl/commands.py	457	accept.do	FAITHFUL	yes	yes	yes	Constant body, the same mirror as Command.do; None with no call and no change.
+Lib/_pyrepl/commands.py	462	help.do	FAITHFUL	yes	yes	yes	suspend, helper made and called, msg set inside the with, exit on both paths, then invalidate_prompt; a swallowing __exit__ is a named limit that the real suspend() does not meet.
+Lib/_pyrepl/commands.py	471	invalid_key.do	FAITHFUL	yes	yes	yes	getpending before the join, then the repr of both texts together in the exact message.
+Lib/_pyrepl/commands.py	478	invalid_command.do	FAITHFUL	yes	yes	yes	event_name as it is in the exact message, also for '%s'.
+Lib/_pyrepl/commands.py	484	show_history.do	FAITHFUL	yes	yes	yes	clear, join, restore, get_pager, gethistoryfile, pager(text, file), prepare, invalidate_full in source order with each failure passing.
+Lib/_pyrepl/commands.py	503	paste_mode.do	FAITHFUL	yes	yes	yes	The negated truth is set as a bool and then the prompt is invalidated.
+Lib/_pyrepl/commands.py	509	perform_bracketed_paste.do	FAITHFUL	yes	yes	yes	The loop tests the whole text, trace gets its length and the time, and the exact replace() result is inserted; split and repeated ends checked.

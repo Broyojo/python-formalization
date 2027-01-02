@@ -8,7 +8,7 @@ Lib/curses/textpad.py	70	75	Textbox._cell_at	_cell_at(self, *yx)	modelled	textpa
 Lib/curses/textpad.py	77	80	Textbox._isprint	_isprint(self, cell)	modelled	textpad-cells	
 Lib/curses/textpad.py	82	86	Textbox._printable_key	_printable_key(self, ch)	modelled	textpad-cells	
 Lib/curses/textpad.py	88	100	Textbox._end_of_line	_end_of_line(self, y)	modelled	textpad-cells	
-Lib/curses/textpad.py	102	126	Textbox._insert_printable_char	_insert_printable_char(self, ch)	todo	textpad-insert	awaiting re-review: the sentence on the cursor names the lower-right cell
+Lib/curses/textpad.py	102	126	Textbox._insert_printable_char	_insert_printable_char(self, ch)	modelled	textpad-insert	
 Lib/curses/textpad.py	128	193	Textbox.do_command	do_command(self, ch)	modelled	textpad-command	
 Lib/curses/textpad.py	195	210	Textbox.gather	gather(self)	modelled	textpad-edit	
 Lib/curses/textpad.py	212	223	Textbox.edit	edit(self, validate=None)	modelled	textpad-edit	

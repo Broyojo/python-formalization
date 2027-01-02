@@ -8,7 +8,7 @@ Lib/curses/textpad.py	70	Textbox._cell_at	FAITHFUL	yes	yes	yes	Byte of instr() w
 Lib/curses/textpad.py	77	Textbox._isprint	FAITHFUL	yes	yes	yes	_decode(cell).isprintable(), with the empty text true.
 Lib/curses/textpad.py	82	Textbox._printable_key	FAITHFUL	yes	yes	yes	ch <= 255 first and then the decoded text, as in the body.
 Lib/curses/textpad.py	88	Textbox._end_of_line	FAITHFUL	yes	yes	yes	Backward search from maxx, min(maxx, last+1) and the stop at 0 are those of the body.
-Lib/curses/textpad.py	102	Textbox._insert_printable_char	HOLLOW	yes	no	yes	The law mirrors the body, but the sentence that in insert mode the cursor is behind the new character is false in the lower-right cell, where insch() leaves it on the character (run: 2x4 window, move(1,3), 'Z' gives getyx() (1,3)).
+Lib/curses/textpad.py	102	Textbox._insert_printable_char	FAITHFUL	yes	yes	yes	Mended: the cursor in the lower-right cell is right, and the steps match the body.
 Lib/curses/textpad.py	128	Textbox.do_command	FAITHFUL	yes	yes	yes	Every key with its synonyms, the order of the tests, the moves, lastcmd and the answers 0 and 1 are those of the body.
 Lib/curses/textpad.py	195	Textbox.gather	FAITHFUL	yes	yes	yes	Rows, the blank-row skip, the columns up to stop, the line end and the cursor moves are those of the body.
 Lib/curses/textpad.py	212	Textbox.edit	FAITHFUL	yes	yes	yes	getch, validate only when true, a false key left out, do_command, refresh and gather as in the body.

@@ -3,5 +3,5 @@ Lib/rlcompleter.py	44	69	Completer.__init__	__init__(self, namespace=None)	model
 Lib/rlcompleter.py	71	101	Completer.complete	complete(self, text, state)	modelled	rlcompleter-complete	
 Lib/rlcompleter.py	103	112	Completer._callable_postfix	_callable_postfix(self, val, word)	modelled	rlcompleter-global	
 Lib/rlcompleter.py	114	139	Completer.global_matches	global_matches(self, text)	modelled	rlcompleter-global	
-Lib/rlcompleter.py	141	213	Completer.attr_matches	attr_matches(self, text)	todo	rlcompleter-attr	awaiting re-review: the sentence on attr '' is right now, and the type of an object as text is named
+Lib/rlcompleter.py	141	213	Completer.attr_matches	attr_matches(self, text)	modelled	rlcompleter-attr	
 Lib/rlcompleter.py	215	220	get_class_members	get_class_members(klass)	modelled	rlcompleter-attr	

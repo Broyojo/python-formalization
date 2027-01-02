@@ -2,7 +2,7 @@ file	line	name	verdict	mirror	property	settled	reason
 Lib/concurrent/interpreters/_crossinterp.py	15	classonly.__init__	FAITHFUL	yes	yes	yes	Three fields in order, with classmethod(value).__get__.
 Lib/concurrent/interpreters/_crossinterp.py	20	classonly.__set_name__	FAITHFUL	yes	yes	yes	A second name is the TypeError; the first is set.
 Lib/concurrent/interpreters/_crossinterp.py	25	classonly.__get__	FAITHFUL	yes	yes	yes	`is None` test, getter(None, cls), AttributeError with the name.
-Lib/concurrent/interpreters/_crossinterp.py	42	UnboundItem.singleton	HOLLOW	yes	no	yes	The type name in "replace() argument 2 must be str, not KIND" is cut after 50 bytes in C and not in the law or text, so the law is false for a kind whose class has a longer name; and 'a kind that is no str is a TypeError or an AttributeError' is false for b'q' when the class has no doc.
+Lib/concurrent/interpreters/_crossinterp.py	42	UnboundItem.singleton	FAITHFUL	yes	yes	yes	Mended: KIND is cut at 50 bytes, and a class without a doc (bytes pass, None is AttributeError) is stated; both run on 3.15.2.
 Lib/concurrent/interpreters/_crossinterp.py	64	UnboundItem.__new__	FAITHFUL	yes	yes	yes	Always the Exception with both class attributes.
 Lib/concurrent/interpreters/_crossinterp.py	67	UnboundItem.__repr__	FAITHFUL	yes	yes	yes	Both attributes as an f-string shows them.
 Lib/concurrent/interpreters/_crossinterp.py	85	serialize_unbound	FAITHFUL	yes	yes	yes	Table, one-member tuple, unhashable values and the NotImplementedError text agree with 3.15.2.

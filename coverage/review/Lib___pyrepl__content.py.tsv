@@ -1,0 +1,4 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_pyrepl/content.py	74	SourceLine.cursor_on_line	FAITHFUL	yes	yes	yes	cursor_index is not None.
+Lib/_pyrepl/content.py	94	process_prompt	FAITHFUL	yes	yes	yes	Both unbracket forms, the partition loop and the widths of the visible part match the body.
+Lib/_pyrepl/content.py	109	build_body_fragments	FAITHFUL	yes	yes	yes	THEME() once and only for colors not None, style by the tag, StopIteration to RuntimeError; the lazy iterator is a named limit.

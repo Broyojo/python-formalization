@@ -1,10 +1,10 @@
 file	line	name	verdict	mirror	property	settled	reason
 Lib/concurrent/futures/interpreter.py	9	do_call	FAITHFUL	yes	yes	yes	Call, put, the NotShareableError path with the handled exception and the re-raise are exact.
-Lib/concurrent/futures/interpreter.py	28	WorkerContext.prepare	HOLLOW	yes	no	yes	The law only runs prepare(), create_context() and resolve_task() in one go, so a prepare() that calls resolve_task(initializer, ...) inside create_context() (no TypeError at once for a str, as the English says) or makes one cls(initdata) for all workers passes.
+Lib/concurrent/futures/interpreter.py	28	WorkerContext.prepare	FAITHFUL	yes	yes	yes	Mended: the two functions are values with what they hold, and each has a law of its own, so an early context or a late TypeError is refused; run on 3.15.2.
 Lib/concurrent/futures/interpreter.py	50	WorkerContext.__init__	FAITHFUL	yes	yes	yes	Three fields, in order.
 Lib/concurrent/futures/interpreter.py	55	WorkerContext.__del__	FAITHFUL	yes	yes	yes	finalize() only when interp is not None.
 Lib/concurrent/futures/interpreter.py	59	WorkerContext.initialize	FAITHFUL	yes	yes	yes	Assertion, create, queue of size 0, run when initdata is true, and finalize() after any exception are exact.
 Lib/concurrent/futures/interpreter.py	72	WorkerContext.finalize	FAITHFUL	yes	yes	yes	Both fields are None before close() is called.
-Lib/concurrent/futures/interpreter.py	82	WorkerContext.run	HOLLOW	yes	no	yes	`raise exc from wrapper` is modelled as `raise exc`: the documented __cause__ (concurrent.futures.rst:345-352) is left out, so a run() without `from wrapper` passes.
+Lib/concurrent/futures/interpreter.py	82	WorkerContext.run	FAITHFUL	yes	yes	yes	Mended: raise from stands in the log with both exceptions, so a run() without the documented __cause__ is refused; run on 3.15.2.
 Lib/concurrent/futures/interpreter.py	105	InterpreterPoolExecutor.prepare_context	FAITHFUL	yes	yes	yes	Hands the two arguments to WorkerContext.prepare.
 Lib/concurrent/futures/interpreter.py	108	InterpreterPoolExecutor.__init__	FAITHFUL	yes	yes	yes	Defaults, prefix with the counter only when it is false, and the four positional arguments are fixed.

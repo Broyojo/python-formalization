@@ -1,8 +1,8 @@
 file	line	endline	name	signature	status	entry	note
-Lib/_pyrepl/input.py	51	52	InputTranslator.push	push(self, evt: EventTuple)	todo	pyrepl-input-abstract	awaiting re-review: first claim
-Lib/_pyrepl/input.py	55	56	InputTranslator.get	get(self)	todo	pyrepl-input-abstract	awaiting re-review: first claim
-Lib/_pyrepl/input.py	59	60	InputTranslator.empty	empty(self)	todo	pyrepl-input-abstract	awaiting re-review: first claim
-Lib/_pyrepl/input.py	64	79	KeymapTranslator.__init__	__init__(self, keymap, verbose=False, invalid_cls=None, character_cls=None)	todo	pyrepl-input-keymap	awaiting re-review: first claim
-Lib/_pyrepl/input.py	81	106	KeymapTranslator.push	push(self, evt)	todo	pyrepl-input-keymap	awaiting re-review: first claim
-Lib/_pyrepl/input.py	108	112	KeymapTranslator.get	get(self)	todo	pyrepl-input-keymap	awaiting re-review: first claim
-Lib/_pyrepl/input.py	114	115	KeymapTranslator.empty	empty(self)	todo	pyrepl-input-keymap	awaiting re-review: first claim
+Lib/_pyrepl/input.py	51	52	InputTranslator.push	push(self, evt: EventTuple)	modelled	pyrepl-input-abstract	
+Lib/_pyrepl/input.py	55	56	InputTranslator.get	get(self)	modelled	pyrepl-input-abstract	
+Lib/_pyrepl/input.py	59	60	InputTranslator.empty	empty(self)	modelled	pyrepl-input-abstract	
+Lib/_pyrepl/input.py	64	79	KeymapTranslator.__init__	__init__(self, keymap, verbose=False, invalid_cls=None, character_cls=None)	modelled	pyrepl-input-keymap	
+Lib/_pyrepl/input.py	81	106	KeymapTranslator.push	push(self, evt)	modelled	pyrepl-input-keymap	
+Lib/_pyrepl/input.py	108	112	KeymapTranslator.get	get(self)	modelled	pyrepl-input-keymap	
+Lib/_pyrepl/input.py	114	115	KeymapTranslator.empty	empty(self)	modelled	pyrepl-input-keymap	

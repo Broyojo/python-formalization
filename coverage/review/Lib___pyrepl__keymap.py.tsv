@@ -1,0 +1,3 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_pyrepl/keymap.py	108	parse_keys	FAITHFUL	yes	yes	yes	Mirrors the loop over sequences from place 0 with the empty text, and the len() errors; the frame names the other containers.
+Lib/_pyrepl/keymap.py	118	_parse_single_key_sequence	FAITHFUL	yes	yes	yes	Each escape, its place in the error text, the order of the - and doubled checks, IndexError, int()/chr() errors, control and meta match the body and the runs.

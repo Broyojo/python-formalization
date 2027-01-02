@@ -7,3 +7,4 @@ Lib/timeit.py	161	Timer.repeat	FAITHFUL	yes	yes	yes	The mirror follows the body 
 Lib/timeit.py	187	Timer.autorange	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
 Lib/timeit.py	210	timeit	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
 Lib/timeit.py	216	repeat	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/timeit.py	222	main	HOLLOW	yes	no	yes	False English sentence: an exception of the empty line print() after autorange() is said to be shown by print_exc with 1 given, but :375-376 is outside the try, so a BrokenPipeError there leaves main(['-v']); the Lean law has it right.

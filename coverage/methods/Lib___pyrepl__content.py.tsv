@@ -1,4 +1,4 @@
 file	line	endline	name	signature	status	entry	note
-Lib/_pyrepl/content.py	74	75	SourceLine.cursor_on_line	cursor_on_line(self)	todo	pyrepl-content	awaiting re-review: first claim
-Lib/_pyrepl/content.py	94	106	process_prompt	process_prompt(prompt: str)	todo	pyrepl-content	awaiting re-review: first claim
-Lib/_pyrepl/content.py	109	136	build_body_fragments	build_body_fragments(buffer: str, colors: list[ColorSpan] | None, start_index: int)	todo	pyrepl-content	awaiting re-review: first claim
+Lib/_pyrepl/content.py	74	75	SourceLine.cursor_on_line	cursor_on_line(self)	modelled	pyrepl-content	
+Lib/_pyrepl/content.py	94	106	process_prompt	process_prompt(prompt: str)	modelled	pyrepl-content	
+Lib/_pyrepl/content.py	109	136	build_body_fragments	build_body_fragments(buffer: str, colors: list[ColorSpan] | None, start_index: int)	modelled	pyrepl-content	

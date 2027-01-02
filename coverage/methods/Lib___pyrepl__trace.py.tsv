@@ -1,4 +1,4 @@
 file	line	endline	name	signature	status	entry	note
 Lib/_pyrepl/trace.py	20	25	trace	trace(line: str, *k: object, **kw: object)	excluded		platform: this definition exists only when sys.platform is "emscripten"; the one of every other platform (:28-34) has its own row
-Lib/_pyrepl/trace.py	28	34	trace	trace(line: str, *k: object, **kw: object)	todo	pyrepl-trace	awaiting re-review: first claim
-Lib/_pyrepl/trace.py	37	40	trace_text	trace_text(text: str, limit: int=60)	todo	pyrepl-trace	awaiting re-review: first claim
+Lib/_pyrepl/trace.py	28	34	trace	trace(line: str, *k: object, **kw: object)	modelled	pyrepl-trace	
+Lib/_pyrepl/trace.py	37	40	trace_text	trace_text(text: str, limit: int=60)	todo		withdrawn: The law is false for a dict longer than limit, a kind that the shared scope covers: trace_text({1:2,3:4}, 1) is KeyError 'slice(None, 1, None)', the law gives KeyError '[:limit]', and no sentence leaves it out.; entries were pyrepl-trace

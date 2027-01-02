@@ -1,0 +1,8 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_pyrepl/input.py	51	InputTranslator.push	FAITHFUL	yes	yes	yes	Constant body: None for all arguments, nothing asked or changed.
+Lib/_pyrepl/input.py	55	InputTranslator.get	FAITHFUL	yes	yes	yes	Constant body: None for all arguments.
+Lib/_pyrepl/input.py	59	InputTranslator.empty	FAITHFUL	yes	yes	yes	Constant body: True for all arguments.
+Lib/_pyrepl/input.py	64	KeymapTranslator.__init__	FAITHFUL	yes	yes	yes	Attribute order, pair unpacking, tuple keys with the later one winning, print, and compile_keymap(d, ()) as an outside call match; no law of compile_keymap is used.
+Lib/_pyrepl/input.py	81	KeymapTranslator.push	FAITHFUL	yes	yes	yes	Prefix, match and both invalid branches, the stack list changed in place, and the resets come in the order of the source; agrees with a real run.
+Lib/_pyrepl/input.py	108	KeymapTranslator.get	FAITHFUL	yes	yes	yes	popleft() of a true deque and else None.
+Lib/_pyrepl/input.py	114	KeymapTranslator.empty	FAITHFUL	yes	yes	yes	not self.results as a bool.
