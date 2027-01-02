@@ -20,6 +20,8 @@ theorem spaceRepr_wrong1 : ¬Law SpaceReprAt (fun a => andV (st "Namespace(_c=2,
 theorem spaceRepr_wrong2 : ¬Law SpaceReprAt (fun a => andV (st "Namespace(b=1, a='x')") (spaceRepr a)) := refutedBy spaceRepr_iff me1 nrW
 /-- str() of the values -/
 theorem spaceRepr_wrong3 : ¬Law SpaceReprAt (fun a => andV (st "Namespace(a=x, b=1)") (spaceRepr a)) := refutedBy spaceRepr_iff me1 nrW
+/-- A failing length of the items is passed over. -/
+theorem spaceRepr_wrong4 : ¬Law SpaceReprAt (fun a => hear "len" (int 0) (spaceRepr a)) := refutedBy spaceRepr_iff me1 (slW [("__dict__", o 7)] [("items", [o 8]), ("len", [err "ValueError"]), ("iter", [o 9]), ("next", [oops "StopIteration"])])
 def viN : V × V × V × Option V := (me1, st "i", .int 5, none)
 theorem valueInit_wrong1 : ¬Law ValueInitAt (fun a => ns "_typecode" (valueInit a)) := refutedBy valueInit_iff viN w0
 theorem valueInit_wrong2 : ¬Law ValueInitAt (fun a => setTo "_value" (.int 0) (valueInit a)) := refutedBy valueInit_iff viN w0

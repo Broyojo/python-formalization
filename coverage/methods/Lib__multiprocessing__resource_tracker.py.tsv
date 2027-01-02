@@ -9,7 +9,7 @@ Lib/multiprocessing/resource_tracker.py	144	204	ResourceTracker._stop_locked	_st
 Lib/multiprocessing/resource_tracker.py	206	208	ResourceTracker.getfd	getfd(self)	modelled	mptracker-small	
 Lib/multiprocessing/resource_tracker.py	210	215	ResourceTracker.ensure_running	ensure_running(self)	modelled	mptracker-small	
 Lib/multiprocessing/resource_tracker.py	217	234	ResourceTracker._teardown_dead_process	_teardown_dead_process(self)	modelled	mptracker-stop	
-Lib/multiprocessing/resource_tracker.py	236	274	ResourceTracker._launch	_launch(self)	modelled	mptracker-launch	
+Lib/multiprocessing/resource_tracker.py	236	274	ResourceTracker._launch	_launch(self)	todo	mptracker-launch	awaiting re-review: an object that is put to a list is asked for its length behind iter(), and an exception of this that is no TypeError goes on
 Lib/multiprocessing/resource_tracker.py	276	287	ResourceTracker._make_probe_message	_make_probe_message(self)	modelled	mptracker-write	
 Lib/multiprocessing/resource_tracker.py	289	320	ResourceTracker._ensure_running_and_write	_ensure_running_and_write(self, msg=None)	modelled	mptracker-write	
 Lib/multiprocessing/resource_tracker.py	322	331	ResourceTracker._check_alive	_check_alive(self)	modelled	mptracker-write	

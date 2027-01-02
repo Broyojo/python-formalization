@@ -43,7 +43,7 @@ theorem accepter_wrong4 : ¬Law AccepterAt (fun a => passL "ValueError" (accepte
 /-! ### _handle_request and handle_request -/
 def hiA : V × V := (me1, .obj 2)
 def req (f : V) : A := tuple [.none, f, V.list [.int 7], .dict .nil]
-def hiW (r : A := req (st "dummy")) (i : A := yes) (s : List A := [ok]) (f : A := int 5) (ch : A := ok) : World := slW [("public", o 40)] [("recv", [r]), ("in", [i]), ("send", s), ("dummy", [f]), ("connection.deliver_challenge", [ch]), ("format_exc", [txt "T"])]
+def hiW (r : A := req (st "dummy")) (i : A := yes) (s : List A := [ok]) (f : A := int 5) (ch : A := ok) : World := slW [("public", o 40)] [("recv", [r]), ("in", [i]), ("send", s), ("dummy", [f]), ("connection.deliver_challenge", [ch]), ("format_exc", [txt "T"]), ("iter", [o 9]), ("next", [oops "StopIteration"])]
 /-- deliver_challenge() is not called. -/
 theorem handleInner_wrong1 : ¬Law HandleInnerAt (fun a => sk "connection.deliver_challenge" (handleInner a)) := refutedBy handleInner_iff hiA hiW
 /-- Every function of the server can be called. -/
@@ -55,6 +55,8 @@ theorem handleInner_wrong4 : ¬Law HandleInnerAt (fun a => do let r ← askReque
 theorem handleInner_wrong5 : ¬Law HandleInnerAt (fun a => hear "send" ok (handleInner a)) := refutedBy handleInner_iff hiA (hiW (s := [err "ValueError", ok]))
 /-- The function does not get the connection. -/
 theorem handleInner_wrong6 : ¬Law HandleInnerAt (fun a => argM "dummy" (·.drop 1) (handleInner a)) := refutedBy handleInner_iff hiA hiW
+/-- The args of a request are not asked for their length. -/
+theorem handleInner_wrong7 : ¬Law HandleInnerAt (fun a => sk "len" (handleInner a)) := refutedBy handleInner_iff hiA (hiW (r := tuple [.none, st "dummy", .obj 8, .dict .nil]))
 def hoW (r : A) : World := slW [] [("_handle_request", [r])]
 /-- Without finally -/
 theorem handleOuter_wrong1 : ¬Law HandleOuterAt (fun a => do let _ ← me a.1 "_handle_request" [a.2]; let _ ← me a.2 "close"; return .none) := refutedBy handleOuter_iff hiA (hoW (err "RuntimeError"))
@@ -111,6 +113,8 @@ theorem debugInfo_wrong2 : ¬Law DebugInfoAt (fun a => sk "with" (debugInfo a)) 
 theorem debugInfo_wrong3 : ¬Law DebugInfoAt (fun a => hear "keys" (tuple [st "b2", st "00", st "a1"]) (debugInfo a)) := refutedBy debugInfo_iff hiA diW
 /-- Nothing is said of the objects. -/
 theorem debugInfo_wrong4 : ¬Law DebugInfoAt (fun a => andV (.str []) (debugInfo a)) := refutedBy debugInfo_iff hiA diW
+/-- A failing length of the keys is passed over. -/
+theorem debugInfo_wrong5 : ¬Law DebugInfoAt (fun a => hear "len" (int 0) (debugInfo a)) := refutedBy debugInfo_iff hiA (slW [] [("keys", [o 8]), ("len", [err "ValueError"]), ("iter", [o 9]), ("next", [oops "StopIteration"])])
 theorem numberOfObjects_wrong1 : ¬Law NumberOfObjectsAt (fun a => asA "id_to_refcount" "id_to_obj" (numberOfObjects a)) := refutedBy numberOfObjects_iff hiA (slW [] [("len", [int 3])])
 /-- The entry '0' is taken off. -/
 theorem numberOfObjects_wrong2 : ¬Law NumberOfObjectsAt (fun a => do let n ← lift (lenZ (← rd a.1 "id_to_refcount")); return .int (n - 1)) := refutedBy numberOfObjects_iff hiA (slW [] [("len", [int 3])])
@@ -124,7 +128,7 @@ theorem shutdownS_wrong4 : ¬Law ShutdownSAt (fun a => passL "OSError" (shutdown
 
 /-! ### create, get_methods, accept_connection, incref, decref -/
 def crW (f : V := mth "make") (x : V := .none) (t : V := .none) (i : A := no) : World :=
-  slW [("id_to_refcount", o 41), ("id_to_local_proxy_obj", o 42)] [("[]", [tuple [f, x, t, .none]]), ("make", [o 20]), ("public_methods", [tuple [st "pop"]]), ("id", [int 161]), ("in", [i]), ("set", [o 25])]
+  slW [("id_to_refcount", o 41), ("id_to_local_proxy_obj", o 42)] [("[]", [tuple [f, x, t, .none]]), ("make", [o 20]), ("public_methods", [tuple [st "pop"]]), ("id", [int 161]), ("in", [i]), ("set", [o 25]), ("iter", [o 9]), ("next", [oops "StopIteration"])]
 def crA (a : List V := []) (k : Names := []) : Create := ⟨me1, .obj 2, st "list", a, k⟩
 theorem createS_wrong1 : ¬Law CreateSAt (fun a => createS { a with kwds := [] }) := refutedBy createS_iff (crA [.int 1] [(cs "k", .none)]) crW
 /-- Two arguments are taken where one object is meant. -/
@@ -137,6 +141,8 @@ theorem createS_wrong5 : ¬Law CreateSAt (fun a => argM "incref" (fun _ => [.obj
 /-- The keys of method_to_typeid are not exposed. -/
 theorem createS_wrong6 : ¬Law CreateSAt (fun a => andV (V.list [st "a1", V.list [st "pop"]]) (createS a)) := refutedBy createS_iff crA (crW (t := .dict (V.list [V.list [st "it", st "Iterator"]])))
 theorem createS_wrong7 : ¬Law CreateSAt (fun a => sk "public_methods" (createS a)) := refutedBy createS_iff crA crW
+/-- exposed is not asked for its length by list(exposed). -/
+theorem createS_wrong8 : ¬Law CreateSAt (fun a => sk "len" (createS a)) := refutedBy createS_iff crA (crW (x := .obj 8) (t := .dict .nil))
 def gmA : V × V × V := (me1, .obj 2, .obj 3)
 def gmW (e : V := V.list [.obj 20, V.list [st "pop"], .none]) : World := slW [("id", txt "a1")] [("[]", [.ok e])]
 theorem getMethods_wrong1 : ¬Law GetMethodsAt (fun a => andV (V.list []) (getMethods a)) := refutedBy getMethods_iff gmA gmW

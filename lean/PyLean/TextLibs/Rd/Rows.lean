@@ -200,6 +200,8 @@ theorem rebuildPartial_wrong1 : ¬Law RebuildPartialAt (fun a => rebuildPartial 
 theorem rebuildPartial_wrong2 : ¬Law RebuildPartialAt (fun a => rebuildPartial (a.1, V.list [a.2.1], a.2.2)) := refutedBy rebuildPartial_iff rpA rmW
 /-- The function is called. -/
 theorem rebuildPartial_wrong3 : ¬Law RebuildPartialAt (fun a => starPre a.1 [] a.2.1 a.2.2 []) := refutedBy rebuildPartial_iff rpA rmW
+/-- args is not asked for its length. -/
+theorem rebuildPartial_wrong4 : ¬Law RebuildPartialAt (fun a => sk "len" (rebuildPartial a)) := refutedBy rebuildPartial_iff (.obj 5, .obj 8, .dict .nil) (slW [] [("iter", [o 9]), ("next", [oops "StopIteration"])])
 /-- The descriptor as it is -/
 theorem reduceSocket_wrong1 : ¬Law ReduceSocketAt (fun a => sk "DupFd" (reduceSocket a)) := refutedBy reduceSocket_iff me1 rmW
 theorem reduceSocket_wrong2 : ¬Law ReduceSocketAt (fun a => asA "proto" "type" (reduceSocket a)) := refutedBy reduceSocket_iff me1 rmW

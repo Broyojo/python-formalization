@@ -147,9 +147,9 @@ def addressP (o : V) : L V := do let v ← rd o "_address"; return v
 def AddressPAt (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "_address" w s y fun v s => y = (.ok v, s)
 theorem addressP_iff {o w s y} : AddressPAt o w s y ↔ Gives (addressP o) w s y := by unfold AddressPAt addressP; cz
 
-/-- `v.items()`: of a dict the pairs, and another thing is asked for its items, which are gone through once. -/
-def itemsL (v : V) : L (List V) := match pairsIn v with | some l => return l.map fun p => V.list [p.1, p.2] | none => do let i ← me v "items"; listL i
-def ItemsL (v : V) (w : World) (s : S) (y : R (List V)) : Prop := (∀ l, pairsIn v = some l → y = (.ok (l.map fun p => V.list [p.1, p.2]), s)) ∧ (pairsIn v = none → MethK v "items" [] [] w s y fun i s => ListOf i w s y fun l s => y = (.ok l, s))
+/-- `v.items()`: of a dict the pairs, and another thing is asked for its items, which are gone through by list(). -/
+def itemsL (v : V) : L (List V) := match pairsIn v with | some l => return l.map fun p => V.list [p.1, p.2] | none => do let i ← me v "items"; listH i
+def ItemsL (v : V) (w : World) (s : S) (y : R (List V)) : Prop := (∀ l, pairsIn v = some l → y = (.ok (l.map fun p => V.list [p.1, p.2]), s)) ∧ (pairsIn v = none → MethK v "items" [] [] w s y fun i s => ListH i w s y fun l s => y = (.ok l, s))
 theorem itemsL_iff {v w s y} : ItemsL v w s y ↔ Gives (itemsL v) w s y := by
   unfold ItemsL itemsL; cases pairsIn v with
   | some l => exact Iff.trans ⟨fun g => g.1 l rfl, fun g => ⟨fun _ e => (by cases e; exact g), fun e => by cases e⟩⟩ gives_pure

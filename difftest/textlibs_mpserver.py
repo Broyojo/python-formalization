@@ -46,7 +46,8 @@ def goes(self):
 
 
 U.ERR = (*U.ERR, OverflowError, M.ProcessError, AssertionError, IndexError)
-X.__iter__, X.__len__ = goes, None        # list() would ask an object for its length: a limit of the frame
+X.__iter__ = goes
+X.__len__ = C.Each.__len__ = lambda self: self.w.call("len", (self,), {}, r_(0, 1, 2, 5), [TypeError, TypeError, ValueError, OverflowError, StopIteration])   # list(x) and f(a, *x) ask it behind iter(x)
 
 
 def fails(w, name, args, e):

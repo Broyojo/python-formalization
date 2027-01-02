@@ -119,6 +119,8 @@ theorem registerM_wrong4 : ¬Law RegisterMAt (fun a => registerM { a with expose
 /-- A name that is no text is taken. -/
 theorem registerM_wrong5 : ¬Law RegisterMAt (fun a => passL "AssertionError" (registerM a)) := refutedBy registerM_iff { rgA with types := some (.dict (V.list [V.list [st "x", .int 5]])) } rgW
 theorem registerM_wrong6 : ¬Law RegisterMAt (fun a => sk "setattr" (registerM a)) := refutedBy registerM_iff rgA (rgW [st "_registry"])
+/-- The items of method_to_typeid are not asked for their length. -/
+theorem registerM_wrong7 : ¬Law RegisterMAt (fun a => sk "len" (registerM a)) := refutedBy registerM_iff { rgA with types := some (.obj 8) } (slW [("__dict__", o 41), ("_registry", o 41)] [("copy", [o 42]), ("items", [o 8]), ("iter", [o 9]), ("next", [oops "StopIteration"])])
 def tpA : MakeArgs := ⟨me1, st "list", [.int 7], []⟩
 def tpW : World := slW [("_Client", .ok (mth "Cl")), ("id", txt "a1"), ("address", txt "h")] [("_create", [tuple [.obj 30, V.list [st "pop"]]]), ("Px", [o 31]), ("Cl", [o 20])]
 theorem tempF_wrong1 : ¬Law (TempFAt (st "list") (mth "Px")) (fun a => sk "dispatch" (tempF (st "list") (mth "Px") a)) := refutedBy tempF_iff tpA tpW

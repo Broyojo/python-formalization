@@ -150,6 +150,8 @@ theorem launch_wrong5 : ¬Law LaunchAt (fun a => do let e ← rd sysV "stderr"; 
 theorem launch_wrong6 : ¬Law LaunchAt (fun a => ns "_pid" (launch a)) := refutedBy launch_iff laA laW
 /-- The flags of the interpreter are left out. -/
 theorem launch_wrong7 : ¬Law LaunchAt (fun a => hear "util._args_from_interpreter_flags" (tuple []) (launch a)) := refutedBy launch_iff laA laW
+/-- The flags are not asked for their length. -/
+theorem launch_wrong9 : ¬Law LaunchAt (fun a => sk "len" (launch a)) := refutedBy launch_iff laA (slW [] [("fileno", [int 2]), ("os.pipe", [tuple [.int 3, .int 4]]), ("spawn.get_executable", [txt "py"]), ("util._args_from_interpreter_flags", [o 8]), ("iter", [o 9]), ("next", [oops "StopIteration"]), ("signal.pthread_sigmask", [o 8, o 9]), ("util.spawnv_passfds", [int 77])])
 /-- The writing end stays open behind an error. -/
 theorem launch_wrong8 : ¬Law LaunchAt (fun a => argF "os.close" (fun _ => [.int 3]) (launch a)) := refutedBy launch_iff laA (laW ose)
 

@@ -18,7 +18,7 @@ Lib/multiprocessing/reduction.py	206	210	_reduce_method	_reduce_method(m)	modell
 Lib/multiprocessing/reduction.py	212	213	_C.f	f(self)	modelled	mpreduction-reduce	
 Lib/multiprocessing/reduction.py	217	218	_reduce_method_descriptor	_reduce_method_descriptor(m)	modelled	mpreduction-reduce	
 Lib/multiprocessing/reduction.py	223	224	_reduce_partial	_reduce_partial(p)	modelled	mpreduction-reduce	
-Lib/multiprocessing/reduction.py	225	226	_rebuild_partial	_rebuild_partial(func, args, keywords)	modelled	mpreduction-reduce	
+Lib/multiprocessing/reduction.py	225	226	_rebuild_partial	_rebuild_partial(func, args, keywords)	todo	mpreduction-reduce	awaiting re-review: args is asked for its length behind iter(), and an exception of this that is no TypeError goes on
 Lib/multiprocessing/reduction.py	234	236	_reduce_socket	_reduce_socket(s)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/reduction.py; never defined on the Linux build this project models
 Lib/multiprocessing/reduction.py	237	238	_rebuild_socket	_rebuild_socket(ds)	excluded		platform: defined only under a Windows-only branch (if _mswindows / os.name == 'nt' / sys.platform == 'win32') in Lib/multiprocessing/reduction.py; never defined on the Linux build this project models
 Lib/multiprocessing/reduction.py	242	244	_reduce_socket	_reduce_socket(s)	modelled	mpreduction-reduce	

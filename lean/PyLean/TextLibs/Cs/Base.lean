@@ -2,6 +2,24 @@ import PyLean.TextLibs.Cn.Conn
 
 /-! Lib/multiprocessing/managers.py: the steps that its functions are made of and that Cp/Base.lean does not have. Each has a relation, which says what happens, and a function, with a proof that they agree. -/
 
+namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp
+
+open PyLean PyLean.CoreLibs.Cli
+
+/-! ### `list(v)`, with the question for the length (Objects/listobject.c:1300-1364, Objects/abstract.c:94-148; PySequence_Tuple, which is tuple(v) and f(*v), does not ask it, Objects/abstract.c:2004-2080) -/
+/-- len(v) as a hint for the room of the list: its number changes nothing, and a TypeError is passed over. -/
+def hintL (v : V) : L V := do match ← tryL (α := V) (do let n ← lift (lenZ v); return .int n) ["TypeError"] with | .inl _e => (return V.none) | .inr x => (return x)
+def HintL (v : V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => LenZ v w s z' fun n s => z' = (.ok (.int n), s)) ["TypeError"] y (fun _e s => y = (.ok (V.none), s)) (fun x s => y = (.ok (x), s))
+theorem hintL_iff {v w s y} : HintL v w s y ↔ Gives (hintL v) w s y := by
+  unfold HintL hintL; exact caught_iff (fun _ => step_iff (fun _ h => lenZ_iff h) fun _ _ => gives_pure) (fun _ _ => gives_pure) (fun _ _ => gives_pure)
+/-- `list(v)`: the iterator of v is made, then v is asked for its length, and then the iterator for one member after the other. -/
+def listH (v : V) : L (List V) := do let q ← lift (srcM v); let _ ← hintL v; loop (forTurn fun l x => return l ++ [x]) (q, [])
+def ListH {β : Type} (v : V) (w : World) (s : S) (y : R β) (K : List V → S → Prop) : Prop := Source v w s y fun q s => Behind (HintL v w s) y fun _ s => Behind (Runs (ForTurn (fun l x s r => r = (.ok (l ++ [x]), s)) w) (q, []) s) y K
+theorem listH_iff {β : Type} {v} {k : List V → L β} {w s y K} (h : ∀ v s, K v s ↔ Gives (k v) w s y) : ListH v w s y K ↔ Gives (listH v >>= k) w s y := by
+  unfold ListH listH; rw [bind_bind]; refine step_iff (fun _ h => source_iff h) fun q s => ?_
+  rw [bind_bind]; exact behind_iff (fun _ => hintL_iff) fun _ _ => behind_iff (fun _ => gives_loop (forTurn_iff (b := fun (l : List V) x => return l ++ [x]) fun _ _ _ _ => gives_pure)) h
+end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp
+
 namespace PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cs
 
 open PyLean PyLean.CoreLibs.Cli Cn
@@ -43,6 +61,11 @@ def spread (a : V) : L (List V) := if noStar a then fail (typeX (cs "Value after
 def SpreadAt (a : V) (w : World) (s : S) (y : R (List V)) : Prop := (noStar a → y = (.error (builtinX "TypeError" [] (cs "Value after * must be an iterable, not " ++ kindName a)), s)) ∧ (¬noStar a → ListOf a w s y fun l s => y = (.ok l, s))
 theorem listL_last {v w s} {y : R (List V)} : ListOf v w s y (fun l s => y = (.ok l, s)) ↔ Gives (listL v) w s y := gives_ret (listOf_iff fun _ _ => gives_pure)
 theorem spread_iff {a w s y} : SpreadAt a w s y ↔ Gives (spread a) w s y := by unfold SpreadAt spread; exact gives_if gives_raise listL_last
+/-- The members of a for `*a` behind other arguments, which are put to a list: an object is asked for its length, as by list(a). -/
+def spreadH (a : V) : L (List V) := if noStar a then fail (typeX (cs "Value after * must be an iterable, not " ++ kindName a)) else listH a
+def SpreadHAt (a : V) (w : World) (s : S) (y : R (List V)) : Prop := (noStar a → y = (.error (builtinX "TypeError" [] (cs "Value after * must be an iterable, not " ++ kindName a)), s)) ∧ (¬noStar a → ListH a w s y fun l s => y = (.ok l, s))
+theorem listH_last {v w s} {y : R (List V)} : ListH v w s y (fun l s => y = (.ok l, s)) ↔ Gives (listH v) w s y := gives_ret (listH_iff fun _ _ => gives_pure)
+theorem spreadH_iff {a w s y} : SpreadHAt a w s y ↔ Gives (spreadH a) w s y := by unfold SpreadHAt spreadH; exact gives_if gives_raise listH_last
 /-- The call, with the positional arguments and the members of the mapping at hand; h is the handled exception. -/
 def callWith (f : V) (a : List V) (l : List (V × V)) (h : Names) : M V :=
   if plain f = true then raise (notCallable f) else match textKeys l with | none => raise (typeX (cs "keywords must be strings")) | some n => call "()" (f :: a) (n ++ h)
@@ -54,10 +77,10 @@ theorem callWith_iff {f a l g w s y} : CallWith f a l g w s y ↔ Gives (lift (c
   cases e : textKeys l with
   | none => exact ⟨fun g => g.2 fun ⟨n, q⟩ => (by rw [textKeys_iff.2 q] at e; cases e), fun g => ⟨fun n q => (by rw [textKeys_iff.2 q] at e; cases e), fun _ => g⟩⟩
   | some n => exact Iff.trans ⟨fun g => g.1 n (textKeys_iff.1 e), fun g => ⟨fun n' q => (by rw [textKeys_iff.2 q] at e; cases e; exact g), fun q => absurd ⟨n, textKeys_iff.1 e⟩ q⟩⟩ (on_iff fun _ _ => Iff.rfl)
-/-- `f(p, *a, **k)`: a is gone through, then k is looked at. -/
-def starPre (f : V) (p : List V) (a k : V) (h : Names) : L V := do let a ← spread a; let l ← lift (namesM k); lift (callWith f (p ++ a) l h)
-def StarPre (f : V) (p : List V) (a k : V) (h : Names) (w : World) (s : S) (y : R V) : Prop := Behind (SpreadAt a w s) y fun a s => NamesAt k s y fun l s => CallWith f (p ++ a) l h w s y
-theorem starPre_iff {f p a c g w s y} : StarPre f p a c g w s y ↔ Gives (starPre f p a c g) w s y := behind_iff (fun _ => spread_iff) fun _ _ => step_iff (fun _ h => namesM_iff h) fun _ _ => callWith_iff
+/-- `f(p, *a, **k)`: a is gone through by list(a), then k is looked at. -/
+def starPre (f : V) (p : List V) (a k : V) (h : Names) : L V := do let a ← spreadH a; let l ← lift (namesM k); lift (callWith f (p ++ a) l h)
+def StarPre (f : V) (p : List V) (a k : V) (h : Names) (w : World) (s : S) (y : R V) : Prop := Behind (SpreadHAt a w s) y fun a s => NamesAt k s y fun l s => CallWith f (p ++ a) l h w s y
+theorem starPre_iff {f p a c g w s y} : StarPre f p a c g w s y ↔ Gives (starPre f p a c g) w s y := behind_iff (fun _ => spreadH_iff) fun _ _ => step_iff (fun _ h => namesM_iff h) fun _ _ => callWith_iff
 /-- `f(*a, **k)`: k is looked at first, then a is gone through. -/
 def starOnly (f a k : V) (h : Names) : L V := do let l ← lift (namesM k); let a ← spread a; lift (callWith f a l h)
 def StarOnly (f a k : V) (h : Names) (w : World) (s : S) (y : R V) : Prop := NamesAt k s y fun l s => Behind (SpreadAt a w s) y fun a s => CallWith f a l h w s y
@@ -207,6 +230,9 @@ macro "cz1" : tactic => `(tactic| first
   | with_reducible exact starOnly_iff
   | with_reducible exact spread_iff
   | with_reducible exact listL_last
+  | with_reducible exact listH_last
+  | with_reducible exact spreadH_iff
+  | with_reducible refine listH_iff fun _ _ => ?_
   | with_reducible exact unpacks_last
   | with_reducible refine unpacks_iff fun _ _ => ?_
   | with_reducible exact last_iff (strA_iff fun _ _ => Iff.rfl)

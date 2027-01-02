@@ -149,8 +149,8 @@ def InfoOfAt (o : V) (l : List T) (i : V) (w : World) (s : S) (y : R (List T)) :
 theorem infoOf_iff {o l i w s y} : InfoOfAt o l i w s y ↔ Gives (infoOf o l i) w s y := by unfold InfoOfAt infoOf; cz
 
 /-- debug_info (:341-355); a is self and c. -/
-def debugInfo (a : V × V) : L V := do let m ← rd a.1 "mutex"; let v ← withL m (do let d ← rd a.1 "id_to_refcount"; let k ← me d "keys" [] []; let l ← listL k; let k ← lift (sortK l); let t ← forL (V.list (k.map .str)) [] (fun t i => infoOf a.1 t i); return (V.str (joinT (cs "\n") t))); return v
-def DebugInfoAt (a : V × V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "mutex" w s y fun m s => WithL m (fun s (z24 : R V) => ReadP a.1 "id_to_refcount" w s z24 fun d s => MethK d "keys" [] [] w s z24 fun k s => ListOf k w s z24 fun l s => SortK l s z24 fun k s => For (V.list (k.map .str)) [] (fun t i s (z23 : R (List T)) => InfoOfAt a.1 t i w s z23) w s z24 fun t s => z24 = (.ok (V.str (joinT (cs "\n") t)), s)) w s y fun v s => y = (.ok v, s)
+def debugInfo (a : V × V) : L V := do let m ← rd a.1 "mutex"; let v ← withL m (do let d ← rd a.1 "id_to_refcount"; let k ← me d "keys" [] []; let l ← listH k; let k ← lift (sortK l); let t ← forL (V.list (k.map .str)) [] (fun t i => infoOf a.1 t i); return (V.str (joinT (cs "\n") t))); return v
+def DebugInfoAt (a : V × V) (w : World) (s : S) (y : R V) : Prop := ReadP a.1 "mutex" w s y fun m s => WithL m (fun s (z24 : R V) => ReadP a.1 "id_to_refcount" w s z24 fun d s => MethK d "keys" [] [] w s z24 fun k s => ListH k w s z24 fun l s => SortK l s z24 fun k s => For (V.list (k.map .str)) [] (fun t i s (z23 : R (List T)) => InfoOfAt a.1 t i w s z23) w s z24 fun t s => z24 = (.ok (V.str (joinT (cs "\n") t)), s)) w s y fun v s => y = (.ok v, s)
 theorem debugInfo_iff {a w s y} : DebugInfoAt a w s y ↔ Gives (debugInfo a) w s y := by unfold DebugInfoAt debugInfo; cz <;> first | exact infoOf_iff
 
 /-- number_of_objects (:357-362) -/
@@ -169,8 +169,8 @@ def NewObjectAt (f : V) (a : List V) (k : Names) (w : World) (s : S) (y : R V) :
 theorem newObject_iff {f a k w s y} : NewObjectAt f a k w s y ↔ Gives (newObject f a k) w s y := by unfold NewObjectAt newObject; cz
 
 /-- x, and behind its members the keys of t = method_to_typeid, in a new list (:395-400) -/
-def withTypes (x t : V) : L V := do if t = .none then return x else do let d ← lift (isInst t "dict"); if d = true then do let l ← listL x; let k ← listL t; let r ← lift (newM 0 (V.list (l ++ k))); return r else do let z ← lift (typeVal t); let r ← lift (repA t); let u ← lift (typeText t z false); fail (builtinX "TypeError" [] (cs "Method_to_typeid " ++ (r ++ (cs ": type " ++ (u ++ (cs ", not dict"))))))
-def WithTypesAt (x t : V) (w : World) (s : S) (y : R V) : Prop := (t = .none → y = (.ok x, s)) ∧ (¬(t = .none) → IsInst t "dict" w s y fun d s => (d = true → ListOf x w s y fun l s => ListOf t w s y fun k s => NewIs (V.list (l ++ k)) s y fun r s => y = (.ok r, s)) ∧ (¬(d = true) → TypeVal t w s y fun z s => RepW w y .whole t s fun r s => TypeText t z false w s y fun u s => y = (.error (builtinX "TypeError" [] (cs "Method_to_typeid " ++ (r ++ (cs ": type " ++ (u ++ (cs ", not dict")))))), s)))
+def withTypes (x t : V) : L V := do if t = .none then return x else do let d ← lift (isInst t "dict"); if d = true then do let l ← listH x; let k ← listH t; let r ← lift (newM 0 (V.list (l ++ k))); return r else do let z ← lift (typeVal t); let r ← lift (repA t); let u ← lift (typeText t z false); fail (builtinX "TypeError" [] (cs "Method_to_typeid " ++ (r ++ (cs ": type " ++ (u ++ (cs ", not dict"))))))
+def WithTypesAt (x t : V) (w : World) (s : S) (y : R V) : Prop := (t = .none → y = (.ok x, s)) ∧ (¬(t = .none) → IsInst t "dict" w s y fun d s => (d = true → ListH x w s y fun l s => ListH t w s y fun k s => NewIs (V.list (l ++ k)) s y fun r s => y = (.ok r, s)) ∧ (¬(d = true) → TypeVal t w s y fun z s => RepW w y .whole t s fun r s => TypeText t z false w s y fun u s => y = (.error (builtinX "TypeError" [] (cs "Method_to_typeid " ++ (r ++ (cs ": type " ++ (u ++ (cs ", not dict")))))), s)))
 theorem withTypes_iff {x t w s y} : WithTypesAt x t w s y ↔ Gives (withTypes x t) w s y := by unfold WithTypesAt withTypes; cz
 
 /-- The names that are exposed (:393-400) -/
