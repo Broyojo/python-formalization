@@ -1,17 +1,17 @@
 file	line	endline	name	signature	status	entry	note
-Modules/unicodedata.c	86	97	_getrecord_ex	_getrecord_ex(Py_UCS4 code)	todo		
+Modules/unicodedata.c	86	97	_getrecord_ex	_getrecord_ex(Py_UCS4 code)	todo	unicodedata-values	awaiting re-review
 Modules/unicodedata.c	105	110	get_unicodedata_state	get_unicodedata_state(PyObject *module)	todo		changed-in-3.15: new function
 Modules/unicodedata.c	138	151	new_previous_version	new_previous_version(PyTypeObject *ucd_type, const char*name, const change_record* (*getrecord)(Py_UCS4), Py_UCS4 (*normalization)(Py_UCS4))	todo		
-Modules/unicodedata.c	172	206	unicodedata_UCD_decimal_impl	unicodedata_UCD_decimal_impl(PyObject *self, int chr, PyObject *default_value) /*[clinic end generated code: output=be23376e1a185231 input=933f8107993f23d0]*/	todo		
-Modules/unicodedata.c	224	240	unicodedata_UCD_digit_impl	unicodedata_UCD_digit_impl(PyObject *self, int chr, PyObject *default_value) /*[clinic end generated code: output=96e18c950171fd2f input=e27d6e4565cd29f2]*/	todo		
-Modules/unicodedata.c	258	291	unicodedata_UCD_numeric_impl	unicodedata_UCD_numeric_impl(PyObject *self, int chr, PyObject *default_value) /*[clinic end generated code: output=53ce281fe85b10c4 input=fdf5871a5542893c]*/	todo		
-Modules/unicodedata.c	305	317	unicodedata_UCD_category_impl	unicodedata_UCD_category_impl(PyObject *self, int chr) /*[clinic end generated code: output=8571539ee2e6783a input=1d729c67299e8a31]*/	todo		
-Modules/unicodedata.c	333	347	unicodedata_UCD_bidirectional_impl	unicodedata_UCD_bidirectional_impl(PyObject *self, int chr) /*[clinic end generated code: output=d36310ce2039bb92 input=838f8a2203bd2990]*/	todo		
-Modules/unicodedata.c	363	375	unicodedata_UCD_combining_impl	unicodedata_UCD_combining_impl(PyObject *self, int chr) /*[clinic end generated code: output=cad056d0cb6a5920 input=e05edfbb882ebfed]*/	todo		
-Modules/unicodedata.c	392	406	unicodedata_UCD_mirrored_impl	unicodedata_UCD_mirrored_impl(PyObject *self, int chr) /*[clinic end generated code: output=2532dbf8121b50e6 input=6db28989e49cd9c8]*/	todo		
-Modules/unicodedata.c	420	434	unicodedata_UCD_east_asian_width_impl	unicodedata_UCD_east_asian_width_impl(PyObject *self, int chr) /*[clinic end generated code: output=484e8537d9ee8197 input=207c5f68fa475516]*/	todo		
-Modules/unicodedata.c	461	531	unicodedata_UCD_decomposition_impl	unicodedata_UCD_decomposition_impl(PyObject *self, int chr) /*[clinic end generated code: output=7d699f3ec7565d27 input=84d628d1abfd01ec]*/	todo		
-Modules/unicodedata.c	534	557	get_decomp_record	get_decomp_record(PyObject *self, Py_UCS4 code, int *index, int *prefix, int *count)	todo		
+Modules/unicodedata.c	172	206	unicodedata_UCD_decimal_impl	unicodedata_UCD_decimal_impl(PyObject *self, int chr, PyObject *default_value) /*[clinic end generated code: output=be23376e1a185231 input=933f8107993f23d0]*/	todo	unicodedata-values	awaiting re-review
+Modules/unicodedata.c	224	240	unicodedata_UCD_digit_impl	unicodedata_UCD_digit_impl(PyObject *self, int chr, PyObject *default_value) /*[clinic end generated code: output=96e18c950171fd2f input=e27d6e4565cd29f2]*/	todo	unicodedata-values	awaiting re-review
+Modules/unicodedata.c	258	291	unicodedata_UCD_numeric_impl	unicodedata_UCD_numeric_impl(PyObject *self, int chr, PyObject *default_value) /*[clinic end generated code: output=53ce281fe85b10c4 input=fdf5871a5542893c]*/	todo	unicodedata-values	awaiting re-review
+Modules/unicodedata.c	305	317	unicodedata_UCD_category_impl	unicodedata_UCD_category_impl(PyObject *self, int chr) /*[clinic end generated code: output=8571539ee2e6783a input=1d729c67299e8a31]*/	todo	unicodedata-values	awaiting re-review
+Modules/unicodedata.c	333	347	unicodedata_UCD_bidirectional_impl	unicodedata_UCD_bidirectional_impl(PyObject *self, int chr) /*[clinic end generated code: output=d36310ce2039bb92 input=838f8a2203bd2990]*/	todo	unicodedata-values	awaiting re-review
+Modules/unicodedata.c	363	375	unicodedata_UCD_combining_impl	unicodedata_UCD_combining_impl(PyObject *self, int chr) /*[clinic end generated code: output=cad056d0cb6a5920 input=e05edfbb882ebfed]*/	todo	unicodedata-values	awaiting re-review
+Modules/unicodedata.c	392	406	unicodedata_UCD_mirrored_impl	unicodedata_UCD_mirrored_impl(PyObject *self, int chr) /*[clinic end generated code: output=2532dbf8121b50e6 input=6db28989e49cd9c8]*/	todo	unicodedata-values	awaiting re-review
+Modules/unicodedata.c	420	434	unicodedata_UCD_east_asian_width_impl	unicodedata_UCD_east_asian_width_impl(PyObject *self, int chr) /*[clinic end generated code: output=484e8537d9ee8197 input=207c5f68fa475516]*/	todo	unicodedata-values	awaiting re-review
+Modules/unicodedata.c	461	531	unicodedata_UCD_decomposition_impl	unicodedata_UCD_decomposition_impl(PyObject *self, int chr) /*[clinic end generated code: output=7d699f3ec7565d27 input=84d628d1abfd01ec]*/	todo	unicodedata-decomposition	awaiting re-review
+Modules/unicodedata.c	534	557	get_decomp_record	get_decomp_record(PyObject *self, Py_UCS4 code, int *index, int *prefix, int *count)	todo	unicodedata-decomposition	awaiting re-review
 Modules/unicodedata.c	563	583	canonical_ordering_sort_insertion	canonical_ordering_sort_insertion(int kind, void *data, Py_ssize_t start, Py_ssize_t end)	todo		
 Modules/unicodedata.c	586	615	canonical_ordering_sort_counting	canonical_ordering_sort_counting(int kind, void *data, Py_ssize_t start, Py_ssize_t end, Py_UCS4 *sortbuf)	todo		
 Modules/unicodedata.c	618	782	nfd_nfkd	nfd_nfkd(PyObject *self, PyObject *input, int k)	todo		changed-in-3.15:
@@ -38,8 +38,8 @@ Modules/unicodedata.c	1577	1628	_getcode	_getcode(const char* name, int namelen,
 Modules/unicodedata.c	1632	1639	capi_getcode	capi_getcode(const char* name, int namelen, Py_UCS4* code, int with_named_seq)	todo		
 Modules/unicodedata.c	1642	1651	unicodedata_create_capi	unicodedata_create_capi(void)	todo		
 Modules/unicodedata.c	1672	1689	unicodedata_UCD_name_impl	unicodedata_UCD_name_impl(PyObject *self, int chr, PyObject *default_value) /*[clinic end generated code: output=6bbb37a326407707 input=3e0367f534de56d9]*/	todo		
-Modules/unicodedata.c	1702	1706	unicodedata_isxidstart_impl	unicodedata_isxidstart_impl(PyObject *module, int chr) /*[clinic end generated code: output=7ae0e1a3915aa031 input=3812717f3a6bfc56]*/	todo		changed-in-3.15: new function
-Modules/unicodedata.c	1719	1723	unicodedata_isxidcontinue_impl	unicodedata_isxidcontinue_impl(PyObject *module, int chr) /*[clinic end generated code: output=517caa8b38c73aed input=a971ed6e57cac374]*/	todo		changed-in-3.15: new function
+Modules/unicodedata.c	1702	1706	unicodedata_isxidstart_impl	unicodedata_isxidstart_impl(PyObject *module, int chr) /*[clinic end generated code: output=7ae0e1a3915aa031 input=3812717f3a6bfc56]*/	todo	unicodedata-breaks-blocks	awaiting re-review
+Modules/unicodedata.c	1719	1723	unicodedata_isxidcontinue_impl	unicodedata_isxidcontinue_impl(PyObject *module, int chr) /*[clinic end generated code: output=517caa8b38c73aed input=a971ed6e57cac374]*/	todo	unicodedata-breaks-blocks	awaiting re-review
 Modules/unicodedata.c	1739	1773	unicodedata_UCD_lookup_impl	unicodedata_UCD_lookup_impl(PyObject *self, const char *name, Py_ssize_t name_length) /*[clinic end generated code: output=7f03fc4959b242f6 input=a557be0f8607a0d6]*/	todo		
 Modules/unicodedata.c	1810	1824	update_ext_pict_state	update_ext_pict_state(enum ExtPictState state, int gcb, bool ext_pict)	todo		changed-in-3.15: new function
 Modules/unicodedata.c	1827	1841	update_incb_state	update_incb_state(enum InCBState state, int incb)	todo		changed-in-3.15: new function
@@ -55,10 +55,10 @@ Modules/unicodedata.c	2061	2068	GBI_dealloc	GBI_dealloc(PyObject *self)	todo		ch
 Modules/unicodedata.c	2071	2076	GBI_traverse	GBI_traverse(PyObject *self, visitproc visit, void *arg)	todo		changed-in-3.15: new function
 Modules/unicodedata.c	2079	2100	GBI_iternext	GBI_iternext(PyObject *self)	todo		changed-in-3.15: new function
 Modules/unicodedata.c	2138	2155	unicodedata_iter_graphemes_impl	unicodedata_iter_graphemes_impl(PyObject *module, PyObject *unistr, Py_ssize_t start, Py_ssize_t end) /*[clinic end generated code: output=b0b831944265d36f input=a1454d9e8135951f]*/	todo		changed-in-3.15: new function
-Modules/unicodedata.c	2167	2188	unicodedata_block_impl	unicodedata_block_impl(PyObject *module, int chr) /*[clinic end generated code: output=5f8b40c49eaec75a input=0834cf2642d6eaae]*/	todo		changed-in-3.15: new function
-Modules/unicodedata.c	2200	2206	unicodedata_grapheme_cluster_break_impl	unicodedata_grapheme_cluster_break_impl(PyObject *module, int chr) /*[clinic end generated code: output=39542e0f63bba36f input=5da75e86435576fd]*/	todo		changed-in-3.15: new function
-Modules/unicodedata.c	2218	2224	unicodedata_indic_conjunct_break_impl	unicodedata_indic_conjunct_break_impl(PyObject *module, int chr) /*[clinic end generated code: output=673eff2caf797f08 input=5c730f78e469f2e8]*/	todo		changed-in-3.15: new function
-Modules/unicodedata.c	2237	2243	unicodedata_extended_pictographic_impl	unicodedata_extended_pictographic_impl(PyObject *module, int chr) /*[clinic end generated code: output=b6bbb349427370b1 input=250d7bd988997eb3]*/	todo		changed-in-3.15: new function
+Modules/unicodedata.c	2167	2188	unicodedata_block_impl	unicodedata_block_impl(PyObject *module, int chr) /*[clinic end generated code: output=5f8b40c49eaec75a input=0834cf2642d6eaae]*/	todo	unicodedata-breaks-blocks	awaiting re-review
+Modules/unicodedata.c	2200	2206	unicodedata_grapheme_cluster_break_impl	unicodedata_grapheme_cluster_break_impl(PyObject *module, int chr) /*[clinic end generated code: output=39542e0f63bba36f input=5da75e86435576fd]*/	todo	unicodedata-breaks-blocks	awaiting re-review
+Modules/unicodedata.c	2218	2224	unicodedata_indic_conjunct_break_impl	unicodedata_indic_conjunct_break_impl(PyObject *module, int chr) /*[clinic end generated code: output=673eff2caf797f08 input=5c730f78e469f2e8]*/	todo	unicodedata-breaks-blocks	awaiting re-review
+Modules/unicodedata.c	2237	2243	unicodedata_extended_pictographic_impl	unicodedata_extended_pictographic_impl(PyObject *module, int chr) /*[clinic end generated code: output=b6bbb349427370b1 input=250d7bd988997eb3]*/	todo	unicodedata-breaks-blocks	awaiting re-review
 Modules/unicodedata.c	2281	2287	ucd_dealloc	ucd_dealloc(PyObject *self)	todo		
 Modules/unicodedata.c	2317	2323	unicodedata_traverse	unicodedata_traverse(PyObject *module, visitproc visit, void *arg)	todo		changed-in-3.15: new function
 Modules/unicodedata.c	2326	2332	unicodedata_clear	unicodedata_clear(PyObject *module)	todo		changed-in-3.15: new function
