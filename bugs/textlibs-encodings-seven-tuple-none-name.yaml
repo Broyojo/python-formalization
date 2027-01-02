@@ -1,0 +1,53 @@
+id: textlibs-encodings-seven-tuple-none-name
+title: "encodings: a registry tuple of seven members with None as the name is a TypeError"
+priority: P4
+kind: wrong-exception
+status: new
+module: textlibs
+files: [Lib/encodings/__init__.py]
+functions: [search_function]
+summary: |
+  getregentry() of a module in the package encodings may give a tuple of four to seven members in the place of a
+  CodecInfo. search_function() means to put the name of the module in when the seventh member, the name, is None:
+  `if len(entry)<7 or entry[6] is None`. For seven members `entry += (None,)*(6-len(entry)) + (name,)` does not replace
+  the None but puts the name behind it, so that CodecInfo() is called with eight arguments and raises a TypeError.
+likelihood: |
+  Very low. All modules of the standard library give a CodecInfo. Only a module that somebody else puts into the package
+  encodings, and that gives an old-style tuple with None as its seventh member, is hit.
+maybe_intended: |
+  No: the test `entry[6] is None` has no other use than to let such an entry through.
+reproducer: |
+  import codecs, encodings, sys, types
+
+  def coder(text, errors="strict"):
+      return text, len(text)
+
+  module = types.ModuleType("encodings.seven_members")
+  module.__file__ = "seven_members.py"
+  module.getregentry = lambda: (coder, coder, None, None, None, None, None)
+  sys.modules["encodings.seven_members"] = encodings.seven_members = module
+  try:
+      print(codecs.lookup("seven_members").name)
+  except TypeError as e:
+      print("TypeError:", e)
+      print("REPRODUCED textlibs-encodings-seven-tuple-none-name")
+expected: |
+  A CodecInfo with the name seven_members, as for the same tuple without its last member.
+observed: |
+  TypeError "CodecInfo.__new__() takes from 3 to 8 positional arguments but 9 were given".
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev) and python3.14 3.14.4, twice
+  each: REPRODUCED. 3.13.13, 3.12.13 and 3.10.22, once each: REPRODUCED. No regression of these versions.
+promised_by: |
+  Nothing in the documentation. The condition in the code says it.
+cause: |
+  Lib/encodings/__init__.py:133-134: the last member is not taken away before the name is put behind the entry.
+possible_fix: |
+  `entry = entry[:6] + (None,)*(6-len(entry)) + (name,)`.
+duplicates:
+  issues: []
+  queries:
+    - "gh search issues --include-prs encodings search_function getregentry: nothing"
+    - "gh search issues --include-prs CodecInfo takes from 3 to 8 positional arguments: 3, 8 (neither on this)"
+    - "gh search issues --include-prs getregentry tuple name None: nothing"
+  main: |
+    Lib/encodings/__init__.py of main, read on 2027-01-02, has the same two lines.
