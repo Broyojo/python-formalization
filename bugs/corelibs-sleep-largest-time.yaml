@@ -1,0 +1,54 @@
+id: corelibs-sleep-largest-time
+title: "time.sleep() of a time near the largest one is an OSError, for its end wraps around"
+priority: P3
+kind: wrong-exception
+module: time
+files: [Modules/timemodule.c]
+functions: ["pysleep", "time.sleep"]
+status: new
+summary: |
+  pysleep() computes the end of the sleep as monotonic + timeout, in 64 bits. When timeout was accepted
+  but the sum is above 2**63 - 1 ns, the end is negative, clock_nanosleep() refuses it, and
+  time.sleep() raises OSError "[Errno 22] Invalid argument" at once. time.sleep(threading.TIMEOUT_MAX)
+  does so always, for the clock is above 0. A somewhat larger number is an OverflowError, and
+  Event.wait(), Lock.acquire() and Thread.join() take threading.TIMEOUT_MAX.
+likelihood: |
+  Low. Somebody who wants to sleep "for ever" has to take the largest time; the sum wraps around only for
+  times above 292 years less the time since the machine was started.
+maybe_intended: |
+  No. _PyDeadline_Init() of Python/pytime.c makes the same sum with _PyTime_Add(), which stops at the
+  largest time, and the error does not say that the time is too long.
+reproducer: |
+  import signal, threading, time
+  def stop(*a):
+      raise TimeoutError('still asleep after a second')
+  signal.signal(signal.SIGALRM, stop)
+  signal.alarm(1)
+  try:
+      time.sleep(threading.TIMEOUT_MAX)
+  except OSError as e:
+      signal.alarm(0)
+      print(repr(e))
+      if e.errno == 22:
+          print('REPRODUCED corelibs-sleep-largest-time')
+expected: |
+  The thread sleeps until the signal comes, or an OverflowError as for a time of 9223372037 seconds.
+observed: |
+  OSError(22, 'Invalid argument') at once.
+tested: "REPRODUCED twice on each of python3 3.15.2, main (3.16.0a2+dev) and python3.14 (3.14.4), and on 3.12.13 and 3.13.13. Not on 3.10.22, which sleeps with select(); clock_nanosleep() came with 3.11."
+promised_by: |
+  Doc/library/time.rst, sleep(): "Suspend execution of the calling thread for the given number of
+  seconds." Nothing is said of an OSError.
+cause: |
+  Modules/timemodule.c:2246: deadline = monotonic + timeout; in pysleep(). On main it is line 2336.
+possible_fix: |
+  deadline = _PyDeadline_Init(timeout), or _PyTime_Add(monotonic, timeout).
+lean: |
+  The model has the sum that wraps around: pysleep in lean/PyLean/CoreLibs/Tmc/Model.lean and PauseSays in Laws.lean,
+  entry time-sleep.
+duplicates:
+  issues:
+    - {number: 101558, state: open, relation: related, reason: "asks for a sleep until a point of time; not about a sum that wraps around"}
+  queries: ["time.sleep invalid argument", "time.sleep overflow", "clock_nanosleep", "time.sleep TIMEOUT_MAX", "time.sleep OSError Invalid argument large", "sleep deadline overflow monotonic", "pysleep overflow", "sleep forever"]
+  search: "gh search issues --repo python/cpython --include-prs and GET search/issues, open and closed, 2027-01-02"
+  bugforge: "no match in vendor/bugforge-results/README.md"
