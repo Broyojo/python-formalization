@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Modules/main.c	37	78	pymain_init	pymain_init(const _PyArgv *args)	todo		
+Modules/main.c	37	78	pymain_init	pymain_init(const _PyArgv *args)	todo	main-start-to-exit-code	awaiting re-review: each outside call with its arguments, each failure of the setup, the exit code
 Modules/main.c	84	87	pymain_check_signals	pymain_check_signals(void)	todo		
 Modules/main.c	91	96	config_run_code	static inline int config_run_code(const PyConfig *config)	todo		
 Modules/main.c	101	104	stdin_is_interactive	stdin_is_interactive(const PyConfig *config)	todo		
@@ -21,10 +21,10 @@ Modules/main.c	576	613	_pymain_run_repl	_pymain_run_repl(PyConfig *config, int s
 Modules/main.c	616	633	pymain_run_stdin	pymain_run_stdin(PyConfig *config)	todo		
 Modules/main.c	637	655	pymain_repl	pymain_repl(PyConfig *config, int *exitcode)	todo		
 Modules/main.c	659	772	pymain_run_python	pymain_run_python(int *exitcode)	todo		
-Modules/main.c	778	789	pymain_free	pymain_free(void)	todo		
-Modules/main.c	793	815	exit_sigint	exit_sigint(void)	todo		
-Modules/main.c	819	828	pymain_exit_error	pymain_exit_error(PyStatus status)	todo		
-Modules/main.c	832	853	Py_RunMain	Py_RunMain(void)	todo		
-Modules/main.c	857	869	pymain_main	pymain_main(_PyArgv *args)	todo		
-Modules/main.c	873	881	Py_Main	Py_Main(int argc, wchar_t **argv)	todo		
-Modules/main.c	885	893	Py_BytesMain	Py_BytesMain(int argc, char **argv)	todo		
+Modules/main.c	778	789	pymain_free	pymain_free(void)	todo	main-start-to-exit-code	awaiting re-review: each outside call with its arguments, each failure of the setup, the exit code
+Modules/main.c	793	815	exit_sigint	exit_sigint(void)	todo	main-start-to-exit-code	awaiting re-review: each outside call with its arguments, each failure of the setup, the exit code
+Modules/main.c	819	828	pymain_exit_error	pymain_exit_error(PyStatus status)	todo	main-start-to-exit-code	awaiting re-review: each outside call with its arguments, each failure of the setup, the exit code
+Modules/main.c	832	853	Py_RunMain	Py_RunMain(void)	todo	main-start-to-exit-code	awaiting re-review: each outside call with its arguments, each failure of the setup, the exit code
+Modules/main.c	857	869	pymain_main	pymain_main(_PyArgv *args)	todo	main-start-to-exit-code	awaiting re-review: each outside call with its arguments, each failure of the setup, the exit code
+Modules/main.c	873	881	Py_Main	Py_Main(int argc, wchar_t **argv)	todo	main-start-to-exit-code	awaiting re-review: each outside call with its arguments, each failure of the setup, the exit code
+Modules/main.c	885	893	Py_BytesMain	Py_BytesMain(int argc, char **argv)	todo	main-start-to-exit-code	awaiting re-review: each outside call with its arguments, each failure of the setup, the exit code
