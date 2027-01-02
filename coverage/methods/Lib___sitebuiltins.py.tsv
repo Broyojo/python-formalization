@@ -1,10 +1,10 @@
 file	line	endline	name	signature	status	entry	note
-Lib/_sitebuiltins.py	14	16	Quitter.__init__	__init__(self, name, eof)	todo	sitebuiltins-quitter	awaiting re-review: new mirror
-Lib/_sitebuiltins.py	17	18	Quitter.__repr__	__repr__(self)	todo	sitebuiltins-quitter	awaiting re-review: new mirror
-Lib/_sitebuiltins.py	19	26	Quitter.__call__	__call__(self, code=None)	todo	sitebuiltins-quitter	awaiting re-review: new mirror
-Lib/_sitebuiltins.py	35	42	_Printer.__init__	__init__(self, name, data, files=(), dirs=())	todo	sitebuiltins-printer	awaiting re-review: new mirror
-Lib/_sitebuiltins.py	44	58	_Printer.__setup	__setup(self)	todo	sitebuiltins-printer	awaiting re-review: new mirror
-Lib/_sitebuiltins.py	60	65	_Printer.__repr__	__repr__(self)	todo	sitebuiltins-printer	awaiting re-review: new mirror
-Lib/_sitebuiltins.py	67	83	_Printer.__call__	__call__(self)	todo	sitebuiltins-printer	awaiting re-review: new mirror
-Lib/_sitebuiltins.py	96	98	_Helper.__repr__	__repr__(self)	todo	sitebuiltins-helper	awaiting re-review: new mirror
-Lib/_sitebuiltins.py	99	101	_Helper.__call__	__call__(self, *args, **kwds)	todo	sitebuiltins-helper	awaiting re-review: new mirror
+Lib/_sitebuiltins.py	14	16	Quitter.__init__	__init__(self, name, eof)	modelled	sitebuiltins-quitter	
+Lib/_sitebuiltins.py	17	18	Quitter.__repr__	__repr__(self)	modelled	sitebuiltins-quitter	
+Lib/_sitebuiltins.py	19	26	Quitter.__call__	__call__(self, code=None)	modelled	sitebuiltins-quitter	
+Lib/_sitebuiltins.py	35	42	_Printer.__init__	__init__(self, name, data, files=(), dirs=())	modelled	sitebuiltins-printer	
+Lib/_sitebuiltins.py	44	58	_Printer.__setup	__setup(self)	modelled	sitebuiltins-printer	
+Lib/_sitebuiltins.py	60	65	_Printer.__repr__	__repr__(self)	modelled	sitebuiltins-printer	
+Lib/_sitebuiltins.py	67	83	_Printer.__call__	__call__(self)	modelled	sitebuiltins-printer	
+Lib/_sitebuiltins.py	96	98	_Helper.__repr__	__repr__(self)	modelled	sitebuiltins-helper	
+Lib/_sitebuiltins.py	99	101	_Helper.__call__	__call__(self, *args, **kwds)	modelled	sitebuiltins-helper	

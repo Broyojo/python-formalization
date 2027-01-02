@@ -1,0 +1,8 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/codeop.py	50	_maybe_compile	FAITHFUL	yes	yes	yes	blank lines, the two tries under the filter and the last call without the flags follow the body and were run
+Lib/codeop.py	77	_compile	FAITHFUL	yes	yes	yes	flags, defaults and the arguments handed on are fixed
+Lib/codeop.py	83	compile_command	FAITHFUL	yes	yes	yes	flags, defaults and the arguments handed on are fixed
+Lib/codeop.py	109	Compile.__init__	FAITHFUL	yes	yes	yes	flags put in and taken away, `is False`, ONLY_AST and the ten features follow the body
+Lib/codeop.py	112	Compile.__call__	FAITHFUL	yes	yes	yes	flags put in and taken away, `is False`, ONLY_AST and the ten features follow the body
+Lib/codeop.py	132	CommandCompiler.__init__	FAITHFUL	yes	yes	yes	flags put in and taken away, `is False`, ONLY_AST and the ten features follow the body
+Lib/codeop.py	135	CommandCompiler.__call__	FAITHFUL	yes	yes	yes	flags put in and taken away, `is False`, ONLY_AST and the ten features follow the body

@@ -1,0 +1,10 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_sitebuiltins.py	14	Quitter.__init__	FAITHFUL	yes	yes	yes	attributes, text and the dropped exception of stdin are fixed step by step, and run on 3.15.2
+Lib/_sitebuiltins.py	17	Quitter.__repr__	FAITHFUL	yes	yes	yes	attributes, text and the dropped exception of stdin are fixed step by step, and run on 3.15.2
+Lib/_sitebuiltins.py	19	Quitter.__call__	FAITHFUL	yes	yes	yes	attributes, text and the dropped exception of stdin are fixed step by step, and run on 3.15.2
+Lib/_sitebuiltins.py	35	_Printer.__init__	FAITHFUL	yes	yes	yes	the search through the files, the lines and the pager follow the body, with OSError and ModuleNotFoundError as the only ones passed over
+Lib/_sitebuiltins.py	44	_Printer.__setup	FAITHFUL	yes	yes	yes	the search through the files, the lines and the pager follow the body, with OSError and ModuleNotFoundError as the only ones passed over
+Lib/_sitebuiltins.py	60	_Printer.__repr__	FAITHFUL	yes	yes	yes	the search through the files, the lines and the pager follow the body, with OSError and ModuleNotFoundError as the only ones passed over
+Lib/_sitebuiltins.py	67	_Printer.__call__	FAITHFUL	yes	yes	yes	the search through the files, the lines and the pager follow the body, with OSError and ModuleNotFoundError as the only ones passed over
+Lib/_sitebuiltins.py	96	_Helper.__repr__	FAITHFUL	yes	yes	yes	constant text, and pydoc.help with all its arguments and its answer
+Lib/_sitebuiltins.py	99	_Helper.__call__	FAITHFUL	yes	yes	yes	constant text, and pydoc.help with all its arguments and its answer

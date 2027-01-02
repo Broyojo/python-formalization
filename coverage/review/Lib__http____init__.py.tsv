@@ -1,0 +1,9 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/http/__init__.py	26	HTTPStatus.__new__	FAITHFUL	yes	yes	yes	the members' attributes with the default, and both edges of each range, are fixed
+Lib/http/__init__.py	34	HTTPStatus.is_informational	FAITHFUL	yes	yes	yes	the members' attributes with the default, and both edges of each range, are fixed
+Lib/http/__init__.py	38	HTTPStatus.is_success	FAITHFUL	yes	yes	yes	the members' attributes with the default, and both edges of each range, are fixed
+Lib/http/__init__.py	42	HTTPStatus.is_redirection	FAITHFUL	yes	yes	yes	the members' attributes with the default, and both edges of each range, are fixed
+Lib/http/__init__.py	46	HTTPStatus.is_client_error	FAITHFUL	yes	yes	yes	the members' attributes with the default, and both edges of each range, are fixed
+Lib/http/__init__.py	50	HTTPStatus.is_server_error	FAITHFUL	yes	yes	yes	the members' attributes with the default, and both edges of each range, are fixed
+Lib/http/__init__.py	196	HTTPMethod.__new__	FAITHFUL	yes	yes	yes	attributes and the text of repr() follow the body
+Lib/http/__init__.py	202	HTTPMethod.__repr__	FAITHFUL	yes	yes	yes	attributes and the text of repr() follow the body

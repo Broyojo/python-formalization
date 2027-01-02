@@ -1,0 +1,9 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/timeit.py	50	reindent	FAITHFUL	yes	yes	yes	The text is computed for all str and int; the two OverflowError texts of a count beyond Py_ssize_t are named in the notes.
+Lib/timeit.py	73	Timer.__init__	FAITHFUL	yes	yes	yes	The compiled texts, the whole template, names dict, both ValueErrors, globals={} and the order of the attributes are fixed.
+Lib/timeit.py	108	Timer.print_exc	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/timeit.py	141	Timer.timeit	FAITHFUL	yes	yes	yes	Order of repeat, isenabled, disable, inner and the enable in finally on both paths is fixed, with the exception that goes on.
+Lib/timeit.py	161	Timer.repeat	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/timeit.py	187	Timer.autorange	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/timeit.py	210	timeit	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/timeit.py	216	repeat	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.

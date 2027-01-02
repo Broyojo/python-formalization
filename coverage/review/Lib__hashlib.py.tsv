@@ -1,0 +1,6 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/hashlib.py	82	__get_builtin_constructor	FAITHFUL	yes	yes	yes	module, keys and order of the cache, what is swallowed and the texts follow the body
+Lib/hashlib.py	132	__get_openssl_constructor	FAITHFUL	yes	yes	yes	module, keys and order of the cache, what is swallowed and the texts follow the body
+Lib/hashlib.py	162	__py_new	FAITHFUL	yes	yes	yes	the blake2 branch, the fallback on ValueError alone and all arguments follow the body
+Lib/hashlib.py	170	__hash_new	FAITHFUL	yes	yes	yes	the blake2 branch, the fallback on ValueError alone and all arguments follow the body
+Lib/hashlib.py	216	file_digest	FAITHFUL	yes	yes	yes	the order, the three tests of the file, None, a size == 0 and the slice follow the body and were run

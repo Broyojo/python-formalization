@@ -1,0 +1,13 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/pathlib/_os.py	23	_get_copy_blocksize	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/pathlib/_os.py	43	_ficlone	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/pathlib/_os.py	66	_copy_file_range	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/pathlib/_os.py	87	_sendfile	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/pathlib/_os.py	113	copyfileobj	FAITHFUL	yes	yes	yes	All sixteen tables of functions, the errno lists, the two names set on the exception and the read/write loop are fixed.
+Lib/pathlib/_os.py	168	_open_reader	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/pathlib/_os.py	179	_open_writer	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/pathlib/_os.py	190	_open_updater	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/pathlib/_os.py	201	vfsopen	FAITHFUL	yes	yes	yes	Checks in order, arguments of open(), only TypeError swallowed, sorted mode computed, three hooks and the wrapper are fixed; odd kinds of mode are named as left out.
+Lib/pathlib/_os.py	250	vfspath	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/pathlib/_os.py	264	ensure_distinct_paths	FAITHFUL	yes	yes	yes	Order of == and parents, and the text of the OSError, which shows errno and both names, are fixed.
+Lib/pathlib/_os.py	284	ensure_different_files	FAITHFUL	yes	yes	yes	Four reads, both calls, the swallowed OSError and ValueError, the fallback to != and the text are fixed.

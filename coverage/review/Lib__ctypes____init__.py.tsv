@@ -1,0 +1,31 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/ctypes/__init__.py	47	create_string_buffer	FAITHFUL	yes	yes	yes	Bytes, int/bool and refused kinds, the size default, the audit event with its arguments and the order up to buf.value are fixed.
+Lib/ctypes/__init__.py	71	CFUNCTYPE	FAITHFUL	yes	yes	yes	Flags from both keywords, text of the ValueError, cache key, KeyError branch and the class that is stored and given are fixed.
+Lib/ctypes/__init__.py	143	_check_size	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	157	py_object.__repr__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	254	c_char_p.__repr__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	266	POINTER	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	292	pointer	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	303	_PointerTypeCache.__setitem__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	311	_PointerTypeCache.__getitem__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	319	_PointerTypeCache.get	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	327	_PointerTypeCache.__contains__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	335	c_wchar_p.__repr__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	341	_reset_cache	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	351	create_unicode_buffer	FAITHFUL	yes	yes	yes	Same as the bytes one, with the sizeof 2 and other branches of the size computed from the characters.
+Lib/ctypes/__init__.py	379	ARRAY	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	406	CDLL.__init__	FAITHFUL	yes	yes	yes	Class with flags and restype, order before fspath, defaults and the five arguments of _load_library are fixed.
+Lib/ctypes/__init__.py	443	CDLL._load_library	FAITHFUL	yes	yes	yes	The .fwork and AIX branches, _name before the handle test, handle 0 kept and the bytes TypeError match the source and the run.
+Lib/ctypes/__init__.py	466	CDLL.__repr__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	472	CDLL.__getattr__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	479	CDLL.__getitem__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	526	LibraryLoader.__init__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	529	LibraryLoader.__getattr__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	539	LibraryLoader.__getitem__	HOLLOW	yes	no	yes	The mirror takes the name as a text only (V x T), so cdll[None], cdll[5], cdll[b'libm.so.6'] and cdll[Path('libm.so.6')], each a TypeError "attribute name must be string, not 'KIND'", are in no law and getattr(self, str(name)) or os.fspath(name) passes; the frame's reason 'as Python has it' is not so for a subscript.
+Lib/ctypes/__init__.py	542	LibraryLoader.LoadLibrary	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	597	PYFUNCTYPE	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	605	cast	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	609	string_at	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	617	memoryview_at	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	629	wstring_at	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.
+Lib/ctypes/__init__.py	678	__getattr__	FAITHFUL	yes	yes	yes	The mirror follows the body step by step, with its arguments, defaults and failure paths, and the law leaves one outcome.

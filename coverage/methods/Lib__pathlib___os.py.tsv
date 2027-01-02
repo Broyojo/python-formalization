@@ -1,15 +1,15 @@
 file	line	endline	name	signature	status	entry	note
-Lib/pathlib/_os.py	23	39	_get_copy_blocksize	_get_copy_blocksize(infd)	todo	pathlib-os-copies	awaiting re-review: new mirror
-Lib/pathlib/_os.py	43	49	_ficlone	_ficlone(source_fd, target_fd)	todo	pathlib-os-copies	awaiting re-review: new mirror
+Lib/pathlib/_os.py	23	39	_get_copy_blocksize	_get_copy_blocksize(infd)	modelled	pathlib-os-copies	
+Lib/pathlib/_os.py	43	49	_ficlone	_ficlone(source_fd, target_fd)	modelled	pathlib-os-copies	
 Lib/pathlib/_os.py	55	60	_fcopyfile	_fcopyfile(source_fd, target_fd)	excluded		platform: defined only under `if posix and hasattr(posix, '_fcopyfile')` (Lib/pathlib/_os.py:54), which is so on macOS only; None on the Linux build this project models
-Lib/pathlib/_os.py	66	81	_copy_file_range	_copy_file_range(source_fd, target_fd)	todo	pathlib-os-copies	awaiting re-review: new mirror
-Lib/pathlib/_os.py	87	98	_sendfile	_sendfile(source_fd, target_fd)	todo	pathlib-os-copies	awaiting re-review: new mirror
+Lib/pathlib/_os.py	66	81	_copy_file_range	_copy_file_range(source_fd, target_fd)	modelled	pathlib-os-copies	
+Lib/pathlib/_os.py	87	98	_sendfile	_sendfile(source_fd, target_fd)	modelled	pathlib-os-copies	
 Lib/pathlib/_os.py	104	108	copyfile2	copyfile2(source, target)	excluded		platform: defined only under `if _winapi and hasattr(_winapi, 'CopyFile2')` (Lib/pathlib/_os.py:103), which is so on Windows only; None on the Linux build this project models
-Lib/pathlib/_os.py	113	165	copyfileobj	copyfileobj(source_f, target_f)	todo	pathlib-os-copyfileobj	awaiting re-review: new mirror
-Lib/pathlib/_os.py	168	176	_open_reader	_open_reader(obj)	todo	pathlib-os-open-methods	awaiting re-review: new mirror
-Lib/pathlib/_os.py	179	187	_open_writer	_open_writer(obj, mode)	todo	pathlib-os-open-methods	awaiting re-review: new mirror
-Lib/pathlib/_os.py	190	198	_open_updater	_open_updater(obj, mode)	todo	pathlib-os-open-methods	awaiting re-review: new mirror
-Lib/pathlib/_os.py	201	247	vfsopen	vfsopen(obj, mode='r', buffering=-1, encoding=None, errors=None, newline=None)	todo	pathlib-os-vfsopen	awaiting re-review: new mirror
-Lib/pathlib/_os.py	250	261	vfspath	vfspath(obj)	todo	pathlib-os-open-methods	awaiting re-review: new mirror
-Lib/pathlib/_os.py	264	281	ensure_distinct_paths	ensure_distinct_paths(source, target)	todo	pathlib-os-distinct	awaiting re-review: new mirror
-Lib/pathlib/_os.py	284	303	ensure_different_files	ensure_different_files(source, target)	todo	pathlib-os-distinct	awaiting re-review: new mirror
+Lib/pathlib/_os.py	113	165	copyfileobj	copyfileobj(source_f, target_f)	modelled	pathlib-os-copyfileobj	
+Lib/pathlib/_os.py	168	176	_open_reader	_open_reader(obj)	modelled	pathlib-os-open-methods	
+Lib/pathlib/_os.py	179	187	_open_writer	_open_writer(obj, mode)	modelled	pathlib-os-open-methods	
+Lib/pathlib/_os.py	190	198	_open_updater	_open_updater(obj, mode)	modelled	pathlib-os-open-methods	
+Lib/pathlib/_os.py	201	247	vfsopen	vfsopen(obj, mode='r', buffering=-1, encoding=None, errors=None, newline=None)	modelled	pathlib-os-vfsopen	
+Lib/pathlib/_os.py	250	261	vfspath	vfspath(obj)	modelled	pathlib-os-open-methods	
+Lib/pathlib/_os.py	264	281	ensure_distinct_paths	ensure_distinct_paths(source, target)	modelled	pathlib-os-distinct	
+Lib/pathlib/_os.py	284	303	ensure_different_files	ensure_different_files(source, target)	modelled	pathlib-os-distinct	
