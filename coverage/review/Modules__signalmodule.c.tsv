@@ -1,0 +1,19 @@
+file	line	name	verdict	mirror	property	settled	reason
+Modules/signalmodule.c	144	get_signal_state	FAITHFUL	yes	yes	yes	One call that gives the state.
+Modules/signalmodule.c	170	timeval_from_double	FAITHFUL	yes	yes	yes	NULL is 0, else two conversions with the rounding CEILING, each failure passed on.
+Modules/signalmodule.c	188	double_from_timeval	FAITHFUL	yes	yes	yes	Exact binary64 expression.
+Modules/signalmodule.c	195	itimer_retval	FAITHFUL	yes	yes	yes	Two floats in order, the first given back when the second fails, and the pair.
+Modules/signalmodule.c	222	signal_default_int_handler_impl	FAITHFUL	yes	yes	yes	Constant body, said so: KeyboardInterrupt without a value.
+Modules/signalmodule.c	384	signal_alarm_impl	FAITHFUL	yes	yes	yes	One call, answer given back; negative numbers run.
+Modules/signalmodule.c	402	signal_pause_impl	HOLLOW	yes	no	yes	The English says that the handlers run and an exception of one comes out; called in a thread that is not the main one PyErr_CheckSignals() runs no handler, pause() gives None and the exception comes out in the main thread (run on 3.15.2).
+Modules/signalmodule.c	429	signal_raise_signal_impl	HOLLOW	yes	no	yes	The English says that the handlers run as in pause(); from a worker thread raise_signal() runs none, gives None, and the handler and its exception come in the main thread (run on 3.15.2); the source comment at 443-444 names this condition.
+Modules/signalmodule.c	592	signal_strsignal_impl	FAITHFUL	yes	yes	yes	Range 1 to 64, errno, NULL and the substring test are fixed.
+Modules/signalmodule.c	672	signal_siginterrupt_impl	FAITHFUL	yes	yes	yes	Range, only bit 28 changed, the second failure reported.
+Modules/signalmodule.c	858	signal_setitimer_impl	FAITHFUL	yes	yes	yes	Seconds before interval, NULL default, ItimerError, old pair; negative, NaN, None and too large run.
+Modules/signalmodule.c	895	signal_getitimer_impl	FAITHFUL	yes	yes	yes	ItimerError with errno or the pair.
+Modules/signalmodule.c	914	sigset_to_set	FAITHFUL	yes	yes	yes	Each member of 1 to 64 in order with all failure paths.
+Modules/signalmodule.c	961	signal_pthread_sigmask_impl	HOLLOW	yes	no	yes	The English says that the handlers of the signals that came run and an exception of one comes out; unblocking a pending signal in a worker thread gives the old mask and the handler with its exception runs later in the main thread (run on 3.15.2).
+Modules/signalmodule.c	996	signal_sigpending_impl	FAITHFUL	yes	yes	yes	The set or the OSError with errno.
+Modules/signalmodule.c	1026	signal_sigwait_impl	FAITHFUL	yes	yes	yes	Without the GIL, error answered put into errno, number as int.
+Modules/signalmodule.c	1057	signal_valid_signals_impl	FAITHFUL	yes	yes	yes	Both calls checked in order, then the set.
+Modules/signalmodule.c	1275	signal_pthread_kill_impl	HOLLOW	yes	no	yes	The English says that else the handlers run; the ordinary call from a worker thread to the main thread gives None and runs no handler itself (run on 3.15.2).

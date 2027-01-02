@@ -19,7 +19,7 @@ Modules/_threadmodule.c	1123	_thread_RLock___enter___impl	FAITHFUL	yes	yes	yes	E
 Modules/_threadmodule.c	1145	_thread_RLock_release_impl	FAITHFUL	yes	yes	yes	Equation fixes owner test, level, mutex call, result and text.
 Modules/_threadmodule.c	1168	_thread_RLock___exit___impl	FAITHFUL	yes	yes	yes	Equation fixes owner test, level, mutex call, result and text.
 Modules/_threadmodule.c	1182	_thread_RLock_locked_impl	FAITHFUL	yes	yes	yes	Equation fixes owner test, level, mutex call, result and text.
-Modules/_threadmodule.c	1198	_thread_RLock__acquire_restore_impl	HOLLOW	yes	no	yes	The English says state has to be a tuple of two ints or else an exception with the lock untouched, but _acquire_restore([2, ident]) and range(0, 2) give None and take the lock; the difftest and check leave lists out.
+Modules/_threadmodule.c	1198	_thread_RLock__acquire_restore_impl	FAITHFUL	yes	yes	yes	Mended: the English now names a tuple or another sequence but str, bytes and bytearray, the ident modulo 2**64 and the warning; 19 states run on 3.15.2 agree.
 Modules/_threadmodule.c	1222	_thread_RLock__release_save_impl	FAITHFUL	yes	yes	yes	Owner check and text, fields cleared before unlock, tuple of old count and owner, lock free even if the tuple fails.
 Modules/_threadmodule.c	1246	_thread_RLock__recursion_count_impl	FAITHFUL	yes	yes	yes	level+1 for the owner only, else 0.
 Modules/_threadmodule.c	1263	_thread_RLock__is_owned_impl	FAITHFUL	yes	yes	yes	Owner compared with the calling thread.
@@ -76,3 +76,18 @@ Modules/_threadmodule.c	2254	thread_excepthook_file	FAITHFUL	yes	yes	yes	The ste
 Modules/_threadmodule.c	2332	thread_excepthook	FAITHFUL	yes	yes	yes	Exact type check, SystemExit by identity, sys.stderr then _stderr, and both quiet ends match; header to _stderr and exception to sys.__stderr__ was seen on 3.15.2.
 Modules/_threadmodule.c	2395	thread__is_main_interpreter	FAITHFUL	yes	yes	yes	The bool is the answer for the current interpreter (easy body).
 Modules/_threadmodule.c	2485	thread__get_main_thread_ident	FAITHFUL	yes	yes	yes	The ident of the main thread in the runtime is made an int (easy body).
+Modules/_threadmodule.c	344	thread_bootstate_free	FAITHFUL	yes	yes	yes	Mirror and law give back function, args, kwargs if any, the handle and the struct, with the decref=0 case.
+Modules/_threadmodule.c	356	thread_run	FAITHFUL	yes	yes	yes	Wait, must-exit branch, bind, count, call, SystemExit against unraisable, and the order of the end are fixed as in the source.
+Modules/_threadmodule.c	422	force_done	FAITHFUL	yes	yes	yes	Event first, then state 4 under the mutex, result 0.
+Modules/_threadmodule.c	432	ThreadHandle_start	FAITHFUL	yes	yes	yes	State check, the three failures with what is undone, whence 6 and 3, and the four fields before the ready event are fixed.
+Modules/_threadmodule.c	1902	do_start_new_thread	FAITHFUL	yes	yes	yes	Feature flag, finalizing, list before the start and out after a failure are fixed; the hypothesis Fresh is named in the frame and concerns a private second start only.
+Modules/_threadmodule.c	1935	thread_PyThread_start_new_thread	FAITHFUL	yes	yes	yes	Argument count, three checks in order, audit event with None, new handle, daemon 1 and ident after the start are fixed.
+Modules/_threadmodule.c	2000	thread_PyThread_start_joinable_thread	FAITHFUL	yes	yes	yes	Defaults for the short call, checks, audit event, given or new handle, empty tuple and failures are fixed.
+Modules/_threadmodule.c	2408	thread_shutdown	FAITHFUL	yes	yes	yes	First handle of another thread under the mutex, join without a timeout, decref on both ways, and the search from the start again are fixed for each run that ends.
+Modules/_threadmodule.c	2454	thread__make_thread_handle	FAITHFUL	yes	yes	yes	Type check, overflow, new handle with ident and state running and without a handle of the system are fixed.
+Modules/_threadmodule.c	2514	_thread__get_name_impl	FAITHFUL	yes	yes	yes	Decoding of the bytes or the OSError with the number answered.
+Modules/_threadmodule.c	2568	_thread_set_name_impl	FAITHFUL	yes	yes	yes	Encoding with replace, cut at 15 bytes, NUL, failed copy and the error answered are fixed.
+Modules/_threadmodule.c	2703	thread_module_exec	FAITHFUL	yes	yes	yes	Sixteen steps in the order of the source with names, 9223372036.0 and 15, each failure -1.
+Modules/_threadmodule.c	2835	thread_module_clear	FAITHFUL	yes	yes	yes	Six fields in the order of the struct, NULL before the decref, then the list emptied.
+Modules/_threadmodule.c	2852	thread_module_free	FAITHFUL	yes	yes	yes	The clear function without its result.
+Modules/_threadmodule.c	2884	PyInit__thread	FAITHFUL	yes	yes	yes	Constant body, said so: PyModuleDef_Init() of the definition _thread.

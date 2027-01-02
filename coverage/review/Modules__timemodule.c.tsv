@@ -1,0 +1,47 @@
+file	line	name	verdict	mirror	property	settled	reason
+Modules/timemodule.c	91	get_time_state	FAITHFUL	yes	yes	yes	The one call to the clock, its failure and the conversion to a float or an int are fixed as in the source.
+Modules/timemodule.c	100	_PyFloat_FromPyTime	FAITHFUL	yes	yes	yes	The one call to the clock, its failure and the conversion to a float or an int are fixed as in the source.
+Modules/timemodule.c	108	time_time	FAITHFUL	yes	yes	yes	The one call to the clock, its failure and the conversion to a float or an int are fixed as in the source.
+Modules/timemodule.c	125	time_time_ns	FAITHFUL	yes	yes	yes	The one call to the clock, its failure and the conversion to a float or an int are fixed as in the source.
+Modules/timemodule.c	150	py_clock	FAITHFUL	yes	yes	yes	The order of the ways, what makes one fall to the next, the errors, the stored info and the wrapped sum equal the source.
+Modules/timemodule.c	186	time_clockid_converter	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
+Modules/timemodule.c	228	time_clock_gettime_impl	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
+Modules/timemodule.c	250	time_clock_gettime_ns_impl	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
+Modules/timemodule.c	270	time_clock_settime	HOLLOW	yes	no	yes	The law is right, but the sentence that what PyArg_ParseTuple() says of wrong arguments names clock_settime() is false for a number of a wrong kind: clock_settime("x", 5) is the TypeError "'str' object cannot be interpreted as an integer".
+Modules/timemodule.c	301	time_clock_settime_ns	HOLLOW	yes	no	yes	The law is right, but the sentence that what PyArg_ParseTuple() says of wrong arguments names clock_settime() is false for a number of a wrong kind: clock_settime_ns("x", 5) is the TypeError "'str' object cannot be interpreted as an integer".
+Modules/timemodule.c	336	time_clock_getres	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
+Modules/timemodule.c	367	time_pthread_getcpuclockid	FAITHFUL	yes	yes	yes	The conversion of the arguments, the call, the errno that is used and the made value equal the source.
+Modules/timemodule.c	394	time_sleep	FAITHFUL	yes	yes	yes	Audit, conversion, sign check, one wrapped deadline and the loop with EINTR equal the source; the wrap was seen on 3.15.2.
+Modules/timemodule.c	508	parse_time_t_args	FAITHFUL	yes	yes	yes	The steps, ranges, texts, their order and the 32-bit arithmetic equal the source and the runs on 3.15.2.
+Modules/timemodule.c	527	time_gmtime	FAITHFUL	yes	yes	yes	The steps, ranges, texts, their order and the 32-bit arithmetic equal the source and the runs on 3.15.2.
+Modules/timemodule.c	571	time_localtime	FAITHFUL	yes	yes	yes	The steps, ranges, texts, their order and the 32-bit arithmetic equal the source and the runs on 3.15.2.
+Modules/timemodule.c	611	gettmarg	FAITHFUL	yes	yes	yes	The steps, ranges, texts, their order and the 32-bit arithmetic equal the source and the runs on 3.15.2.
+Modules/timemodule.c	679	checktm	FAITHFUL	yes	yes	yes	The steps, ranges, texts, their order and the 32-bit arithmetic equal the source and the runs on 3.15.2.
+Modules/timemodule.c	784	time_strftime1	FAITHFUL	yes	yes	yes	The parts of the format, the growth of the buffer with its limit and each failure path equal the source.
+Modules/timemodule.c	870	time_strftime	FAITHFUL	yes	yes	yes	The parts of the format, the growth of the buffer with its limit and each failure path equal the source.
+Modules/timemodule.c	990	time_strptime	FAITHFUL	yes	yes	yes	The parts of the format, the growth of the buffer with its limit and each failure path equal the source.
+Modules/timemodule.c	1014	_asctime	FAITHFUL	yes	yes	yes	The text, the choice of now or the tuple, the sentinel and the overflow equal the source; the sanity of localtime() is a named and true hypothesis.
+Modules/timemodule.c	1035	time_asctime	FAITHFUL	yes	yes	yes	The text, the choice of now or the tuple, the sentinel and the overflow equal the source; the sanity of localtime() is a named and true hypothesis.
+Modules/timemodule.c	1066	time_ctime	FAITHFUL	yes	yes	yes	The text, the choice of now or the tuple, the sentinel and the overflow equal the source; the sanity of localtime() is a named and true hypothesis.
+Modules/timemodule.c	1086	time_mktime	FAITHFUL	yes	yes	yes	The text, the choice of now or the tuple, the sentinel and the overflow equal the source; the sanity of localtime() is a named and true hypothesis.
+Modules/timemodule.c	1168	time_tzset	FAITHFUL	yes	yes	yes	The steps with their order, names, numbers and failures equal the source and the values on 3.15.2.
+Modules/timemodule.c	1209	time_monotonic	FAITHFUL	yes	yes	yes	The one call to the clock, its failure and the conversion to a float or an int are fixed as in the source.
+Modules/timemodule.c	1224	time_monotonic_ns	FAITHFUL	yes	yes	yes	The one call to the clock, its failure and the conversion to a float or an int are fixed as in the source.
+Modules/timemodule.c	1240	time_perf_counter	FAITHFUL	yes	yes	yes	The one call to the clock, its failure and the conversion to a float or an int are fixed as in the source.
+Modules/timemodule.c	1256	time_perf_counter_ns	FAITHFUL	yes	yes	yes	The one call to the clock, its failure and the conversion to a float or an int are fixed as in the source.
+Modules/timemodule.c	1274	process_time_times	FAITHFUL	yes	yes	yes	The order of the ways, what makes one fall to the next, the errors, the stored info and the wrapped sum equal the source.
+Modules/timemodule.c	1301	py_process_time	FAITHFUL	yes	yes	yes	The order of the ways, what makes one fall to the next, the errors, the stored info and the wrapped sum equal the source.
+Modules/timemodule.c	1428	time_process_time	FAITHFUL	yes	yes	yes	The order of the ways, what makes one fall to the next, the errors, the stored info and the wrapped sum equal the source.
+Modules/timemodule.c	1444	time_process_time_ns	FAITHFUL	yes	yes	yes	The order of the ways, what makes one fall to the next, the errors, the stored info and the wrapped sum equal the source.
+Modules/timemodule.c	1563	_PyTime_GetThreadTimeWithInfo	FAITHFUL	yes	yes	yes	The order of the ways, what makes one fall to the next, the errors, the stored info and the wrapped sum equal the source.
+Modules/timemodule.c	1603	time_thread_time	FAITHFUL	yes	yes	yes	The order of the ways, what makes one fall to the next, the errors, the stored info and the wrapped sum equal the source.
+Modules/timemodule.c	1618	time_thread_time_ns	FAITHFUL	yes	yes	yes	The order of the ways, what makes one fall to the next, the errors, the stored info and the wrapped sum equal the source.
+Modules/timemodule.c	1641	time_get_clock_info	FAITHFUL	yes	yes	yes	The five names, the text for another one, the four items in order and the failure paths equal the source.
+Modules/timemodule.c	1770	get_zone	FAITHFUL	yes	yes	yes	The steps with their order, names, numbers and failures equal the source and the values on 3.15.2.
+Modules/timemodule.c	1781	get_gmtoff	FAITHFUL	yes	yes	yes	The steps with their order, names, numbers and failures equal the source and the values on 3.15.2.
+Modules/timemodule.c	1792	init_timezone	FAITHFUL	yes	yes	yes	The steps with their order, names, numbers and failures equal the source and the values on 3.15.2.
+Modules/timemodule.c	1988	time_exec	FAITHFUL	yes	yes	yes	The steps with their order, names, numbers and failures equal the source and the values on 3.15.2.
+Modules/timemodule.c	2182	time_module_clear	FAITHFUL	yes	yes	yes	The steps with their order, names, numbers and failures equal the source and the values on 3.15.2.
+Modules/timemodule.c	2191	time_module_free	FAITHFUL	yes	yes	yes	The steps with their order, names, numbers and failures equal the source and the values on 3.15.2.
+Modules/timemodule.c	2218	PyInit_time	FAITHFUL	yes	yes	yes	The steps with their order, names, numbers and failures equal the source and the values on 3.15.2.
+Modules/timemodule.c	2228	pysleep	FAITHFUL	yes	yes	yes	Audit, conversion, sign check, one wrapped deadline and the loop with EINTR equal the source; the wrap was seen on 3.15.2.
