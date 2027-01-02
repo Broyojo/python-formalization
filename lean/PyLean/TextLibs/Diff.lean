@@ -5,6 +5,8 @@ import PyLean.TextLibs.CsvDiff
 import PyLean.TextLibs.ReDiff
 import PyLean.TextLibs.ReAnyDiff
 import PyLean.TextLibs.Gp.Diff
+import PyLean.TextLibs.Pun.Diff
+import PyLean.TextLibs.Idn.Diff
 import PyLean.TextLibs.Ck.Diff
 import PyLean.TextLibs.Zg.Diff
 import PyLean.TextLibs.Em.Diff
@@ -113,6 +115,8 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "re." then Re.run fn j
   else if fn.startsWith "reany." then ReAny.runAny fn j
   else if fn.startsWith "genericpath." then Gp.run fn j
+  else if fn.startsWith "puny." then Pun.run fn j
+  else if fn.startsWith "idna." then Idn.run fn j
   else if fn.startsWith "cookies." then Ck.run fn j
   else if fn.startsWith "zipglob." then Zg.run fn j
   else if fn.startsWith "emp." then Em.Pt.run fn j

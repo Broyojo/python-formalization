@@ -1,0 +1,62 @@
+id: textlibs-punycode-decode-overflow
+title: "punycode and idna: decoding a big number raises OverflowError instead of UnicodeDecodeError"
+priority: P3
+kind: wrong-exception
+status: new
+module: textlibs
+files: [Lib/encodings/punycode.py]
+functions: [insertion_sort, punycode_decode]
+summary: |
+  A delta in Punycode can be as big as the input is long. When it takes the character above U+10FFFF, insertion_sort()
+  raises UnicodeDecodeError("punycode", extended, pos-1, pos, ...), where pos is the position of the decoder before it is
+  divided by the length of the output: a number of the size of the delta, which is no position in the input. From 19
+  digits on it can be above sys.maxsize, the constructor cannot take it, and decode() raises an OverflowError "Python int
+  too large to convert to C ssize_t". A smaller one gives a UnicodeDecodeError whose start and end are far behind the
+  end of the input.
+likelihood: |
+  Low to moderate: the input comes from outside (a domain name in a certificate, a header or an address), and who
+  decodes it with the idna codec catches UnicodeError. An OverflowError is not one, and no ValueError.
+maybe_intended: |
+  No. The branch is there to report the character as a decoding error.
+reproducer: |
+  found = 0
+  for name, data in (("punycode", b"99999999999999999999a"), ("idna", b"xn--99999999999999999999a.example")):
+      try:
+          data.decode(name)
+      except UnicodeError as e:
+          print(name, "UnicodeError:", e)
+      except OverflowError as e:
+          print(name, "OverflowError:", e)
+          found += 1
+  if found == 2:
+      print("REPRODUCED textlibs-punycode-decode-overflow")
+expected: |
+  UnicodeDecodeError with the reason "Invalid character U+...", for both codecs.
+observed: |
+  OverflowError "Python int too large to convert to C ssize_t", for both codecs.
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev of 2026-12-06) and python3.14
+  3.14.4, twice each: REPRODUCED. 3.13.13, once: REPRODUCED. 3.12.13 and 3.10.22, once each: not reproduced, they raise a
+  UnicodeError without positions. So it came with the positions, in 3.13.
+promised_by: |
+  Doc/library/codecs.rst, "Error Handlers": 'strict' is "Raise UnicodeError (or a subclass), this is the default".
+cause: |
+  Lib/encodings/punycode.py:177-180: `raise UnicodeDecodeError("punycode", extended, pos-1, pos, ...)` with pos from :174,
+  before `pos = pos % (len(base) + 1)` in :182. Objects/exceptions.c:3832 takes start and end as Py_ssize_t.
+possible_fix: |
+  Give the place of the number in the input: UnicodeDecodeError("punycode", extended, extpos, newpos, ...).
+duplicates:
+  issues:
+    - "python/cpython#74751 (closed): IndexError in decode_generalized_number(), another exception that was no UnicodeError, and another place."
+    - "python/cpython#161090 (closed): a delimiter without basic code points before it, another fault."
+  queries:
+    - "gh search issues --include-prs punycode OverflowError: nothing"
+    - "gh search issues --include-prs idna OverflowError: nothing"
+    - "gh search issues --include-prs punycode decode overflow: nothing"
+    - "gh search issues --include-prs punycode insertion_sort: nothing"
+    - "gh search issues --include-prs punycode decoder ssize_t: nothing"
+    - "gh search issues --include-prs UnicodeDecodeError constructor OverflowError: nothing"
+    - "gh search issues --include-prs punycode Invalid character position: nothing"
+    - "gh search issues --include-prs punycode: 162349, 160308, 61507, 161091, 160599, 161090, 159229, 157675, 157682, 155475, 151812, 151922, 151924, 151923, 141974, 55992; none on this"
+    - "gh search issues --include-prs idna decode: 65302, 61507, 157675, 55992, 98433, 99092, 99222, 99231, 99230, 99229, 99232, 62197, 74751; none on this"
+  main: |
+    Lib/encodings/punycode.py of main, read on 2027-01-01: insertion_sort() still raises with pos-1 and pos.
