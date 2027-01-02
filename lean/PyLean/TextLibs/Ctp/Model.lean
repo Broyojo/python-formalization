@@ -209,11 +209,11 @@ def ctpFind (a : V × T) : L V := do if a.2 = [] then fail (builtinX "IndexError
 def CtpFind (a : V × T) (w : World) (s : S) (y : R V) : Prop := (a.2 = [] → y = (.error (builtinX "IndexError" ["LookupError"] (cs "string index out of range")), s)) ∧ (¬(a.2 = []) → (a.2.head? = some 95 → y = (.error (builtinX "AttributeError" [] a.2), s)) ∧ (¬(a.2.head? = some 95) → Caught (fun z' : R V => MethK a.1 "_dlltype" [.str a.2] [] w s z' fun d s => z' = (.ok (d), s)) ["OSError"] y (fun _e s => y = (.error (builtinX "AttributeError" [] a.2), s)) (fun d s => On (w.ask "setattr" [a.1, .str a.2, d] s []) y fun _ s => y = (.ok (d), s))))
 theorem ctpFind_iff {a w s y} : CtpFind a w s y ↔ Gives (ctpFind a) w s y := by
   unfold CtpFind ctpFind; exact gives_if (gives_raise) (gives_if (gives_raise) (caught_iff (fun _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure) (fun _ _ => gives_raise) (fun _ _ => step_iff (fun _ h => on_iff h) fun _ _ => gives_pure)))
-/-- LibraryLoader.__getitem__(self, name) (:539-540), where name is a text -/
-def ctpEntry (a : V × T) : L V := fn "getattr" [a.1, .str a.2] [] >>= fun v => return v
-def CtpEntry (a : V × T) (w : World) (s : S) (y : R V) : Prop := On (w.ask "getattr" [a.1, .str a.2] s []) y fun v s => y = (.ok (v), s)
-theorem ctpEntry_iff {a w s y} : CtpEntry a w s y ↔ Gives (ctpEntry a) w s y := by
-  unfold CtpEntry ctpEntry; exact step_iff (fun _ h => on_iff h) fun _ _ => gives_pure
+/-- LibraryLoader.__getitem__(self, name) (:539-540): getattr(self, name), which takes a text, also one of a subclass, and refuses any other name -/
+def ctpEntry (c : Kinds) (a : V × V) : L V := optL (hmaText (c.see a.2)) (fun _n => (fn "getattr" [a.1, a.2] [] >>= fun v => return v)) (fail (badNameX (c.of a.2)))
+def CtpEntry (c : Kinds) (a : V × V) (w : World) (s : S) (y : R V) : Prop := (∀ _n, (hmaText (c.see a.2)) = some _n → On (w.ask "getattr" [a.1, a.2] s []) y fun v s => y = (.ok (v), s)) ∧ ((hmaText (c.see a.2)) = none → y = (.error (badNameX (c.of a.2)), s))
+theorem ctpEntry_iff {c a w s y} : CtpEntry c a w s y ↔ Gives (ctpEntry c a) w s y := by
+  unfold CtpEntry ctpEntry; exact optL_iff (fun _ => step_iff (fun _ h => on_iff h) fun _ _ => gives_pure) (gives_raise)
 /-- LibraryLoader.LoadLibrary(self, name) (:542-543) -/
 def ctpOpen (a : V × V) : L V := me a.1 "_dlltype" [a.2] [] >>= fun v => return v
 def CtpOpen (a : V × V) (w : World) (s : S) (y : R V) : Prop := MethK a.1 "_dlltype" [a.2] [] w s y fun v s => y = (.ok (v), s)

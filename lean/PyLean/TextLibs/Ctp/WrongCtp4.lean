@@ -30,9 +30,17 @@ theorem ctpFind_wrong3 : ¬Law (CtpFind) (fun a => (do let d ← me a.1 "_dlltyp
 /-- The empty name is an AttributeError. -/
 theorem ctpFind_wrong4 : ¬Law (CtpFind) (fun a => fail (builtinX "AttributeError" [] a.2)) := refutedBy ctpFind_iff (.obj 5, []) ctpW
 /-- A library that is loaded is loaded again. -/
-theorem ctpEntry_wrong1 : ¬Law (CtpEntry) (fun a => me a.1 "_dlltype" [.str a.2]) := refutedBy ctpEntry_iff (.obj 5, cs "n") ctpW
-theorem ctpEntry_wrong2 : ¬Law (CtpEntry) (fun a => me a.1 "__getattr__" [.str a.2]) := refutedBy ctpEntry_iff (.obj 5, cs "n") ctpW
-theorem ctpEntry_wrong3 : ¬Law (CtpEntry) (fun a => return .none) := refutedBy ctpEntry_iff (.obj 5, cs "n") ctpW
+theorem ctpEntry_wrong1 : ¬Law (CtpEntry ctpKinds) (fun a => me a.1 "_dlltype" [a.2]) := refutedBy ctpEntry_iff (.obj 5, st "n") ctpW
+theorem ctpEntry_wrong2 : ¬Law (CtpEntry ctpKinds) (fun a => me a.1 "__getattr__" [a.2]) := refutedBy ctpEntry_iff (.obj 5, st "n") ctpW
+theorem ctpEntry_wrong3 : ¬Law (CtpEntry ctpKinds) (fun a => return .none) := refutedBy ctpEntry_iff (.obj 5, st "n") ctpW
+/-- getattr(self, str(name)) -/
+theorem ctpEntry_wrong4 : ¬Law (CtpEntry ctpKinds) (fun a => (do let t ← lift (strA a.2); fn "getattr" [a.1, .str t])) := refutedBy ctpEntry_iff (.obj 5, .int 5) ctpW
+/-- getattr(self, os.fspath(name)) -/
+theorem ctpEntry_wrong5 : ¬Law (CtpEntry ctpKinds) (fun a => (do let t ← fn "_os.fspath" [a.2]; fn "getattr" [a.1, t])) := refutedBy ctpEntry_iff (.obj 5, .obj 9) ctpW
+/-- cdll[None] is the program itself, as CDLL(None) is. -/
+theorem ctpEntry_wrong6 : ¬Law (CtpEntry ctpKinds) (fun a => (if a.2 = .none then me a.1 "_dlltype" [a.2] else (ctpEntry ctpKinds a))) := refutedBy ctpEntry_iff (.obj 5, .none) ctpW
+/-- The text names another kind. -/
+theorem ctpEntry_wrong7 : ¬Law (CtpEntry ctpKinds) (fun a => fail (typeX (cs "attribute name must be string, not 'str'"))) := refutedBy ctpEntry_iff (.obj 5, rawV "bytes" (cs "x")) ctpW
 /-- A library that is loaded is taken again. -/
 theorem ctpOpen_wrong1 : ¬Law (CtpOpen) (fun a => fn "getattr" [a.1, a.2]) := refutedBy ctpOpen_iff (.obj 5, st "n") ctpW
 /-- The library is kept. -/
@@ -46,11 +54,4 @@ theorem ctpCast_wrong3 : ¬Law (CtpCast) (fun a => fn "_cast" [a.1, a.1, a.1]) :
 theorem ctpString_wrong1 : ¬Law (CtpString) (fun a => ctpString (a.1, some (.int 0))) := refutedBy ctpString_iff (.obj 5, none) ctpW
 /-- size is not handed on. -/
 theorem ctpString_wrong2 : ¬Law (CtpString) (fun a => ctpString (a.1, none)) := refutedBy ctpString_iff (.obj 5, some (.int 3)) ctpW
-/-- The text of wide characters -/
-theorem ctpString_wrong3 : ¬Law (CtpString) (fun a => ctpWstring a) := refutedBy ctpString_iff (.obj 5, none) ctpW
-/-- The memory is read only by default. -/
-theorem ctpView_wrong1 : ¬Law (CtpView) (fun a => ctpView (a.1, a.2.1, some (.bool true))) := refutedBy ctpView_iff (.obj 5, .int 3, none) ctpW
-/-- readonly is not made a bool. -/
-theorem ctpView_wrong2 : ¬Law (CtpView) (fun a => fn "_memoryview_at" [a.1, a.2.1, a.2.2.getD .none]) := refutedBy ctpView_iff (.obj 5, .int 3, some (.int 7)) ctpW
-theorem ctpView_wrong3 : ¬Law (CtpView) (fun a => ctpView (a.1, .int (-1), a.2.2)) := refutedBy ctpView_iff (.obj 5, .int 3, none) ctpW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

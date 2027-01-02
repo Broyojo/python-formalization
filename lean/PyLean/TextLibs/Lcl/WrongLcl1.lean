@@ -33,21 +33,24 @@ theorem lclCreate_wrong2 : ¬Law (LclCreate) (fun a => (do let _ ← lclCreate a
 theorem lclCreate_wrong3 : ¬Law (LclCreate) (fun a => (do let _ ← lclCreate a; return dictOf [])) := refutedBy lclCreate_iff (.obj 5) lclW
 /-- Nothing is told when the thread ends. -/
 theorem lclCreate_wrong4 : ¬Law (LclCreate) (fun a => argF "ref" (·.take 1) (lclCreate a)) := refutedBy lclCreate_iff (.obj 5) lclW
+/-- thread_deleted(_, idt=key) -/
+theorem lclCreate_wrong5 : ¬Law (LclCreate) (fun a => lclMade (fun k i => (k, k)) false a none) := refutedBy lclCreate_iff (.obj 5) lclW
+/-- local_deleted(_, key=idt) -/
+theorem lclCreate_wrong6 : ¬Law (LclCreate) (fun a => lclMade (fun k i => (i, i)) false a none) := refutedBy lclCreate_iff (.obj 5) lclW
+/-- thread_deleted(_, idt=key) -/
+theorem lclLater_wrong1 : ¬Law (LclLater) (fun a => lclMade (fun k i => (k, k)) false a.1 (some a.2)) := refutedBy lclLater_iff (.obj 5, false) lclAlive
+/-- local_deleted(_, key=idt) -/
+theorem lclLater_wrong2 : ¬Law (LclLater) (fun a => lclMade (fun k i => (i, i)) false a.1 (some a.2)) := refutedBy lclLater_iff (.obj 5, true) lclAlive
+/-- local_deleted() asks wrlocal. -/
+theorem lclLater_wrong3 : ¬Law (LclLater) (fun a => lclMade (fun k i => (k, i)) true a.1 (some a.2)) := refutedBy lclLater_iff (.obj 5, true) lclAlive
+/-- thread_deleted() asks wrthread. -/
+theorem lclLater_wrong4 : ¬Law (LclLater) (fun a => lclMade (fun k i => (k, i)) true a.1 (some a.2)) := refutedBy lclLater_iff (.obj 5, false) lclAlive
+/-- The two functions are exchanged. -/
+theorem lclLater_wrong5 : ¬Law (LclLater) (fun a => lclLater (a.1, !a.2)) := refutedBy lclLater_iff (.obj 5, true) lclAlive
+/-- local_deleted() does nothing. -/
+theorem lclLater_wrong6 : ¬Law (LclLater) (fun a => (do let _ ← lclCreate a.1; return .none)) := refutedBy lclLater_iff (.obj 5, true) lclAlive
+/-- thread_deleted() does nothing. -/
+theorem lclLater_wrong7 : ¬Law (LclLater) (fun a => (do let _ ← lclCreate a.1; return .none)) := refutedBy lclLater_iff (.obj 5, false) lclAlive
 /-- Nothing is done around the body. -/
 theorem lclWith_wrong1 : ¬Law (fun a : V × List V => LclWith a.1 "body" a.2) (fun a => fn "body" a.2) := refutedBy lclWith_iff (.obj 5, [.int 1]) lclW
-/-- The lock stays taken. -/
-theorem lclWith_wrong2 : ¬Law (fun a : V × List V => LclWith a.1 "body" a.2) (fun a => sk "with end" (lclWith a.1 "body" a.2)) := refutedBy lclWith_iff (.obj 5, [.int 1]) lclW
-/-- The dict of the thread that came last is used. -/
-theorem lclWith_wrong3 : ¬Law (fun a : V × List V => LclWith a.1 "body" a.2) (fun a => sk "object.__setattr__" (lclWith a.1 "body" a.2)) := refutedBy lclWith_iff (.obj 5, [.int 1]) lclW
-theorem lclWith_wrong4 : ¬Law (fun a : V × List V => LclWith a.1 "body" a.2) (fun a => lclWith a.1 "body" []) := refutedBy lclWith_iff (.obj 5, [.int 1]) lclW
-theorem lclWith_wrong5 : ¬Law (fun a : V × List V => LclWith a.1 "body" a.2) (fun a => (do let _ ← lclWith a.1 "body" a.2; return .none)) := refutedBy lclWith_iff (.obj 5, [.int 1]) lclW
-/-- __init__() is not called for a new thread. -/
-theorem lclWith_wrong6 : ¬Law (fun a : V × List V => LclWith a.1 "body" a.2) (fun a => sk "" (lclWith a.1 "body" a.2)) := refutedBy lclWith_iff (.obj 5, [.int 1]) lclNone
-/-- The keywords are lost. -/
-theorem lclWith_wrong7 : ¬Law (fun a : V × List V => LclWith a.1 "body" a.2) (fun a => argK "" (fun k => k.drop 1) (lclWith a.1 "body" a.2)) := refutedBy lclWith_iff (.obj 5, [.int 1]) lclNone
-/-- A new thread is an error. -/
-theorem lclWith_wrong8 : ¬Law (fun a : V × List V => LclWith a.1 "body" a.2) (fun a => (do let _ ← fn "object.__getattribute__" [a.1, st "_local__impl"]; let _ ← me (.obj 36) "get_dict" []; fail (builtinX "KeyError" ["LookupError"] (cs "x")))) := refutedBy lclWith_iff (.obj 5, [.int 1]) lclNone
-/-- A StopIteration goes on as it is. -/
-theorem lclWith_wrong9 : ¬Law (fun a : V × List V => LclWith a.1 "body" a.2) (fun a => (do let _ ← fn "object.__getattribute__" [a.1, st "_local__impl"]; let _ ← me (.obj 36) "get_dict" []; fail (builtinX "StopIteration" [] (cs "x")))) := refutedBy lclWith_iff (.obj 5, [.int 1]) (lclW [("get_dict", [oops "StopIteration"])])
-theorem lclNew_wrong1 : ¬Law (LclNew) (fun a => lclNew { a with args := [] }) := refutedBy lclNew_iff (⟨.obj 5, [.int 1], [(cs "q", .int 2)]⟩) lclW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

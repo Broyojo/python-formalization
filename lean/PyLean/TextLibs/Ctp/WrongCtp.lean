@@ -13,5 +13,7 @@ def ctpW (at_ : List (String × A) := []) (r : List (String × List A) := []) : 
   (r ++ [("*", [o 50]), ("", [o 51]), ("sizeof", [.ok (.int 4)]), ("calcsize", [.ok (.int 4)]), ("class", [o 52]), ("[]", [o 53]), ("type", [o 54]), ("POINTER", [o 55]), ("from_buffer", [o 56]), ("get", [o 57]), ("id", [.ok (.int 16)]), ("_os.fspath", [.ok (st "p")]), ("_load_library", [.ok (.int 7)]), ("_dlopen", [.ok (.int 8)]), ("open", [o 58]), ("with", [o 59]), ("with end", [no]), ("join", [.ok (st "/p/y")]), ("read", [.ok (st " y\n")]), ("_os.path.dirname", [.ok (st "/p")]), ("__getitem__", [o 60]), ("_FuncPtr", [o 61]), ("_dlltype", [o 62]), ("super().__repr__", [.ok (st "r")]), ("getattr", [o 63])])
 /-- The class knows no pointer type, and no table has one. -/
 def ctpNo : World := ctpW [("__pointer_type__", oops "AttributeError")] [("[]", [oops "KeyError" ["LookupError"]])]
+/-- Objects of a class C; object 7 is a text of a subclass of str. -/
+def ctpKinds : Kinds := { name := fun _ => cs "C", base := fun n => if n = 7 then some (st "n") else none }
 def ctpB : V := bytesV (cs "ab")
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

@@ -18,6 +18,7 @@ def kopLcl (_j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "LO.gone", [r, k] => go (lclLocalGone (r, k))
   | "LO.ended", [r, i] => go (lclThreadGone (r, i))
   | "LO.create", [o] => go (lclCreate o)
+  | "LO.later", [o, .bool b] => go (lclLater (o, b))
   | "LO.patch", [o, a] => go (lclWith o "body" (l a))
   | "LO.new", [c, a, k] => go (lclNew ⟨c, l a, ctpNames k⟩)
   | "LO.read", [o, n] => go (lclRead (o, n))

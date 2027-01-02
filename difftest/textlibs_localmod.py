@@ -2,7 +2,7 @@
 
     python3 difftest/textlibs_localmod.py --cases 50000 --seed 1
 
-The worlds and objects are those of textlibs_lzbfiles.py. self, the impl object, threads, ref(), id(), current_thread(), RLock(), _localimpl() where local makes one, and the functions of object are stand-ins that write down what is asked of them and give or raise something made at random. The two functions that create_dict() makes for ref() are run by themselves too, with what they hold as arguments.
+The worlds and objects are those of textlibs_lzbfiles.py. self, the impl object, threads, ref(), id(), current_thread(), RLock(), _localimpl() where local makes one, and the functions of object are stand-ins that write down what is asked of them and give or raise something made at random. The two functions that create_dict() makes for ref() are run by themselves, with what they hold as arguments, and as they are, behind create_dict().
 """
 
 import _threading_local as M
@@ -20,6 +20,7 @@ C.World.aims = {"get_dict": .5, "body": .2, "with end": .03, "object.__getattrib
 BAD = [TypeError, AttributeError, ValueError, KeyboardInterrupt]
 GONE = {c.co_name: c for c in M._localimpl.create_dict.__code__.co_consts if isinstance(c, types.CodeType)}
 START = object.__init__
+CREATE = M._localimpl.create_dict
 
 
 class Self(X):
@@ -76,7 +77,8 @@ def out(w):
 
     def ref(o, f):
         L.N_NAMES[id(f)] = f.__name__, f
-        return w.call("ref", (o, f), {}, X, [TypeError])
+        w.__dict__.setdefault("made", []).append(f)
+        return w.call("ref", (o, (f, *f.__defaults__)), {}, lambda w: X(w, ret=lambda w: None if w.rng.random() < .3 else Self(w, {"__dict__": table, "dicts": lambda w: X(w, {"pop": meth(X, [KeyError])})})), [TypeError])
     thread = lambda w: Self(w, {"__dict__": table})
     new = {"id": fn("id", r_(5, 2 ** 47), []), "ref": ref, "current_thread": fn("current_thread", thread, [RuntimeError]), "RLock": fn("RLock", X, [MemoryError]), "_localimpl": fn("_localimpl", lambda w: X(w, {"create_dict": meth(X, BAD)}))} if w.op != "LO.patch" else {}
     impl = lambda w: X(w, {"get_dict": meth(X, [KeyError, KeyError, KeyError, RuntimeError, StopIteration]), "create_dict": meth(X, BAD), "localargs": lambda w: (tuple(some(w) for _ in range(w.rng.randrange(3))), known({k: some(w) for k in w.rng.sample(["a", "é"], w.rng.randrange(3))})), "locallock": Lock})
@@ -100,6 +102,12 @@ def gone(n, free):
     return f
 
 
+def later(o, first):
+    """create_dict(), and then one of the two functions that it gave to ref()"""
+    CREATE(o)
+    return C.LAST[0].__dict__["made"][0 if first else 1](None)
+
+
 def patch(o, a):
     with M._patch(o):
         return C.LAST[0].call("body", a, {}, X, [ValueError, AttributeError, StopIteration, KeyboardInterrupt])
@@ -112,6 +120,7 @@ add("LO.get", M._localimpl.get_dict, me)
 add("LO.gone", gone("local_deleted", "wrthread"), lambda w: X(w, ret=lambda w: None if w.rng.random() < .3 else Self(w, {"__dict__": table})), r_("k", "é"))
 add("LO.ended", gone("thread_deleted", "wrlocal"), lambda w: X(w, ret=lambda w: None if w.rng.random() < .3 else X(w, {"dicts": lambda w: X(w, {"pop": meth(X, [KeyError])})})), r_(5, 2 ** 47))
 add("LO.create", M._localimpl.create_dict, me, weight=2)
+add("LO.later", later, me, lambda w: w.rng.random() < .5, weight=2)
 add("LO.patch", patch, me, lambda w: tuple(some(w) for _ in range(w.rng.randrange(3))), weight=3)
 add("LO.new", lambda c, a, k: M.local.__new__(c, *a, **dict(k)), lambda w: Self(w, {"__init__": r_(lambda w: START, X)}), lambda w: tuple(some(w) for _ in range(w.rng.choice([0, 0, 1, 2]))), lambda w: tuple((k, some(w)) for k in w.rng.sample(["a", "é"], w.rng.choice([0, 0, 1]))), weight=2)
 add("LO.read", M.local.__getattribute__, me, name, weight=3)
