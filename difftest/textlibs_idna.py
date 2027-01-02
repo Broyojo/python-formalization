@@ -10,7 +10,7 @@ import stringprep as SP
 import unicodedata
 
 import common
-from textlibs_punycode import LONG, E, S, T, plain, result
+from textlibs_punycode import LONG, E, S, T, buffer, plain, result
 
 REAL = unicodedata.ucd_3_2_0
 TABLES = [n for n in dir(SP) if n.startswith(("in_table", "map_table"))]
@@ -155,7 +155,7 @@ def source(r, t, b):
         return r.choice([str, str, S])(t), ["str", T(t)]
     b = t.encode("utf-8", "replace") if b is None else b
     if q < .7:
-        return b, ["bytes", list(b)]
+        return buffer(r, b) if r.random() < .15 else (b, ["bytes", list(b)])
     if q < .8:
         return bytearray(b), ["bytearray", list(b)]
     if q < .88:

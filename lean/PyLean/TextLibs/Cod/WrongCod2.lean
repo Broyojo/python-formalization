@@ -13,6 +13,14 @@ theorem codShow_wrong5 : ¬Law (CodShow) (fun a => argM "_excepthook" (fun l => 
 theorem codShow_wrong6 : ¬Law (CodShow) (fun a => passL "SystemExit" (codShow a)) := refutedBy codShow_iff (cdS) (cdW [("excepthook", [oops "SystemExit"])] [("excepthook", .ok (mth "excepthook"))])
 theorem codShow_wrong7 : ¬Law (CodShow) (fun a => sk "__excepthook__" (codShow a)) := refutedBy codShow_iff (cdS) cdHook
 theorem codShow_wrong8 : ¬Law (CodShow) (fun a => argF "print" (fun _ => []) (codShow a)) := refutedBy codShow_iff (cdS) cdHook
+/-- e keeps its __context__. -/
+theorem codShow_wrong9 : ¬Law (CodShow) (fun a => argM "__excepthook__" (fun l => l.map fun v => match V.members v with | some [m, e, _, n] => if m = cls "exc.__traceback__" then V.list [m, e, cls "exc.__context__", n] else v | _ => v) (codShow a)) := refutedBy codShow_iff (cdS) cdHook2
+/-- The traceback of e is shown with the frame of this method. -/
+theorem codShow_wrong10 : ¬Law (CodShow) (fun a => argM "__excepthook__" (fun l => l.map fun v => match V.members v with | some [m, e, c, _] => if m = cls "exc.__traceback__" then V.list [m, e, c, .int 0] else v | _ => v) (codShow a)) := refutedBy codShow_iff (cdS) cdHook2
+/-- A source of None counts as an empty one. -/
+theorem codShow_wrong11 : ¬Law (CodShow) (fun a => codShow { a with source := if a.source = .none then st "" else a.source }) := refutedBy codShow_iff ({ cdS with source := .none }) cdW
+/-- Bytes are split like a text: at a \x0b. -/
+theorem codShow_wrong12 : ¬Law (CodShow) (fun a => codShow { a with source := match rawIn a.source with | some t => .str t | none => a.source }) := refutedBy codShow_iff ({ cdS with source := rawV "bytes" (cs "a\nb") }) cdW
 /-- The first line only -/
 theorem codFormat_wrong1 : ¬Law (CodFormat) (fun a => argM "write" (fun _ => [st "a"]) (codFormat a)) := refutedBy codFormat_iff (⟨me1, cls "E", .obj 32, .obj 33⟩) cdW
 theorem codFormat_wrong2 : ¬Law (CodFormat) (fun a => argF "traceback.format_exception" (·.take 2) (codFormat a)) := refutedBy codFormat_iff (⟨me1, cls "E", .obj 32, .obj 33⟩) cdW

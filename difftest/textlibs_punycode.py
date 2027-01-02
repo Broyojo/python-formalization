@@ -5,7 +5,9 @@
 Each function runs with random arguments; the decoder gets what the encoder writes, as it is or with a few changes, and bytes made at random. An exception is compared with its class and its attributes, or its text.
 """
 
+import array
 import encodings.punycode as P
+import mmap
 
 import common
 
@@ -64,8 +66,10 @@ def data(r, b):
     """What is given to the decoder, and its form in the case"""
     q = r.random()
     L = list(b)
-    if q < .5:
+    if q < .44:
         return b, ["bytes", L]
+    if q < .5:
+        return buffer(r, b)
     if q < .6:
         return bytearray(b), ["bytes", L]
     if q < .72:
@@ -77,6 +81,21 @@ def data(r, b):
         t = "".join(map(chr, b))
         return r.choice([str, S])(t), ["str", L]
     return odd(r)
+
+
+def buffer(r, b):
+    """An mmap, which cannot be empty, or an array of integers"""
+    if b and r.random() < .6:
+        m = mmap.mmap(-1, len(b))
+        m[:] = b
+        if r.random() < .1:
+            m.close()
+            return m, ["closed"]
+        return m, ["mmap", list(b)]
+    if r.random() < .7:
+        return array.array("B", b), ["array", list(b), len(b)]
+    b = b[:len(b) // 2 * 2]
+    return array.array("H", b), ["array", list(b), len(b) // 2]
 
 
 def odd(r):
@@ -93,6 +112,8 @@ def input_(r):
     if q < .8:
         t = text(r)
         return r.choice([str, str, S])(t), ["str", T(t)]
+    if q < .84:
+        return buffer(r, r.choice([b"", b"a", b"a-b", b"abc", b"ab\xff", b"\x80", b"\x7f"]))
     return data(r, r.choice([b"", b"", b"a", b"ab\xff"])) if q < .93 else odd(r)
 
 

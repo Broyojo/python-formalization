@@ -66,32 +66,44 @@ theorem codTrace_iff {o w s y} : CodTrace o w s y ↔ Gives (codTrace o) w s y :
   unfold CodTrace codTrace; exact step_iff (fun _ h => on_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => gives_pure
 /-- The characters behind which str.splitlines() begins a new line -/
 def codEnds : List Nat := [10, 11, 12, 13, 28, 29, 30, 133, 8232, 8233]
-/-- t.splitlines(), where c is the line so far -/
-def codLines : T → T → List T
+/-- t.splitlines(), where c is the line so far and ends are the characters that end one -/
+def codLines (ends : List Nat) : T → T → List T
   | c, [] => if c = [] then [] else [c]
-  | c, 13 :: 10 :: r => c :: codLines [] r
-  | c, x :: r => if x ∈ codEnds then c :: codLines [] r else codLines (c ++ [x]) r
+  | c, 13 :: 10 :: r => c :: codLines ends [] r
+  | c, x :: r => if x ∈ ends then c :: codLines ends [] r else codLines ends (c ++ [x]) r
+/-- bytes or a bytearray of the same class as v with other members -/
+def sameRaw (v : V) (t : T) : V := match v with | .dict (.cons m (.cons _ r)) => .dict (.cons m (.cons (.str t) r)) | v => v
+def noLinesX (v : V) : X := builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ cs "' object has no attribute 'splitlines'"))
+def codText : V → Option T | .str t => some t | _ => none
+/-- source.splitlines(): a text has ten ends of a line, and bytes two. -/
+def codSplit (v : V) : L (List V) := optL (codText v) (fun t => return (codLines codEnds [] t).map V.str)
+  (optL (rawIn v) (fun t => return (codLines [10, 13] [] t).map (sameRaw v)) (if isObj v = true then do let l ← me v "splitlines" [] []; optL (itemsU l) (fun m => return m) (fail badShape) else fail (noLinesX v)))
+def CodSplit (v : V) (w : World) (s : S) (y : R (List V)) : Prop := (∀ t, (codText v) = some t → y = (.ok ((codLines codEnds [] t).map V.str), s)) ∧ ((codText v) = none →
+  (∀ t, rawIn v = some t → y = (.ok ((codLines [10, 13] [] t).map (sameRaw v)), s)) ∧ (rawIn v = none → (isObj v = true → MethK v "splitlines" [] [] w s y fun l s => (∀ m, itemsU l = some m → y = (.ok m, s)) ∧ (itemsU l = none → y = (.error badShape, s))) ∧
+    (¬isObj v = true → y = (.error (builtinX "AttributeError" [] (cs "'" ++ (kindName v ++ cs "' object has no attribute 'splitlines'"))), s))))
+theorem codSplit_iff {v w s y} : CodSplit v w s y ↔ Gives (codSplit v) w s y := by
+  unfold CodSplit codSplit; refine optL_iff (fun _ => gives_pure) (optL_iff (fun _ => gives_pure) ?_); refine gives_if (step_iff (fun _ h => methK_iff' h) fun _ _ => ?_) gives_raise; exact optL_iff (fun _ => gives_pure) gives_raise
 structure CodShowBy where
   self : V
   typ : V
   value : V
   tb : V
-  source : T
+  source : V
 /-- `len(lines) >= value.lineno` -/
 def codLong (n : Nat) (l : V) : L Bool := do let b ← lift (geM (.int n) l); lift (truthM b) >>= fun b => return b
 def CodLong (n : Nat) (l : V) (w : World) (s : S) (y : R Bool) : Prop := GeM (.int n) l w s y fun b s => Truth b w s y fun b s => y = (.ok (b), s)
 theorem codLong_iff {n l w s y} : CodLong n l w s y ↔ Gives (codLong n l) w s y := by
   unfold CodLong codLong; exact step_iff (fun _ h => geM_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_pure
 /-- `value.text = lines[value.lineno - 1]`, where l is not empty -/
-def codLine (l : List T) (v : V) : L V := do let n ← rd v "lineno"; let i ← lift (subM n (.int 1)); optL (numOf i) (fun j => (do if -(l.length : Int) ≤ j ∧ j < l.length then do let _ ← sets v "text" (V.str (l[(if j < 0 then j + l.length else j).toNat]?.getD [])); return V.none else fail (builtinX "IndexError" ["LookupError"] (cs (if j < -9223372036854775808 ∨ 9223372036854775807 < j then "cannot fit 'int' into an index-sized integer" else "list index out of range"))))) (fail (typeX (cs "list indices must be integers or slices, not " ++ kindName i)))
-def CodLine (l : List T) (v : V) (w : World) (s : S) (y : R V) : Prop := ReadP v "lineno" w s y fun n s => SubAt n (.int 1) w s y fun i s => (∀ j, (numOf i) = some j → (-(l.length : Int) ≤ j ∧ j < l.length → Put v "text" (V.str (l[(if j < 0 then j + l.length else j).toNat]?.getD [])) w s y fun s => y = (.ok (V.none), s)) ∧ (¬(-(l.length : Int) ≤ j ∧ j < l.length) → y = (.error (builtinX "IndexError" ["LookupError"] (cs (if j < -9223372036854775808 ∨ 9223372036854775807 < j then "cannot fit 'int' into an index-sized integer" else "list index out of range"))), s))) ∧ ((numOf i) = none → y = (.error (typeX (cs "list indices must be integers or slices, not " ++ kindName i)), s))
+def codLine (l : List V) (v : V) : L V := do let n ← rd v "lineno"; let i ← lift (subM n (.int 1)); optL (numOf i) (fun j => (do if -(l.length : Int) ≤ j ∧ j < l.length then do let _ ← sets v "text" (l[(if j < 0 then j + l.length else j).toNat]?.getD .none); return V.none else fail (builtinX "IndexError" ["LookupError"] (cs (if j < -9223372036854775808 ∨ 9223372036854775807 < j then "cannot fit 'int' into an index-sized integer" else "list index out of range"))))) (fail (typeX (cs "list indices must be integers or slices, not " ++ kindName i)))
+def CodLine (l : List V) (v : V) (w : World) (s : S) (y : R V) : Prop := ReadP v "lineno" w s y fun n s => SubAt n (.int 1) w s y fun i s => (∀ j, (numOf i) = some j → (-(l.length : Int) ≤ j ∧ j < l.length → Put v "text" (l[(if j < 0 then j + l.length else j).toNat]?.getD .none) w s y fun s => y = (.ok (V.none), s)) ∧ (¬(-(l.length : Int) ≤ j ∧ j < l.length) → y = (.error (builtinX "IndexError" ["LookupError"] (cs (if j < -9223372036854775808 ∨ 9223372036854775807 < j then "cannot fit 'int' into an index-sized integer" else "list index out of range"))), s))) ∧ ((numOf i) = none → y = (.error (typeX (cs "list indices must be integers or slices, not " ++ kindName i)), s))
 theorem codLine_iff {l v w s y} : CodLine l v w s y ↔ Gives (codLine l v) w s y := by
   unfold CodLine codLine; exact step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => subAt_iff h) fun _ _ => optL_iff (fun _ => gives_if (step_iff (fun _ h => put_iff h) fun _ _ => gives_pure) (gives_raise)) (gives_raise)
 /-- :137-141, where v is the value with the new traceback -/
-def codFill (a : CodShowBy) (v : V) : L V := do if a.source ≠ [] ∧ a.typ = cls "SyntaxError" then do let t ← rd v "text"; let b ← lift (truthM t); if b = true then return V.none else do let n ← rd v "lineno"; if n = .none then return V.none else do let n ← rd v "lineno"; let b ← codLong (codLines [] a.source).length n; if b = true then do let _ ← codLine (codLines [] a.source) v; return V.none else return V.none else return V.none
-def CodFill (a : CodShowBy) (v : V) (w : World) (s : S) (y : R V) : Prop := (a.source ≠ [] ∧ a.typ = cls "SyntaxError" → ReadP v "text" w s y fun t s => Truth t w s y fun b s => (b = true → y = (.ok (V.none), s)) ∧ (¬b = true → ReadP v "lineno" w s y fun n s => (n = .none → y = (.ok (V.none), s)) ∧ (¬n = .none → ReadP v "lineno" w s y fun n s => Behind (CodLong (codLines [] a.source).length n w s) y fun b s => (b = true → Behind (CodLine (codLines [] a.source) v w s) y fun _ s => y = (.ok (V.none), s)) ∧ (¬b = true → y = (.ok (V.none), s))))) ∧ (¬(a.source ≠ [] ∧ a.typ = cls "SyntaxError") → y = (.ok (V.none), s))
+def codFill (a : CodShowBy) (v : V) : L V := do let l ← codSplit a.source; let b ← lift (truthM a.source); if b = true ∧ a.typ = cls "SyntaxError" then do let t ← rd v "text"; let b ← lift (truthM t); if b = true then return V.none else do let n ← rd v "lineno"; if n = .none then return V.none else do let n ← rd v "lineno"; let b ← codLong l.length n; if b = true then do let _ ← codLine l v; return V.none else return V.none else return V.none
+def CodFill (a : CodShowBy) (v : V) (w : World) (s : S) (y : R V) : Prop := Behind (CodSplit a.source w s) y fun l s => Truth a.source w s y fun b s => (b = true ∧ a.typ = cls "SyntaxError" → ReadP v "text" w s y fun t s => Truth t w s y fun b s => (b = true → y = (.ok (V.none), s)) ∧ (¬b = true → ReadP v "lineno" w s y fun n s => (n = .none → y = (.ok (V.none), s)) ∧ (¬n = .none → ReadP v "lineno" w s y fun n s => Behind (CodLong l.length n w s) y fun b s => (b = true → Behind (CodLine l v w s) y fun _ s => y = (.ok (V.none), s)) ∧ (¬b = true → y = (.ok (V.none), s))))) ∧ (¬(b = true ∧ a.typ = cls "SyntaxError") → y = (.ok (V.none), s))
 theorem codFill_iff {a v w s y} : CodFill a v w s y ↔ Gives (codFill a v) w s y := by
-  unfold CodFill codFill; exact gives_if (step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => readP_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => codLong_iff) fun _ _ => gives_if (behind_iff (fun _ => codLine_iff) fun _ _ => gives_pure) (gives_pure)))) (gives_pure)
+  unfold CodFill codFill; exact behind_iff (fun _ => codSplit_iff) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => truth_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => readP_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => codLong_iff) fun _ _ => gives_if (behind_iff (fun _ => codLine_iff) fun _ _ => gives_pure) (gives_pure)))) (gives_pure)
 /-- print(..., file=sys.stderr) -/
 def codPrint (t : List V) (h : Names) : L V := do let e ← rd codSys "stderr"; let _ ← fn "print" t ((cs "file", e) :: h); return V.none
 def CodPrint (t : List V) (h : Names) (w : World) (s : S) (y : R V) : Prop := ReadP codSys "stderr" w s y fun e s => On (w.ask "print" t s ((cs "file", e) :: h)) y fun _ s => y = (.ok (V.none), s)
@@ -99,9 +111,16 @@ theorem codPrint_iff {t h w s y} : CodPrint t h w s y ↔ Gives (codPrint t h) w
   unfold CodPrint codPrint; exact step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => on_iff h) fun _ _ => gives_pure
 /-- type(e) -/
 def codType (e : X) : V := .meth (e.mro.headD [])
-/-- What is done with the exception e of sys.excepthook() (:153-159); its last argument stands for e.__traceback__, from which the frame of this method was taken away: None when it has no other frame. -/
-def codOwn (a : CodShowBy) (v : V) (e : X) : L V := do let _ ← codPrint [st "Error in sys.excepthook:"] (handling e); let _ ← me codSys "__excepthook__" [codType e, excObj e, V.list [cls "exc.__traceback__", excObj e]] (handling e); let _ ← codPrint [] (handling e); let _ ← codPrint [st "Original exception was:"] (handling e); let _ ← me codSys "__excepthook__" [a.typ, v, a.tb] (handling e); return V.none
-def CodOwn (a : CodShowBy) (v : V) (e : X) (w : World) (s : S) (y : R V) : Prop := Behind (CodPrint [st "Error in sys.excepthook:"] (handling e) w s) y fun _ s => MethK codSys "__excepthook__" [codType e, excObj e, V.list [cls "exc.__traceback__", excObj e]] (handling e) w s y fun _ s => Behind (CodPrint [] (handling e) w s) y fun _ s => Behind (CodPrint [st "Original exception was:"] (handling e) w s) y fun _ s => MethK codSys "__excepthook__" [a.typ, v, a.tb] (handling e) w s y fun _ s => y = (.ok (V.none), s)
+/-- An exception object as far as the method changes it: what its __context__ is, and how many frames were taken away from the front of its traceback -/
+structure CodExc where
+  exc : X
+  context : V
+  cut : Nat
+/-- e.__traceback__ as an argument of sys.__excepthook__(type(e), e, e.__traceback__). The hook shows e with its __context__, so this stands here too, as it is when the hook is called; None stands for None. -/
+def CodExc.trace (c : CodExc) : V := V.list [cls "exc.__traceback__", excObj c.exc, c.context, .int c.cut]
+/-- What is done with the exception e of sys.excepthook() (:153-159) -/
+def codOwn (a : CodShowBy) (v : V) (e : X) : L V := do let c : CodExc := ⟨e, cls "exc.__context__", 0⟩; let c := { c with context := .none }; let c := { c with cut := c.cut + 1 }; let _ ← codPrint [st "Error in sys.excepthook:"] (handling e); let _ ← me codSys "__excepthook__" [codType c.exc, excObj c.exc, c.trace] (handling e); let _ ← codPrint [] (handling e); let _ ← codPrint [st "Original exception was:"] (handling e); let _ ← me codSys "__excepthook__" [a.typ, v, a.tb] (handling e); return V.none
+def CodOwn (a : CodShowBy) (v : V) (e : X) (w : World) (s : S) (y : R V) : Prop := Behind (CodPrint [st "Error in sys.excepthook:"] (handling e) w s) y fun _ s => MethK codSys "__excepthook__" [codType e, excObj e, V.list [cls "exc.__traceback__", excObj e, .none, .int 1]] (handling e) w s y fun _ s => Behind (CodPrint [] (handling e) w s) y fun _ s => Behind (CodPrint [st "Original exception was:"] (handling e) w s) y fun _ s => MethK codSys "__excepthook__" [a.typ, v, a.tb] (handling e) w s y fun _ s => y = (.ok (V.none), s)
 theorem codOwn_iff {a v e w s y} : CodOwn a v e w s y ↔ Gives (codOwn a v e) w s y := by
   unfold CodOwn codOwn; exact behind_iff (fun _ => codPrint_iff) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => behind_iff (fun _ => codPrint_iff) fun _ _ => behind_iff (fun _ => codPrint_iff) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure
 /-- :143-159 -/

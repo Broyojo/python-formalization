@@ -20,7 +20,7 @@ def kopCod (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "run", [o, c] => go (codRun (o, c))
   | "syntax", [o] => go (codSyntax ⟨o, x 0, match x 1 with | some v => [(cs "source", v)] | none => []⟩)
   | "trace", [o] => go (codTrace o)
-  | "show", [o, t, v, b, .str c] => go (codShow ⟨o, t, v, b, c⟩)
+  | "show", [o, t, v, b, c] => go (codShow ⟨o, t, v, b, c⟩)
   | "format", [o, t, v, b] => go (codFormat ⟨o, t, v, b⟩)
   | "write", [o, d] => go (codWrite (o, d))
   | "make", [o] => go (codMake ⟨o, x 0, x 1, x 2⟩)

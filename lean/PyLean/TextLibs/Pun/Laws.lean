@@ -409,6 +409,10 @@ def EncodeAt (i : In) (r : Res (List Nat)) : Prop := match i with
   | .view none => r = .error released
   | .view (some (_, 0)) => r = .ok []
   | .view (some (_, _ + 1)) => r = .error (.exc "TypeError" (cs "ord() expected string of length 1, but int found"))
+  | .mmap none => r = .error (.exc "ValueError" (cs "mmap closed or invalid"))
+  | .mmap (some b) => ((∀ c ∈ b, c < 128) → EncodesText b r) ∧ ((∃ c ∈ b, 128 ≤ c) → r = .error (.exc "TypeError" (cs "'<' not supported between instances of 'int' and 'bytes'")))
+  | .array _ 0 => r = .ok []
+  | .array _ (_ + 1) => r = .error (.exc "TypeError" (cs "ord() expected string of length 1, but int found"))
   | .other k => r = .error (.exc "TypeError" (cs "'" ++ cut 200 k ++ cs "' object is not iterable"))
 theorem punycodeEncode_law : Law EncodeAt punycodeEncode := fun i r => by
   unfold EncodeAt punycodeEncode; split
@@ -416,6 +420,13 @@ theorem punycodeEncode_law : Law EncodeAt punycodeEncode := fun i r => by
   · exact Iff.of_eq (congrArg _ nothing.symm)
   · exact Iff.rfl
   · exact Iff.rfl
+  · exact Iff.of_eq (congrArg _ nothing.symm)
+  · exact Iff.rfl
+  · exact Iff.rfl
+  · rename_i b; dsimp only; by_cases h : ∀ c ∈ b, c < 128
+    · rw [if_pos h, ← encodeT_law b r]; exact ⟨fun k => k.1 h, fun k => ⟨fun _ => k, fun ⟨c, m, g⟩ => by have := h c m; omega⟩⟩
+    · have g : ∃ c ∈ b, 128 ≤ c := by simpa using h
+      rw [if_neg h]; exact ⟨fun k => k.2 g, fun k => ⟨fun n => absurd n h, fun _ => k⟩⟩
   · exact Iff.of_eq (congrArg _ nothing.symm)
   · exact Iff.rfl
   · exact Iff.rfl
@@ -672,12 +683,25 @@ theorem toAscii_law : Law ToAsciiAt toAscii := fun t r => by
       rintro rfl; rw [List.nil_append] at f; have := g d (by rw [← f]; rfl); have := b d rfl; simp at *; omega
     have w := fun r (h : ToAsciiAt t r) => h.2 x y z (by rw [e, f, List.append_assoc]) (by simpa using a) n (by simpa using c) (fun c h => by have := g c h; simp at this; omega)
     rw [w _ h, w _ key]
-/-- a: text and errors, which is strict, replace or ignore. A text is encoded to ASCII, a memoryview is made bytes; what has no rfind() is an AttributeError. -/
+theorem rfind_lacks (b : List Nat) : rfind b = -1 ↔ 45 ∉ b := by
+  unfold rfind; cases h : b.reverse.idxOf? 45 with
+  | none => simpa using h
+  | some k =>
+    have m : 45 ∈ b := by
+      by_cases g : 45 ∈ b; exact g
+      have : b.reverse.idxOf? 45 = none := by simpa using g
+      rw [this] at h; cases h
+    have l : k < b.length := by simpa using (List.idxOf?_eq_some_iff.1 h).1
+    simp only [m, not_true_eq_false, iff_false]; omega
+/-- a: text and errors, which is strict, replace or ignore. A text is encoded to ASCII, a memoryview is made bytes; an mmap has an rfind() and slices that are bytes, but no upper(), which is asked of it when there is no '-' in it; what has no rfind() is an AttributeError. -/
 def DecodeAt (a : In × T) (r : Res T) : Prop := match a.1 with
   | .str t => ∃ x, ToAsciiAt t x ∧ match x with | .ok b => DecodeBytesAt (b, a.2) r | .error e => r = .error e
   | .bytes b => DecodeBytesAt (b, a.2) r
   | .view none => r = .error released
   | .view (some (b, _)) => DecodeBytesAt (b, a.2) r
+  | .mmap none => r = .error (.exc "ValueError" (cs "mmap closed or invalid"))
+  | .mmap (some b) => (45 ∉ b → r = .error (.exc "AttributeError" (cs "'mmap.mmap' object has no attribute 'upper'"))) ∧ (45 ∈ b → DecodeBytesAt (b, a.2) r)
+  | .array _ _ => r = .error (.exc "AttributeError" (cs "'array.array' object has no attribute 'rfind'"))
   | .other k => r = .error (.exc "AttributeError" (cs "'" ++ cut 100 k ++ cs "' object has no attribute 'rfind'"))
 theorem punycodeDecode_law : Law DecodeAt fun a => punycodeDecode a.1 a.2 := fun ⟨i, errors⟩ r => by
   cases i with
@@ -692,6 +716,13 @@ theorem punycodeDecode_law : Law DecodeAt fun a => punycodeDecode a.1 a.2 := fun
   | view v => cases v with
     | none => exact Iff.rfl
     | some v => exact decodeB_law (v.1, errors) r
+  | mmap v => cases v with
+    | none => exact Iff.rfl
+    | some b =>
+      unfold DecodeAt punycodeDecode; dsimp only; by_cases h : 45 ∈ b
+      · rw [if_neg (fun n => (rfind_lacks b).1 n h)]; exact ⟨fun k => (decodeB_law (b, errors) r).1 (k.2 h), fun k => ⟨fun n => absurd h n, fun _ => (decodeB_law (b, errors) r).2 k⟩⟩
+      · rw [if_pos ((rfind_lacks b).2 h)]; exact ⟨fun k => k.1 h, fun k => ⟨fun _ => k, fun n => absurd n h⟩⟩
+  | array b n => exact Iff.rfl
   | other k => exact Iff.rfl
 
 /-! ### The classes -/

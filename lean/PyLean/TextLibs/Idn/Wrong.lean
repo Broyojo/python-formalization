@@ -64,6 +64,10 @@ theorem encode_wrong4 : ¬∀ u, Law (EncodeAt u) (fun a => (encode u a.1 a.2).m
 theorem encode_wrong5 : ¬∀ u, Law (EncodeAt u) (fun a => onErr (moved id (· - 1)) (encode u a.1 a.2)) := wrongU (q := fun u a => onErr (moved id (· - 1)) (encode u a.1 a.2)) encode_law uI (.str (cs "a..b"), none) (by decide +kernel)
 /-- Bytes are taken. -/
 theorem encode_wrong6 : ¬∀ u, Law (EncodeAt u) (fun a => match a.1 with | .bytes _ b => encode u (.str b) a.2 | i => encode u i a.2) := wrongU (q := fun u a => match a.1 with | .bytes _ b => encode u (.str b) a.2 | i => encode u i a.2) encode_law uI (.bytes false [97], none) (by decide +kernel)
+/-- An mmap is no buffer. -/
+theorem decode_wrong6 : ¬∀ u, Law (DecodeAt u) (fun a => match a.1 with | .mmap _ => decode u (.other (cs "mmap.mmap") true) a.2 | i => decode u i a.2) := wrongU (q := fun u a => match a.1 with | .mmap _ => decode u (.other (cs "mmap.mmap") true) a.2 | i => decode u i a.2) decode_law uI (.mmap (some [97]), none) (by decide +kernel)
+/-- The number is the length of the array. -/
+theorem decode_wrong7 : ¬∀ u, Law (DecodeAt u) (fun a => match a.1 with | .array _ n => (decode u a.1 a.2).map fun p => (p.1, n) | i => decode u i a.2) := wrongU (q := fun u a => match a.1 with | .array _ n => (decode u a.1 a.2).map fun p => (p.1, n) | i => decode u i a.2) decode_law uI (.array [97, 98] 1, none) (by decide +kernel)
 /-- A text is taken. -/
 theorem decode_wrong1 : ¬∀ u, Law (DecodeAt u) (fun a => match a.1 with | .str t => decode u (.bytes false t) a.2 | i => decode u i a.2) := wrongU (q := fun u a => match a.1 with | .str t => decode u (.bytes false t) a.2 | i => decode u i a.2) decode_law uI (.str [97], none) (by decide +kernel)
 /-- The number is that of the characters. -/

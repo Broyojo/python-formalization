@@ -48,18 +48,28 @@ class Input(X):
             w.bad, w.calm = was
 
 
-class Bare:
-    """The traceback of e, which has no frame"""
-    def __init__(self, e):
-        self.e = e
+class Shown:
+    """The traceback of e as sys.__excepthook__() gets it: with e.__context__, and with 1 when it does not begin with the frame of the method"""
+    def __init__(self, e, tb):
+        names = []
+        while tb:
+            names.append(tb.tb_frame.f_code)
+            tb = tb.tb_next
+        self.val = [{"m": "exc.__traceback__"}, U.val(e), None if e.__context__ is None else {"m": "exc.__context__"}, {"i": 1 - names.count(K.InteractiveInterpreter._showtraceback.__code__) if names else 1}]
 
 
-T.VALUES[Bare] = lambda x: [{"m": "exc.__traceback__"}, U.val(x.e)]
+T.VALUES[Shown] = lambda x: x.val
 
 
 def own(old):
-    """A call of sys.__excepthook__: a traceback of e without frames is written down as that of e."""
-    return lambda self, *a, **k: old(self, *(*a[:2], Bare(a[1])) if len(a) == 3 and a[2] is None and isinstance(a[1], BaseException) else a, **k)
+    """A call of sys.excepthook or sys.__excepthook__"""
+    def call(self, *a, **k):
+        try:
+            return old(self, *(*a[:2], Shown(a[1], a[2])) if len(a) == 3 and isinstance(a[1], BaseException) else a, **k)
+        except BaseException as e:
+            e.__context__ = KeyError("handled before")
+            raise
+    return call
 
 
 X.__call__ = own(X.__call__)
@@ -84,6 +94,7 @@ for c in (System, Lines, Input, Me):
 title = most(r_("InteractiveConsole", "é", ""), r_(None, 5, X, (1,)))
 text = most(r_("x = 1", "if 1:", "a\nb", "é", ""), some)
 source = r_("x = 1", "a\nb\nc", "a\r\nb\rc\x0bd\x0ce\x1cf\x1dg\x1eh\x85i\u2028j\u2029k", "a\n", "", "\n", "\n\n", "é", "x\r", "one\ntwo\n\nfour")
+other = r_(None, None, b"1", b"a\nb\rc\x0bd\r\ne\x85", bytearray(b"x\ny\nz"), b"", 5, True, lambda w: X(w, {"splitlines": meth(lambda w: known([w.rng.choice(["a", "b", ""]) for _ in range(w.rng.randrange(5))]), [TypeError])}))
 number = most(r_(1, 1, 2, 3, 0, None), r_(-1, -5, 4, 11, 12, 13, True, 10 ** 30, lambda w: flt(w, 1.0), "a", (1,)))
 value = lambda w: X(w, {"with_traceback": meth(lambda w: X(w, {"text": most(r_(None, None, ""), some), "lineno": number}), [TypeError])})
 handled = lambda w: w.rng.choice([(w.rng.choice(KINDS), value(w), X(w, {"tb_next": r_(None, X)}))] * 9 + [(None, None, None)])
@@ -151,7 +162,7 @@ add("K.run", I.runcode, some, weight=2)
 add("K.syntax", syntax, weight=3, **opt(filename=name, source=text))
 add("K.trace", I.showtraceback, weight=2)
 typ = lambda w: w.rng.choice([*KINDS, None])
-add("K.show", I._showtraceback, typ, value, r_(None, X), source, weight=10)
+add("K.show", I._showtraceback, typ, value, r_(None, X), most(source, other), weight=10)
 add("K.format", I._excepthook, typ, value, r_(None, X), weight=2)
 add("K.write", I.write, text)
 add("K.make", make, weight=2, **opt(locals=none(some), filename=name, local_exit=r_(True, False, X)))

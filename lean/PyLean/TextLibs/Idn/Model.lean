@@ -154,11 +154,13 @@ def movedD (input : List Nat) (n : Nat) : Ex → Ex
 def strictOnly : Er → Res Unit
   | .str t => if t ≠ cs "strict" then .error (.exc "UnicodeError" (cs "Unsupported error handling: " ++ t)) else .ok ()
   | .other t => .error (.exc "UnicodeError" (cs "Unsupported error handling: " ++ t))
-/-- input of the codec: a text; bytes, or a bytearray; a memoryview with its bytes and its length, or none when it was released; an int; another object of a class with the name k, whose truth is b -/
+/-- input of the codec: a text; bytes, or a bytearray; a memoryview with its bytes and its length, or none when it was released; an mmap with its bytes, or none when it is closed; an array.array of integers with its bytes and its length; an int; another object of a class with the name k, whose truth is b -/
 inductive Src
   | str (t : T)
   | bytes (arr : Bool) (b : List Nat)
   | view (v : Option (List Nat × Nat))
+  | mmap (v : Option (List Nat))
+  | array (b : List Nat) (n : Nat)
   | int (bool : Bool) (n : Int)
   | other (k : T) (b : Bool)
   deriving DecidableEq, Repr
@@ -167,12 +169,17 @@ def Src.truth : Src → Res Bool
   | .bytes _ b => .ok (b ≠ [])
   | .view none => .error released
   | .view (some (_, n)) => .ok (n ≠ 0)
+  | .mmap none => .error Pun.closedMap
+  | .mmap (some b) => .ok (b ≠ [])
+  | .array _ n => .ok (n ≠ 0)
   | .int _ n => .ok (n ≠ 0)
   | .other _ b => .ok b
 def Src.kind : Src → T
   | .str _ => cs "str"
   | .bytes arr _ => Spr.bytesK arr
   | .view _ => cs "memoryview"
+  | .mmap _ => cs "mmap.mmap"
+  | .array _ _ => cs "array.array"
   | .int b _ => if b then cs "bool" else cs "int"
   | .other k _ => k
 /-- The label with the number i of labels[:-1] or of labels that p refuses, and its offset (:191-201): sum(len(l) for l in labels[:i]) + i -/
@@ -199,12 +206,15 @@ def encode (u : Ucd) (i : Src) (errors : Option Er) : Res (List Nat × Nat) := d
   match i with
   | .str t => encodeS u t
   | i => .error (.exc "AttributeError" (cs "'" ++ cut 100 i.kind ++ cs "' object has no attribute 'encode'"))
-/-- bytes(input) (Objects/bytesobject.c:2836-2940), for what is no bytes -/
+/-- bytes(input) (Objects/bytesobject.c:2872-2956 and PyBytes_FromObject(), :3124-3164), for what is no bytes -/
 def toB : Src → Res (List Nat)
   | .str _ => .error (typeE (cs "string argument without an encoding"))
   | .bytes _ b => .ok b
   | .view none => .error released
   | .view (some (b, _)) => .ok b
+  | .mmap none => .error Pun.closedMap
+  | .mmap (some b) => .ok b
+  | .array b _ => .ok b
   | .int _ n => if n < 0 then (if n < -Pun.maxN - 1 then .error (.exc "OverflowError" (cs "cannot fit 'int' into an index-sized integer")) else .error (.exc "ValueError" (cs "negative count"))) else .ok (List.replicate n.toNat 0)
   | .other k _ => .error (typeE (cs "cannot convert '" ++ cut 200 k ++ cs "' object to bytes"))
 /-- ".".join(l) -/

@@ -26,6 +26,9 @@ def unIn (j : Json) : Except String In := do
   | "bytes" => return .bytes (← unT (a.getD 1 .null))
   | "view" => return .view (some (← unT (a.getD 1 .null), ← (a.getD 2 .null).getNat?))
   | "released" => return .view none
+  | "mmap" => return .mmap (some (← unT (a.getD 1 .null)))
+  | "closed" => return .mmap none
+  | "array" => return .array (← unT (a.getD 1 .null)) (← (a.getD 2 .null).getNat?)
   | _ => return .other (← unT (a.getD 1 .null))
 def unEr (j : Json) : Except String (Option Er) := do
   let a ← j.getArr?

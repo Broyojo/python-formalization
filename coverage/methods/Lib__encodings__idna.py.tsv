@@ -2,8 +2,8 @@ file	line	endline	name	signature	status	entry	note
 Lib/encodings/idna.py	14	64	nameprep	nameprep(label)	modelled	idna-nameprep	
 Lib/encodings/idna.py	66	115	ToASCII	ToASCII(label)	modelled	idna-to-ascii	
 Lib/encodings/idna.py	117	174	ToUnicode	ToUnicode(label)	modelled	idna-to-unicode	
-Lib/encodings/idna.py	179	230	Codec.encode	encode(self, input, errors='strict')	modelled	idna-codec-encode	
-Lib/encodings/idna.py	232	271	Codec.decode	decode(self, input, errors='strict')	todo		withdrawn: The frame leaves out every iterable object but the named ones, so an array and an mmap, which Doc/library/codecs.rst:579-581 names as input: decode(mmap of b'xn--tda.a') gives ('ü.a', 9) like a memoryview, and the entry does not say so.; entries were idna-codec-decode
+Lib/encodings/idna.py	179	230	Codec.encode	encode(self, input, errors='strict')	todo	idna-codec-encode	awaiting re-review: an mmap and an array are inputs of the law now
+Lib/encodings/idna.py	232	271	Codec.decode	decode(self, input, errors='strict')	todo	idna-codec-decode	awaiting re-review: an mmap and an array are inputs of the law now
 Lib/encodings/idna.py	274	315	IncrementalEncoder._buffer_encode	_buffer_encode(self, input, errors, final)	modelled	idna-buffer	
 Lib/encodings/idna.py	318	369	IncrementalDecoder._buffer_decode	_buffer_decode(self, input, errors, final)	modelled	idna-buffer	
 Lib/encodings/idna.py	379	388	getregentry	getregentry()	modelled	idna-entry	

@@ -99,15 +99,20 @@ def width (c : Nat) : Nat := if c < 0x80 then 1 else if c < 0x800 then 2 else if
 def cut : Nat → T → T
   | _, [] => []
   | n, c :: l => if width c ≤ n then c :: cut (n - width c) l else []
-/-- What a caller gives as input: a text; bytes, a bytearray; a memoryview with its bytes and its length, or none when it was released; an object of another class with the name k, that cannot be iterated and has no rfind() -/
+/-- What a caller gives as input: a text; bytes, a bytearray; a memoryview with its bytes and its length, or none when it was released; an mmap with its bytes, or none when it is closed; an array.array of integers with its bytes and its length; an object of another class with the name k, that cannot be iterated and has no rfind() -/
 inductive In
   | str (t : T)
   | bytes (b : List Nat)
   | view (v : Option (List Nat × Nat))
+  | mmap (v : Option (List Nat))
+  | array (b : List Nat) (n : Nat)
   | other (k : T)
   deriving DecidableEq, Repr
 def typeE (m : T) : Ex := .exc "TypeError" m
 def released : Ex := .exc "ValueError" (cs "operation forbidden on released memoryview object")
+def closedMap : Ex := .exc "ValueError" (cs "mmap closed or invalid")
+def noUpper : Ex := .exc "AttributeError" (cs "'mmap.mmap' object has no attribute 'upper'")
+def noRfind (k : T) : Ex := .exc "AttributeError" (cs "'" ++ cut 100 k ++ cs "' object has no attribute 'rfind'")
 /-- punycode_encode() of a text (:117-123) -/
 def encodeT (t : T) : Res (List Nat) := do
   let (b, e) := segregate t
@@ -115,7 +120,7 @@ def encodeT (t : T) : Res (List Nat) := do
   let e ← generateIntegers b.length ds
   if b = [] then return e else return b ++ [45] ++ e
 def ordE : Ex := typeE (cs "ord() expected string of length 1, but int found")
-/-- punycode_encode(): `for c in str` and ord(c) fail for what is no text (:14-15), and nothing fails when there is no member. -/
+/-- punycode_encode(): `for c in str` and ord(c) fail for what is no text (:14-15), and nothing fails when there is no member. An mmap is iterated as bytes of length 1, for which ord() is right, but its members by number are ints, which selective_find() compares with them (:42-45). -/
 def punycodeEncode : In → Res (List Nat)
   | .str t => encodeT t
   | .bytes [] => encodeT []
@@ -123,12 +128,18 @@ def punycodeEncode : In → Res (List Nat)
   | .view none => .error released
   | .view (some (_, 0)) => encodeT []
   | .view (some _) => .error ordE
+  | .mmap none => .error closedMap
+  | .mmap (some b) => if ∀ c ∈ b, c < 128 then encodeT b else .error (typeE (cs "'<' not supported between instances of 'int' and 'bytes'"))
+  | .array _ 0 => encodeT []
+  | .array _ _ => .error ordE
   | .other k => .error (typeE (cs "'" ++ cut 200 k ++ cs "' object is not iterable"))
 /-- len(input); an input without one does not get here. -/
 def In.len : In → Nat
   | .str t => t.length
   | .bytes b => b.length
   | .view (some (_, n)) => n
+  | .mmap (some b) => b.length
+  | .array _ n => n
   | _ => 0
 /-- Codec.encode() (:216-218) -/
 def codecEncode (i : In) : Res (List Nat × Nat) := do let r ← punycodeEncode i; return (r, i.len)
@@ -198,7 +209,10 @@ def punycodeDecode (i : In) (errors : T) : Res T := match i with
   | .bytes b => decodeB b errors
   | .view none => .error released
   | .view (some (b, _)) => decodeB b errors
-  | .other k => .error (.exc "AttributeError" (cs "'" ++ cut 100 k ++ cs "' object has no attribute 'rfind'"))
+  | .mmap none => .error closedMap
+  | .mmap (some b) => if rfind b = -1 then .error noUpper else decodeB b errors
+  | .array _ _ => .error (noRfind (cs "array.array"))
+  | .other k => .error (noRfind k)
 /-- errors: a text, or another object, whose format() is t -/
 inductive Er
   | str (t : T)

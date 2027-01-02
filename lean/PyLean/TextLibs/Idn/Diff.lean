@@ -34,6 +34,9 @@ def unSrc (j : Json) : Except String Src := do
   | "bytearray" => return .bytes true (← unT x)
   | "view" => return .view (some (← unT x, ← y.getNat?))
   | "released" => return .view none
+  | "mmap" => return .mmap (some (← unT x))
+  | "closed" => return .mmap none
+  | "array" => return .array (← unT x) (← y.getNat?)
   | "int" => return .int (← y.getBool?) (← unI x)
   | _ => return .other (← unT x) (← y.getBool?)
 def unLab (j : Json) : Except String Lab := do match ← unSrc j with | .str t => return .str t | .bytes _ b => return .bytes b | _ => throw "label"

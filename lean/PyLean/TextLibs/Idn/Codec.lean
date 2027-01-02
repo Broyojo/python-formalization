@@ -253,6 +253,9 @@ def BytesOfAt (i : Src) (q : Res (List Nat)) : Prop := match i with
   | .bytes _ b => q = .ok b
   | .view (some (b, _)) => q = .ok b
   | .view none => q = .error (.exc "ValueError" (cs "operation forbidden on released memoryview object"))
+  | .mmap (some b) => q = .ok b
+  | .mmap none => q = .error (.exc "ValueError" (cs "mmap closed or invalid"))
+  | .array b _ => q = .ok b
   | .str _ => q = .error (.exc "TypeError" (cs "string argument without an encoding"))
   | .int _ n => (0 ≤ n → q = .ok (List.replicate n.toNat 0)) ∧ (n < 0 ∧ -9223372036854775808 ≤ n → q = .error (.exc "ValueError" (cs "negative count"))) ∧
       (n < -9223372036854775808 → q = .error (.exc "OverflowError" (cs "cannot fit 'int' into an index-sized integer")))
@@ -260,6 +263,7 @@ def BytesOfAt (i : Src) (q : Res (List Nat)) : Prop := match i with
 theorem bytesOf_iff {i : Src} {q : Res (List Nat)} : BytesOfAt i q ↔ q = toB i := by
   unfold BytesOfAt toB; cases i with
   | view v => cases v <;> exact Iff.rfl
+  | mmap v => cases v <;> exact Iff.rfl
   | int b n =>
     simp only [Pun.maxN]; split <;> rename_i h
     · by_cases g : n < -9223372036854775807 - 1 <;> simp only [g, ite_true, ite_false]

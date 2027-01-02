@@ -42,5 +42,5 @@ theorem codShow_wrong1 : ¬Law (CodShow) (fun a => ns "last_exc" (codShow a)) :=
 theorem codShow_wrong2 : ¬Law (CodShow) (fun a => ns "text" (codShow a)) := refutedBy codShow_iff (cdS) cdW
 /-- The line before it -/
 theorem codShow_wrong3 : ¬Law (CodShow) (fun a => setTo "text" (st "a") (codShow a)) := refutedBy codShow_iff (cdS) cdW
-theorem codShow_wrong4 : ¬Law (CodShow) (fun a => codShow { a with source := [] }) := refutedBy codShow_iff (cdS) cdW
+theorem codShow_wrong4 : ¬Law (CodShow) (fun a => codShow { a with source := st "" }) := refutedBy codShow_iff (cdS) cdW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

@@ -7,12 +7,12 @@ Lib/encodings/punycode.py	70	75	T	T(j, bias)	modelled	punycode-numbers
 Lib/encodings/punycode.py	78	89	generate_generalized_integer	generate_generalized_integer(N, bias)	modelled	punycode-numbers	
 Lib/encodings/punycode.py	91	103	adapt	adapt(delta, first, numchars)	modelled	punycode-numbers	
 Lib/encodings/punycode.py	106	115	generate_integers	generate_integers(baselen, deltas)	modelled	punycode-numbers	
-Lib/encodings/punycode.py	117	123	punycode_encode	punycode_encode(text)	modelled	punycode-encode	
+Lib/encodings/punycode.py	117	123	punycode_encode	punycode_encode(text)	todo	punycode-encode	awaiting re-review: an mmap and an array are inputs of the law now
 Lib/encodings/punycode.py	127	155	decode_generalized_number	decode_generalized_number(extended, extpos, bias, errors)	modelled	punycode-read	
 Lib/encodings/punycode.py	158	186	insertion_sort	insertion_sort(base, extended, errors)	modelled	punycode-read	
-Lib/encodings/punycode.py	188	210	punycode_decode	punycode_decode(text, errors)	modelled	punycode-decode	
-Lib/encodings/punycode.py	216	218	Codec.encode	encode(self, input, errors='strict')	modelled	punycode-encode	
-Lib/encodings/punycode.py	220	224	Codec.decode	decode(self, input, errors='strict')	todo		withdrawn: The frame puts an mmap outside, but Doc/library/codecs.rst:579-581 names memory mapped files as input of Codec.decode(): an mmap of b'bcher-kva' gives ('bücher', 9), and one of b'tda' is an AttributeError for 'upper'; neither is in the law.; entries were punycode-decode
-Lib/encodings/punycode.py	227	228	IncrementalEncoder.encode	encode(self, input, final=False)	modelled	punycode-encode	
-Lib/encodings/punycode.py	231	234	IncrementalDecoder.decode	decode(self, input, final=False)	modelled	punycode-decode	
+Lib/encodings/punycode.py	188	210	punycode_decode	punycode_decode(text, errors)	todo	punycode-decode	awaiting re-review: an mmap and an array are inputs of the law now
+Lib/encodings/punycode.py	216	218	Codec.encode	encode(self, input, errors='strict')	todo	punycode-encode	awaiting re-review: an mmap and an array are inputs of the law now
+Lib/encodings/punycode.py	220	224	Codec.decode	decode(self, input, errors='strict')	todo	punycode-decode	awaiting re-review: an mmap and an array are inputs of the law now
+Lib/encodings/punycode.py	227	228	IncrementalEncoder.encode	encode(self, input, final=False)	todo	punycode-encode	awaiting re-review: an mmap and an array are inputs of the law now
+Lib/encodings/punycode.py	231	234	IncrementalDecoder.decode	decode(self, input, final=False)	todo	punycode-decode	awaiting re-review: an mmap and an array are inputs of the law now
 Lib/encodings/punycode.py	244	253	getregentry	getregentry()	modelled	punycode-entry	
