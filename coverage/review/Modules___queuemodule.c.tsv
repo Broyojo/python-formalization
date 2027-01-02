@@ -1,0 +1,24 @@
+file	line	name	verdict	mirror	property	settled	reason
+Modules/_queuemodule.c	21	simplequeue_get_state	FAITHFUL	yes	yes	yes	The body is the one call, and the law fixes the module that is handed on.
+Modules/_queuemodule.c	50	RingBuf_Init	FAITHFUL	yes	yes	yes	Capacity 8, fields, -1 with MemoryError and the zeroed fields without memory are all fixed.
+Modules/_queuemodule.c	66	RingBuf_At	FAITHFUL	yes	yes	yes	Item i from the oldest, around the end, for 0 <= i < num as the assertion asks.
+Modules/_queuemodule.c	73	RingBuf_Fini	FAITHFUL	yes	yes	yes	Emptied before the references are dropped oldest first, array freed last; late puts from __del__ stay.
+Modules/_queuemodule.c	95	resize_ringbuf	FAITHFUL	yes	yes	yes	Both copied parts, max(8, n), same size, no memory and the put_idx of an exact fit are fixed as in the body.
+Modules/_queuemodule.c	136	RingBuf_Get	FAITHFUL	yes	yes	yes	Oldest item, shrinking below cap // 4 to max(8, cap / 2), and a failed shrink without exception are fixed.
+Modules/_queuemodule.c	159	RingBuf_Put	FAITHFUL	yes	yes	yes	Item at the end, doubling when full, 8 places when there is no array, and nothing changed without memory.
+Modules/_queuemodule.c	177	RingBuf_Len	FAITHFUL	yes	yes	yes	Number of items as a list length, not a field restated.
+Modules/_queuemodule.c	183	RingBuf_IsEmpty	FAITHFUL	yes	yes	yes	True exactly for no items, also for a full ring whose indices are equal.
+Modules/_queuemodule.c	209	simplequeue_clear	FAITHFUL	yes	yes	yes	RingBuf_Fini() and 0, with the state at each drop.
+Modules/_queuemodule.c	217	simplequeue_dealloc	FAITHFUL	yes	yes	yes	Order untrack, items, weak references read after the drops, tp_free, type reference is fixed.
+Modules/_queuemodule.c	249	simplequeue_new_impl	FAITHFUL	yes	yes	yes	tp_alloc(type, 0), NULL passed on, object dropped after a failed RingBuf_Init().
+Modules/_queuemodule.c	273	maybe_handoff_item	FAITHFUL	yes	yes	yes	Flag, handed_off and the store into the waiter are fixed for every argument.
+Modules/_queuemodule.c	302	_queue_SimpleQueue_put_impl	FAITHFUL	yes	yes	yes	Flag, unpark, hand-over or buffer, MemoryError; block and timeout not looked at; composed law over sequences and threads uses the mirrored function.
+Modules/_queuemodule.c	338	_queue_SimpleQueue_put_nowait_impl	FAITHFUL	yes	yes	yes	Same law as put(), for each state of the flag and the buffer.
+Modules/_queuemodule.c	345	empty_error	FAITHFUL	yes	yes	yes	NULL and the Empty of the module of cls, without arguments.
+Modules/_queuemodule.c	377	_queue_SimpleQueue_get_impl	FAITHFUL	yes	yes	yes	Conversion, negative check, deadline, each answer of the parking lot, signals and the same deadline in each round are fixed.
+Modules/_queuemodule.c	467	_queue_SimpleQueue_get_nowait_impl	FAITHFUL	yes	yes	yes	get with block 0: oldest item or Empty at once.
+Modules/_queuemodule.c	482	_queue_SimpleQueue_empty_impl	FAITHFUL	yes	yes	yes	1 exactly for an empty list of items.
+Modules/_queuemodule.c	496	_queue_SimpleQueue_qsize_impl	FAITHFUL	yes	yes	yes	Length of the list of items.
+Modules/_queuemodule.c	510	_queue_SimpleQueue___sizeof___impl	FAITHFUL	yes	yes	yes	72 + 8 * capacity, checked against the struct and the interpreter.
+Modules/_queuemodule.c	590	queuemodule_exec	FAITHFUL	yes	yes	yes	Each step with its arguments, the state written before the NULL check, and each failure as -1.
+Modules/_queuemodule.c	639	PyInit__queue	FAITHFUL	yes	yes	yes	Body is the one call; its answer and state are fixed.

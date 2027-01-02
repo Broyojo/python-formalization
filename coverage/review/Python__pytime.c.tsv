@@ -10,7 +10,7 @@ Python/pytime.c	142	pytime_mul_check_overflow	FAITHFUL	yes	yes	yes	true exactly 
 Python/pytime.c	156	pytime_mul	FAITHFUL	yes	yes	yes	clamped exact product by sign, and the code
 Python/pytime.c	172	_PyTime_Mul	FAITHFUL	yes	yes	yes	clamped exact product
 Python/pytime.c	180	_PyTimeFraction_Mul	FAITHFUL	yes	yes	yes	exact quotient to 0 and clamped, and the exact value also where the product of the rest is clamped before the division
-Python/pytime.c	205	_PyLong_AsTime_t	HOLLOW	yes	no	yes	false English: the entry says for all its functions that an object without __index__() is converted by PyFloat_AsDouble(); this function never asks and calls PyLong_AsLongLong(), so 1.5 is a TypeError (os.utime(f, ns=(1.5, 2)) on 3.15.2); the Lean law is right
+Python/pytime.c	205	_PyLong_AsTime_t	FAITHFUL	yes	yes	yes	Mended: the English now says that no type is asked and a float is the TypeError, as run with os.utime().
 Python/pytime.c	225	_PyLong_FromTime_t	FAITHFUL	yes	yes	yes	the same number to PyLong_FromLongLong(), its answer and NULL
 Python/pytime.c	240	_PyTime_AsTime_t	FAITHFUL	yes	yes	yes	0 and the same number with a 64-bit time_t; the branches for a smaller one are named
 Python/pytime.c	369	pytime_round_half_even	FAITHFUL	yes	yes	yes	exact value by rational arithmetic for every finite double, infinities stay, NaN; C round() and half-down fail
@@ -45,19 +45,19 @@ Python/pytime.c	904	_PyTime_AsTimevalTime_t	FAITHFUL	yes	yes	yes	both outputs, c
 Python/pytime.c	923	pytime_as_timespec	FAITHFUL	yes	yes	yes	exact floor and rest by 10**9
 Python/pytime.c	942	_PyTime_AsTimespec_clamp	FAITHFUL	yes	yes	yes	the same fields and no exception
 Python/pytime.c	948	_PyTime_AsTimespec	FAITHFUL	yes	yes	yes	the same, checked on 3.15.2 at MIN and MAX
-Python/pytime.c	957	py_get_system_clock	HOLLOW	yes	no	yes	the class that PyErr_SetFromErrno() gets is not in the law: World.fromErrno takes the state only, so a function that calls PyErr_SetFromErrno(PyExc_ValueError) when clock_gettime() fails passes; the English says OSError
-Python/pytime.c	1063	PyTime_Time	FAITHFUL	yes	yes	yes	clock 0 with raise_exc, *result 0 after each failure, the overflow too
-Python/pytime.c	1074	PyTime_TimeRaw	FAITHFUL	yes	yes	yes	clock 0 without raise_exc, clamped time with 0, *result 0 when the clock fails, no exception
-Python/pytime.c	1085	_PyTime_TimeWithInfo	FAITHFUL	yes	yes	yes	clock 0 with raise_exc, info or NULL; 1e-9 when clock_getres() fails
+Python/pytime.c	957	py_get_system_clock	FAITHFUL	yes	yes	yes	Mended: PyErr_SetFromErrno() is told its class and ValueError is refuted.
+Python/pytime.c	1063	PyTime_Time	FAITHFUL	yes	yes	yes	Still faithful after the change of its law, which now names OSError as the class of PyErr_SetFromErrno().
+Python/pytime.c	1074	PyTime_TimeRaw	FAITHFUL	yes	yes	yes	Still faithful after the change of its law: without raise_exc no exception is set, *result is 0 after a failure.
+Python/pytime.c	1085	_PyTime_TimeWithInfo	FAITHFUL	yes	yes	yes	Still faithful after the change of its law, which now names OSError as the class of PyErr_SetFromErrno().
 Python/pytime.c	1178	_PyTime_Init	FAITHFUL	yes	yes	yes	constant body on Linux: PyStatus_Ok() and the state as it is
-Python/pytime.c	1191	py_get_monotonic_clock	HOLLOW	yes	no	yes	the class that PyErr_SetFromErrno() gets is not in the law, in both of its calls: one with PyExc_ValueError for a failing clock_gettime() or clock_getres() passes; the English says OSError
-Python/pytime.c	1277	PyTime_Monotonic	FAITHFUL	yes	yes	yes	clock 1 with raise_exc, *result 0 after each failure
-Python/pytime.c	1288	PyTime_MonotonicRaw	FAITHFUL	yes	yes	yes	clock 1 without raise_exc, clamped time with 0, *result 0 when the clock fails
-Python/pytime.c	1299	_PyTime_MonotonicWithInfo	FAITHFUL	yes	yes	yes	clock 1 with raise_exc; a failing clock_getres() is -1 with the time and three fields written
-Python/pytime.c	1306	_PyTime_PerfCounterWithInfo	FAITHFUL	yes	yes	yes	the exact result of the monotonic clock with info
-Python/pytime.c	1313	PyTime_PerfCounter	FAITHFUL	yes	yes	yes	the exact result of PyTime_Monotonic()
-Python/pytime.c	1320	PyTime_PerfCounterRaw	FAITHFUL	yes	yes	yes	the exact result of PyTime_MonotonicRaw()
-Python/pytime.c	1327	_PyTime_localtime	HOLLOW	yes	no	yes	the class that PyErr_SetFromErrno() gets is not in the law: a function with PyExc_ValueError for localtime_r() giving NULL passes; errno 0 before, EINVAL after and -1 are right
-Python/pytime.c	1370	_PyTime_gmtime	HOLLOW	yes	no	yes	the class that PyErr_SetFromErrno() gets is not in the law: a function with PyExc_ValueError for gmtime_r() giving NULL passes; the old errno, EINVAL and -1 are right
+Python/pytime.c	1191	py_get_monotonic_clock	FAITHFUL	yes	yes	yes	Mended: the class OSError is fixed for clock_gettime() and for clock_getres(), each with a wrong function refuted.
+Python/pytime.c	1277	PyTime_Monotonic	FAITHFUL	yes	yes	yes	Still faithful after the change of its law, which now names OSError as the class of PyErr_SetFromErrno().
+Python/pytime.c	1288	PyTime_MonotonicRaw	FAITHFUL	yes	yes	yes	Still faithful after the change of its law: without raise_exc no exception is set, *result is 0 after a failure.
+Python/pytime.c	1299	_PyTime_MonotonicWithInfo	FAITHFUL	yes	yes	yes	Still faithful after the change of its law, which now names OSError as the class of PyErr_SetFromErrno().
+Python/pytime.c	1306	_PyTime_PerfCounterWithInfo	FAITHFUL	yes	yes	yes	Still faithful after the change of its law, which now names OSError as the class of PyErr_SetFromErrno().
+Python/pytime.c	1313	PyTime_PerfCounter	FAITHFUL	yes	yes	yes	Still faithful after the change of its law, which now names OSError as the class of PyErr_SetFromErrno().
+Python/pytime.c	1320	PyTime_PerfCounterRaw	FAITHFUL	yes	yes	yes	Still faithful after the change of its law: without raise_exc no exception is set, *result is 0 after a failure.
+Python/pytime.c	1327	_PyTime_localtime	FAITHFUL	yes	yes	yes	Mended: OSError is in the law, errno is made 0 first and EINVAL replaces 0.
+Python/pytime.c	1370	_PyTime_gmtime	FAITHFUL	yes	yes	yes	Mended: OSError is in the law, an old errno is kept and EINVAL replaces 0.
 Python/pytime.c	1402	_PyDeadline_Init	FAITHFUL	yes	yes	yes	clamped sum with the time, 0 when there is no clock, no exception
 Python/pytime.c	1412	_PyDeadline_Get	FAITHFUL	yes	yes	yes	exact difference; the one that C leaves undefined is named and gives none

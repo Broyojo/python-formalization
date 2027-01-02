@@ -1,91 +1,91 @@
 file	line	endline	name	signature	status	entry	note
-Modules/_threadmodule.c	57	62	get_thread_state	get_thread_state(PyObject *module)	todo	thread-module-functions	awaiting re-review
-Modules/_threadmodule.c	65	73	get_thread_state_by_cls	get_thread_state_by_cls(PyTypeObject *cls)	todo	thread-module-functions	awaiting re-review
-Modules/_threadmodule.c	156	162	get_thread_handle_state	get_thread_handle_state(ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	165	170	set_thread_handle_state	set_thread_handle_state(ThreadHandle *handle, ThreadHandleState state)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	173	179	ThreadHandle_ident	ThreadHandle_ident(ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	182	191	ThreadHandle_get_os_handle	ThreadHandle_get_os_handle(ThreadHandle *handle, PyThread_handle_t *os_handle)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	194	199	add_to_shutdown_handles	add_to_shutdown_handles(thread_module_state *state, ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	202	210	clear_shutdown_handles	clear_shutdown_handles(thread_module_state *state)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	213	220	remove_from_shutdown_handles	remove_from_shutdown_handles(ThreadHandle *handle)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	223	245	ThreadHandle_new	ThreadHandle_new(void)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	248	251	ThreadHandle_incref	ThreadHandle_incref(ThreadHandle *self)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	254	265	detach_thread	detach_thread(ThreadHandle *self)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	271	295	ThreadHandle_decref	ThreadHandle_decref(ThreadHandle *self)	todo	thread-handle-fields	awaiting re-review
-Modules/_threadmodule.c	298	329	_PyThread_AfterFork	_PyThread_AfterFork(struct _pythread_runtime_state *state)	todo	thread-handle-fields	awaiting re-review
+Modules/_threadmodule.c	57	62	get_thread_state	get_thread_state(PyObject *module)	modelled	thread-module-functions	
+Modules/_threadmodule.c	65	73	get_thread_state_by_cls	get_thread_state_by_cls(PyTypeObject *cls)	modelled	thread-module-functions	
+Modules/_threadmodule.c	156	162	get_thread_handle_state	get_thread_handle_state(ThreadHandle *handle)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	165	170	set_thread_handle_state	set_thread_handle_state(ThreadHandle *handle, ThreadHandleState state)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	173	179	ThreadHandle_ident	ThreadHandle_ident(ThreadHandle *handle)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	182	191	ThreadHandle_get_os_handle	ThreadHandle_get_os_handle(ThreadHandle *handle, PyThread_handle_t *os_handle)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	194	199	add_to_shutdown_handles	add_to_shutdown_handles(thread_module_state *state, ThreadHandle *handle)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	202	210	clear_shutdown_handles	clear_shutdown_handles(thread_module_state *state)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	213	220	remove_from_shutdown_handles	remove_from_shutdown_handles(ThreadHandle *handle)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	223	245	ThreadHandle_new	ThreadHandle_new(void)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	248	251	ThreadHandle_incref	ThreadHandle_incref(ThreadHandle *self)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	254	265	detach_thread	detach_thread(ThreadHandle *self)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	271	295	ThreadHandle_decref	ThreadHandle_decref(ThreadHandle *self)	modelled	thread-handle-fields	
+Modules/_threadmodule.c	298	329	_PyThread_AfterFork	_PyThread_AfterFork(struct _pythread_runtime_state *state)	modelled	thread-handle-fields	
 Modules/_threadmodule.c	344	353	thread_bootstate_free	thread_bootstate_free(struct bootstate *boot, int decref)	todo		
 Modules/_threadmodule.c	356	419	thread_run	thread_run(void *boot_raw)	todo		
 Modules/_threadmodule.c	422	429	force_done	force_done(void *arg)	todo		
 Modules/_threadmodule.c	432	500	ThreadHandle_start	ThreadHandle_start(ThreadHandle *self, PyObject *func, PyObject *args, PyObject *kwargs, int daemon)	todo		changed-in-3.15:
-Modules/_threadmodule.c	503	520	join_thread	join_thread(void *arg)	todo	thread-handle-join	awaiting re-review
-Modules/_threadmodule.c	523	531	check_started	check_started(ThreadHandle *self)	todo	thread-handle-join	awaiting re-review
-Modules/_threadmodule.c	534	594	ThreadHandle_join	ThreadHandle_join(ThreadHandle *self, PyTime_t timeout_ns)	todo	thread-handle-join	awaiting re-review
-Modules/_threadmodule.c	597	608	set_done	set_done(void *arg)	todo	thread-handle-join	awaiting re-review
-Modules/_threadmodule.c	611	623	ThreadHandle_set_done	ThreadHandle_set_done(ThreadHandle *self)	todo	thread-handle-join	awaiting re-review
-Modules/_threadmodule.c	635	652	PyThreadHandleObject_new	PyThreadHandleObject_new(PyTypeObject *type)	todo	thread-handle-object	awaiting re-review
-Modules/_threadmodule.c	655	658	PyThreadHandleObject_tp_new	PyThreadHandleObject_tp_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	todo	thread-handle-object	awaiting re-review
-Modules/_threadmodule.c	661	669	PyThreadHandleObject_dealloc	PyThreadHandleObject_dealloc(PyObject *op)	todo	thread-handle-object	awaiting re-review
-Modules/_threadmodule.c	672	678	PyThreadHandleObject_repr	PyThreadHandleObject_repr(PyObject *op)	todo	thread-handle-object	awaiting re-review
-Modules/_threadmodule.c	681	685	PyThreadHandleObject_get_ident	PyThreadHandleObject_get_ident(PyObject *op, void *Py_UNUSED(closure))	todo	thread-handle-object	awaiting re-review
-Modules/_threadmodule.c	688	709	PyThreadHandleObject_join	PyThreadHandleObject_join(PyObject *op, PyObject *args)	todo	thread-handle-object	awaiting re-review
-Modules/_threadmodule.c	712	724	PyThreadHandleObject_is_done	PyThreadHandleObject_is_done(PyObject *op, PyObject *Py_UNUSED(dummy))	todo	thread-handle-object	awaiting re-review
-Modules/_threadmodule.c	727	734	PyThreadHandleObject_set_done	PyThreadHandleObject_set_done(PyObject *op, PyObject *Py_UNUSED(dummy))	todo	thread-handle-object	awaiting re-review
-Modules/_threadmodule.c	769	776	lock_dealloc	lock_dealloc(PyObject *self)	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	780	815	lock_acquire_parse_timeout	lock_acquire_parse_timeout(PyObject *timeout_obj, int blocking, PyTime_t *timeout)	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	832	854	_thread_lock_acquire_impl	_thread_lock_acquire_impl(lockobject *self, int blocking, PyObject *timeoutobj) /*[clinic end generated code: output=569d6b25d508bf6f input=73e75b3d2ec32677]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	863	868	_thread_lock_acquire_lock_impl	_thread_lock_acquire_lock_impl(lockobject *self, int blocking, PyObject *timeoutobj) /*[clinic end generated code: output=ea6c87ea13b56694 input=5e65bd56327ebe85]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	881	891	_thread_lock_release_impl	_thread_lock_release_impl(lockobject *self) /*[clinic end generated code: output=a4ab0d75d6e9fb73 input=dfe48f962dfe99b4]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	900	904	_thread_lock_release_lock_impl	_thread_lock_release_lock_impl(lockobject *self) /*[clinic end generated code: output=43025044d51789bb input=74d91374fc601433]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	913	917	_thread_lock___enter___impl	_thread_lock___enter___impl(lockobject *self) /*[clinic end generated code: output=f27725de751ae064 input=8f982991608d38e7]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	930	935	_thread_lock___exit___impl	_thread_lock___exit___impl(lockobject *self, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb) /*[clinic end generated code: output=c9e8eefa69beed07 input=c74d4abe15a6c037]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	945	949	_thread_lock_locked_impl	_thread_lock_locked_impl(lockobject *self) /*[clinic end generated code: output=63bb94e5a9efa382 input=d8e3d64861bbce73]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	958	962	_thread_lock_locked_lock_impl	_thread_lock_locked_lock_impl(lockobject *self) /*[clinic end generated code: output=f747c8329e905f8e input=500b0c3592f9bf84]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	965	970	lock_repr	lock_repr(PyObject *op)	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	978	983	_thread_lock__at_fork_reinit_impl	_thread_lock__at_fork_reinit_impl(lockobject *self) /*[clinic end generated code: output=d8609f2d3bfa1fd5 input=a970cb76e2a0a131]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	992	1001	lock_new_impl	lock_new_impl(PyTypeObject *type) /*[clinic end generated code: output=eab660d5a4c05c8a input=260208a4e277d250]*/	todo	thread-lock-object	awaiting re-review
-Modules/_threadmodule.c	1055	1058	rlock_locked_impl	rlock_locked_impl(rlockobject *self)	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1061	1068	rlock_dealloc	rlock_dealloc(PyObject *self)	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1092	1114	_thread_RLock_acquire_impl	_thread_RLock_acquire_impl(rlockobject *self, int blocking, PyObject *timeoutobj) /*[clinic end generated code: output=73df5af6f67c1513 input=d55a0f5014522a8d]*/	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1123	1127	_thread_RLock___enter___impl	_thread_RLock___enter___impl(rlockobject *self) /*[clinic end generated code: output=63135898476bf89f input=33be37f459dca390]*/	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1145	1154	_thread_RLock_release_impl	_thread_RLock_release_impl(rlockobject *self) /*[clinic end generated code: output=51f4a013c5fae2c5 input=7c188f60189be13a]*/	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1168	1173	_thread_RLock___exit___impl	_thread_RLock___exit___impl(rlockobject *self, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb) /*[clinic end generated code: output=79bb44d551aedeb5 input=79accf0778d91002]*/	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1182	1187	_thread_RLock_locked_impl	_thread_RLock_locked_impl(rlockobject *self) /*[clinic end generated code: output=e9b6060492b3f94e input=8866d9237ba5391b]*/	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1198	1212	_thread_RLock__acquire_restore_impl	_thread_RLock__acquire_restore_impl(rlockobject *self, PyObject *state) /*[clinic end generated code: output=beb8f2713a35e775 input=c8f2094fde059447]*/	todo	thread-rlock-condition	awaiting re-review
-Modules/_threadmodule.c	1222	1236	_thread_RLock__release_save_impl	_thread_RLock__release_save_impl(rlockobject *self) /*[clinic end generated code: output=d2916487315bea93 input=809d227cfc4a112c]*/	todo	thread-rlock-condition	awaiting re-review
-Modules/_threadmodule.c	1246	1253	_thread_RLock__recursion_count_impl	_thread_RLock__recursion_count_impl(rlockobject *self) /*[clinic end generated code: output=7993fb9695ef2c4d input=7fd1834cd7a4b044]*/	todo	thread-rlock-condition	awaiting re-review
-Modules/_threadmodule.c	1263	1268	_thread_RLock__is_owned_impl	_thread_RLock__is_owned_impl(rlockobject *self) /*[clinic end generated code: output=bf14268a3cabbe07 input=fba6535538deb858]*/	todo	thread-rlock-condition	awaiting re-review
-Modules/_threadmodule.c	1276	1285	rlock_new_impl	rlock_new_impl(PyTypeObject *type) /*[clinic end generated code: output=bb4fb1edf6818df5 input=013591361bf1ac6e]*/	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1288	1305	rlock_repr	rlock_repr(PyObject *op)	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1314	1319	_thread_RLock__at_fork_reinit_impl	_thread_RLock__at_fork_reinit_impl(rlockobject *self) /*[clinic end generated code: output=d77a4ce40351817c input=a3b625b026a8df4f]*/	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1419	1426	localdummy_dealloc	localdummy_dealloc(PyObject *op)	todo	thread-local-object	awaiting re-review
-Modules/_threadmodule.c	1469	1500	create_sentinel_wr	create_sentinel_wr(localobject *self)	todo	thread-local-dict	awaiting re-review
-Modules/_threadmodule.c	1503	1564	local_new	local_new(PyTypeObject *type, PyObject *args, PyObject *kw)	todo	thread-local-object	awaiting re-review
+Modules/_threadmodule.c	503	520	join_thread	join_thread(void *arg)	modelled	thread-handle-join	
+Modules/_threadmodule.c	523	531	check_started	check_started(ThreadHandle *self)	modelled	thread-handle-join	
+Modules/_threadmodule.c	534	594	ThreadHandle_join	ThreadHandle_join(ThreadHandle *self, PyTime_t timeout_ns)	modelled	thread-handle-join	
+Modules/_threadmodule.c	597	608	set_done	set_done(void *arg)	modelled	thread-handle-join	
+Modules/_threadmodule.c	611	623	ThreadHandle_set_done	ThreadHandle_set_done(ThreadHandle *self)	modelled	thread-handle-join	
+Modules/_threadmodule.c	635	652	PyThreadHandleObject_new	PyThreadHandleObject_new(PyTypeObject *type)	modelled	thread-handle-object	
+Modules/_threadmodule.c	655	658	PyThreadHandleObject_tp_new	PyThreadHandleObject_tp_new(PyTypeObject *type, PyObject *args, PyObject *kwds)	modelled	thread-handle-object	
+Modules/_threadmodule.c	661	669	PyThreadHandleObject_dealloc	PyThreadHandleObject_dealloc(PyObject *op)	modelled	thread-handle-object	
+Modules/_threadmodule.c	672	678	PyThreadHandleObject_repr	PyThreadHandleObject_repr(PyObject *op)	modelled	thread-handle-object	
+Modules/_threadmodule.c	681	685	PyThreadHandleObject_get_ident	PyThreadHandleObject_get_ident(PyObject *op, void *Py_UNUSED(closure))	modelled	thread-handle-object	
+Modules/_threadmodule.c	688	709	PyThreadHandleObject_join	PyThreadHandleObject_join(PyObject *op, PyObject *args)	modelled	thread-handle-object	
+Modules/_threadmodule.c	712	724	PyThreadHandleObject_is_done	PyThreadHandleObject_is_done(PyObject *op, PyObject *Py_UNUSED(dummy))	modelled	thread-handle-object	
+Modules/_threadmodule.c	727	734	PyThreadHandleObject_set_done	PyThreadHandleObject_set_done(PyObject *op, PyObject *Py_UNUSED(dummy))	modelled	thread-handle-object	
+Modules/_threadmodule.c	769	776	lock_dealloc	lock_dealloc(PyObject *self)	modelled	thread-lock-object	
+Modules/_threadmodule.c	780	815	lock_acquire_parse_timeout	lock_acquire_parse_timeout(PyObject *timeout_obj, int blocking, PyTime_t *timeout)	modelled	thread-lock-object	
+Modules/_threadmodule.c	832	854	_thread_lock_acquire_impl	_thread_lock_acquire_impl(lockobject *self, int blocking, PyObject *timeoutobj) /*[clinic end generated code: output=569d6b25d508bf6f input=73e75b3d2ec32677]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	863	868	_thread_lock_acquire_lock_impl	_thread_lock_acquire_lock_impl(lockobject *self, int blocking, PyObject *timeoutobj) /*[clinic end generated code: output=ea6c87ea13b56694 input=5e65bd56327ebe85]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	881	891	_thread_lock_release_impl	_thread_lock_release_impl(lockobject *self) /*[clinic end generated code: output=a4ab0d75d6e9fb73 input=dfe48f962dfe99b4]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	900	904	_thread_lock_release_lock_impl	_thread_lock_release_lock_impl(lockobject *self) /*[clinic end generated code: output=43025044d51789bb input=74d91374fc601433]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	913	917	_thread_lock___enter___impl	_thread_lock___enter___impl(lockobject *self) /*[clinic end generated code: output=f27725de751ae064 input=8f982991608d38e7]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	930	935	_thread_lock___exit___impl	_thread_lock___exit___impl(lockobject *self, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb) /*[clinic end generated code: output=c9e8eefa69beed07 input=c74d4abe15a6c037]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	945	949	_thread_lock_locked_impl	_thread_lock_locked_impl(lockobject *self) /*[clinic end generated code: output=63bb94e5a9efa382 input=d8e3d64861bbce73]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	958	962	_thread_lock_locked_lock_impl	_thread_lock_locked_lock_impl(lockobject *self) /*[clinic end generated code: output=f747c8329e905f8e input=500b0c3592f9bf84]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	965	970	lock_repr	lock_repr(PyObject *op)	modelled	thread-lock-object	
+Modules/_threadmodule.c	978	983	_thread_lock__at_fork_reinit_impl	_thread_lock__at_fork_reinit_impl(lockobject *self) /*[clinic end generated code: output=d8609f2d3bfa1fd5 input=a970cb76e2a0a131]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	992	1001	lock_new_impl	lock_new_impl(PyTypeObject *type) /*[clinic end generated code: output=eab660d5a4c05c8a input=260208a4e277d250]*/	modelled	thread-lock-object	
+Modules/_threadmodule.c	1055	1058	rlock_locked_impl	rlock_locked_impl(rlockobject *self)	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1061	1068	rlock_dealloc	rlock_dealloc(PyObject *self)	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1092	1114	_thread_RLock_acquire_impl	_thread_RLock_acquire_impl(rlockobject *self, int blocking, PyObject *timeoutobj) /*[clinic end generated code: output=73df5af6f67c1513 input=d55a0f5014522a8d]*/	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1123	1127	_thread_RLock___enter___impl	_thread_RLock___enter___impl(rlockobject *self) /*[clinic end generated code: output=63135898476bf89f input=33be37f459dca390]*/	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1145	1154	_thread_RLock_release_impl	_thread_RLock_release_impl(rlockobject *self) /*[clinic end generated code: output=51f4a013c5fae2c5 input=7c188f60189be13a]*/	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1168	1173	_thread_RLock___exit___impl	_thread_RLock___exit___impl(rlockobject *self, PyObject *exc_type, PyObject *exc_value, PyObject *exc_tb) /*[clinic end generated code: output=79bb44d551aedeb5 input=79accf0778d91002]*/	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1182	1187	_thread_RLock_locked_impl	_thread_RLock_locked_impl(rlockobject *self) /*[clinic end generated code: output=e9b6060492b3f94e input=8866d9237ba5391b]*/	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1198	1212	_thread_RLock__acquire_restore_impl	_thread_RLock__acquire_restore_impl(rlockobject *self, PyObject *state) /*[clinic end generated code: output=beb8f2713a35e775 input=c8f2094fde059447]*/	todo		withdrawn: The English says state has to be a tuple of two ints or else an exception with the lock untouched, but _acquire_restore([2, ident]) and range(0, 2) give None and take the lock; the difftest and check leave lists out.; entries were thread-rlock-condition
+Modules/_threadmodule.c	1222	1236	_thread_RLock__release_save_impl	_thread_RLock__release_save_impl(rlockobject *self) /*[clinic end generated code: output=d2916487315bea93 input=809d227cfc4a112c]*/	modelled	thread-rlock-condition	
+Modules/_threadmodule.c	1246	1253	_thread_RLock__recursion_count_impl	_thread_RLock__recursion_count_impl(rlockobject *self) /*[clinic end generated code: output=7993fb9695ef2c4d input=7fd1834cd7a4b044]*/	modelled	thread-rlock-condition	
+Modules/_threadmodule.c	1263	1268	_thread_RLock__is_owned_impl	_thread_RLock__is_owned_impl(rlockobject *self) /*[clinic end generated code: output=bf14268a3cabbe07 input=fba6535538deb858]*/	modelled	thread-rlock-condition	
+Modules/_threadmodule.c	1276	1285	rlock_new_impl	rlock_new_impl(PyTypeObject *type) /*[clinic end generated code: output=bb4fb1edf6818df5 input=013591361bf1ac6e]*/	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1288	1305	rlock_repr	rlock_repr(PyObject *op)	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1314	1319	_thread_RLock__at_fork_reinit_impl	_thread_RLock__at_fork_reinit_impl(rlockobject *self) /*[clinic end generated code: output=d77a4ce40351817c input=a3b625b026a8df4f]*/	modelled	thread-rlock-object	
+Modules/_threadmodule.c	1419	1426	localdummy_dealloc	localdummy_dealloc(PyObject *op)	modelled	thread-local-object	
+Modules/_threadmodule.c	1469	1500	create_sentinel_wr	create_sentinel_wr(localobject *self)	modelled	thread-local-dict	
+Modules/_threadmodule.c	1503	1564	local_new	local_new(PyTypeObject *type, PyObject *args, PyObject *kw)	modelled	thread-local-object	
 Modules/_threadmodule.c	1567	1576	local_traverse	local_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: visits the type, args, kw, localdicts and thread_watchdogs for the garbage collector and returns 0 (Modules/_threadmodule.c:1567-1576); there is no heap model
-Modules/_threadmodule.c	1579	1587	local_clear	local_clear(PyObject *op)	todo	thread-local-object	awaiting re-review
-Modules/_threadmodule.c	1590	1603	local_dealloc	local_dealloc(PyObject *op)	todo	thread-local-object	awaiting re-review
-Modules/_threadmodule.c	1607	1628	create_localdummies	create_localdummies(thread_module_state *state)	todo	thread-local-dict	awaiting re-review
-Modules/_threadmodule.c	1634	1690	create_localsdict	create_localsdict(localobject *self, thread_module_state *state, PyObject **localsdict, PyObject **sentinel_wr)	todo	thread-local-dict	awaiting re-review
-Modules/_threadmodule.c	1696	1745	_ldict	_ldict(localobject *self, thread_module_state *state)	todo	thread-local-dict	awaiting re-review
-Modules/_threadmodule.c	1748	1778	local_setattro	local_setattro(PyObject *op, PyObject *name, PyObject *v)	todo	thread-local-attribute	awaiting re-review
-Modules/_threadmodule.c	1808	1847	local_getattro	local_getattro(PyObject *op, PyObject *name)	todo	thread-local-attribute	awaiting re-review
-Modules/_threadmodule.c	1852	1878	clear_locals	clear_locals(PyObject *locals_and_key, PyObject *dummyweakref)	todo	thread-local-object	awaiting re-review
-Modules/_threadmodule.c	1883	1892	thread_daemon_threads_allowed	thread_daemon_threads_allowed(PyObject *module, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	1579	1587	local_clear	local_clear(PyObject *op)	modelled	thread-local-object	
+Modules/_threadmodule.c	1590	1603	local_dealloc	local_dealloc(PyObject *op)	modelled	thread-local-object	
+Modules/_threadmodule.c	1607	1628	create_localdummies	create_localdummies(thread_module_state *state)	modelled	thread-local-dict	
+Modules/_threadmodule.c	1634	1690	create_localsdict	create_localsdict(localobject *self, thread_module_state *state, PyObject **localsdict, PyObject **sentinel_wr)	modelled	thread-local-dict	
+Modules/_threadmodule.c	1696	1745	_ldict	_ldict(localobject *self, thread_module_state *state)	modelled	thread-local-dict	
+Modules/_threadmodule.c	1748	1778	local_setattro	local_setattro(PyObject *op, PyObject *name, PyObject *v)	modelled	thread-local-attribute	
+Modules/_threadmodule.c	1808	1847	local_getattro	local_getattro(PyObject *op, PyObject *name)	modelled	thread-local-attribute	
+Modules/_threadmodule.c	1852	1878	clear_locals	clear_locals(PyObject *locals_and_key, PyObject *dummyweakref)	modelled	thread-local-object	
+Modules/_threadmodule.c	1883	1892	thread_daemon_threads_allowed	thread_daemon_threads_allowed(PyObject *module, PyObject *Py_UNUSED(ignored))	modelled	thread-module-functions	
 Modules/_threadmodule.c	1902	1932	do_start_new_thread	do_start_new_thread(thread_module_state *state, PyObject *func, PyObject *args, PyObject *kwargs, ThreadHandle *handle, int daemon)	todo		changed-in-3.15:
 Modules/_threadmodule.c	1935	1978	thread_PyThread_start_new_thread	thread_PyThread_start_new_thread(PyObject *module, PyObject *fargs)	todo		
 Modules/_threadmodule.c	2000	2055	thread_PyThread_start_joinable_thread	thread_PyThread_start_joinable_thread(PyObject *module, PyObject *fargs, PyObject *fkwargs)	todo		
-Modules/_threadmodule.c	2072	2076	thread_PyThread_exit_thread	thread_PyThread_exit_thread(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
-Modules/_threadmodule.c	2092	2104	thread_PyThread_interrupt_main	thread_PyThread_interrupt_main(PyObject *self, PyObject *args)	todo	thread-module-functions	awaiting re-review
-Modules/_threadmodule.c	2119	2123	thread_PyThread_allocate_lock	thread_PyThread_allocate_lock(PyObject *module, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
-Modules/_threadmodule.c	2139	2147	thread_get_ident	thread_get_ident(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
-Modules/_threadmodule.c	2163	2167	thread_get_native_id	thread_get_native_id(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
-Modules/_threadmodule.c	2179	2183	thread__count	thread__count(PyObject *self, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
-Modules/_threadmodule.c	2198	2230	thread_stack_size	thread_stack_size(PyObject *self, PyObject *args)	todo	thread-module-functions	awaiting re-review
-Modules/_threadmodule.c	2254	2307	thread_excepthook_file	thread_excepthook_file(PyObject *file, PyObject *exc_type, PyObject *exc_value, PyObject *exc_traceback, PyObject *thread)	todo	thread-excepthook	awaiting re-review
-Modules/_threadmodule.c	2332	2386	thread_excepthook	thread_excepthook(PyObject *module, PyObject *args)	todo	thread-excepthook	awaiting re-review
-Modules/_threadmodule.c	2395	2399	thread__is_main_interpreter	thread__is_main_interpreter(PyObject *module, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	2072	2076	thread_PyThread_exit_thread	thread_PyThread_exit_thread(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	thread-module-functions	
+Modules/_threadmodule.c	2092	2104	thread_PyThread_interrupt_main	thread_PyThread_interrupt_main(PyObject *self, PyObject *args)	modelled	thread-module-functions	
+Modules/_threadmodule.c	2119	2123	thread_PyThread_allocate_lock	thread_PyThread_allocate_lock(PyObject *module, PyObject *Py_UNUSED(ignored))	modelled	thread-module-functions	
+Modules/_threadmodule.c	2139	2147	thread_get_ident	thread_get_ident(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	thread-module-functions	
+Modules/_threadmodule.c	2163	2167	thread_get_native_id	thread_get_native_id(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	thread-module-functions	
+Modules/_threadmodule.c	2179	2183	thread__count	thread__count(PyObject *self, PyObject *Py_UNUSED(ignored))	modelled	thread-module-functions	
+Modules/_threadmodule.c	2198	2230	thread_stack_size	thread_stack_size(PyObject *self, PyObject *args)	modelled	thread-module-functions	
+Modules/_threadmodule.c	2254	2307	thread_excepthook_file	thread_excepthook_file(PyObject *file, PyObject *exc_type, PyObject *exc_value, PyObject *exc_traceback, PyObject *thread)	modelled	thread-excepthook	
+Modules/_threadmodule.c	2332	2386	thread_excepthook	thread_excepthook(PyObject *module, PyObject *args)	modelled	thread-excepthook	
+Modules/_threadmodule.c	2395	2399	thread__is_main_interpreter	thread__is_main_interpreter(PyObject *module, PyObject *Py_UNUSED(ignored))	modelled	thread-module-functions	
 Modules/_threadmodule.c	2408	2445	thread_shutdown	thread_shutdown(PyObject *self, PyObject *args)	todo		changed-in-3.15:
 Modules/_threadmodule.c	2454	2475	thread__make_thread_handle	thread__make_thread_handle(PyObject *module, PyObject *identobj)	todo		
-Modules/_threadmodule.c	2485	2488	thread__get_main_thread_ident	thread__get_main_thread_ident(PyObject *module, PyObject *Py_UNUSED(ignored))	todo	thread-module-functions	awaiting re-review
+Modules/_threadmodule.c	2485	2488	thread__get_main_thread_ident	thread__get_main_thread_ident(PyObject *module, PyObject *Py_UNUSED(ignored))	modelled	thread-module-functions	
 Modules/_threadmodule.c	2514	2554	_thread__get_name_impl	_thread__get_name_impl(PyObject *module) /*[clinic end generated code: output=20026e7ee3da3dd7 input=35cec676833d04c8]*/	todo		
 Modules/_threadmodule.c	2568	2651	_thread_set_name_impl	_thread_set_name_impl(PyObject *module, PyObject *name_obj) /*[clinic end generated code: output=402b0c68e0c0daed input=7e7acd98261be82f]*/	todo		
 Modules/_threadmodule.c	2703	2818	thread_module_exec	thread_module_exec(PyObject *module)	todo		changed-in-3.15:

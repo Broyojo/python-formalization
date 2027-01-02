@@ -1,0 +1,17 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/pathconfig.c	48	_PyPathConfig_GetGlobalModuleSearchPath	FAITHFUL	yes	yes	yes	The pointer of module_search_path itself.
+Python/pathconfig.c	55	_PyPathConfig_ClearGlobal	FAITHFUL	yes	yes	yes	All eight strings freed in order and NULL, flag 0.
+Python/pathconfig.c	77	_PyPathConfig_ReadGlobal	FAITHFUL	yes	yes	yes	Six pairs in order, only NULL fields filled, first failure ends it, flag rule as in COPY_INT.
+Python/pathconfig.c	122	_PyPathConfig_UpdateGlobal	FAITHFUL	yes	yes	yes	Six copies with the state at a failure, both search paths cleared, joined text and its size fixed.
+Python/pathconfig.c	197	path_out_of_memory	FAITHFUL	yes	yes	yes	Body is the one fatal call with the name handed on.
+Python/pathconfig.c	203	Py_SetPath	FAITHFUL	yes	yes	yes	NULL clears all; else five strings freed, four copies tried, home into stdlib_dir, fatal error only after all.
+Python/pathconfig.c	240	Py_SetPythonHome	FAITHFUL	yes	yes	yes	Old one freed, NULL and empty text leave NULL, fatal text and name fixed.
+Python/pathconfig.c	258	Py_SetProgramName	FAITHFUL	yes	yes	yes	Old one freed, NULL and empty text leave NULL, fatal text and name fixed.
+Python/pathconfig.c	276	Py_GetPath	FAITHFUL	yes	yes	yes	module_search_path first, then the calculated one.
+Python/pathconfig.c	288	_Py_GetStdlibDir	FAITHFUL	yes	yes	yes	The pointer, or NULL for NULL and for the empty text.
+Python/pathconfig.c	300	Py_GetPrefix	FAITHFUL	yes	yes	yes	The pointer of prefix itself.
+Python/pathconfig.c	308	Py_GetExecPrefix	FAITHFUL	yes	yes	yes	The pointer of exec_prefix itself.
+Python/pathconfig.c	316	Py_GetProgramFullPath	FAITHFUL	yes	yes	yes	The pointer of program_full_path itself.
+Python/pathconfig.c	324	Py_GetPythonHome	FAITHFUL	yes	yes	yes	The pointer of home itself.
+Python/pathconfig.c	332	Py_GetProgramName	FAITHFUL	yes	yes	yes	The pointer of program_name itself.
+Python/pathconfig.c	352	_PyPathConfig_ComputeSysPath0	FAITHFUL	yes	yes	yes	Empty argv, -m, -c, each kind of link, realpath() or not, the directory and -1 with an exception are fixed.

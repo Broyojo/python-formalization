@@ -1,0 +1,17 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/thread.c	48	PyThread_init_thread	FAITHFUL	yes	yes	yes	Early return, flag, condattr init and setclock in order; condattr_monotonic only on 0.
+Python/thread.c	80	PyThread_allocate_lock	FAITHFUL	yes	yes	yes	Init when needed, one byte asked, NULL or a lock with byte 0.
+Python/thread.c	95	PyThread_free_lock	FAITHFUL	yes	yes	yes	One call, NULL handed on; exact.
+Python/thread.c	101	PyThread_acquire_lock_timed	FAITHFUL	yes	yes	yes	-1 for negative, clamp at PyTime_MAX, flag 4 only for intr, answer handed on.
+Python/thread.c	129	PyThread_release_lock	FAITHFUL	yes	yes	yes	One call; the fatal error for an unlocked lock is named in the frame.
+Python/thread.c	135	_PyThread_at_fork_reinit	FAITHFUL	yes	yes	yes	Zeroes the byte and gives 0; pointer oddity named.
+Python/thread.c	142	PyThread_acquire_lock	FAITHFUL	yes	yes	yes	-1 or 0 by waitflag, no intr; exact.
+Python/thread.c	150	PyThread_get_stacksize	FAITHFUL	yes	yes	yes	Returns the one field.
+Python/thread.c	161	PyThread_set_stacksize	FAITHFUL	yes	yes	yes	0, minimum, attr init/set/destroy and all failures are fixed.
+Python/thread.c	172	PyThread_ParseTimeoutArg	FAITHFUL	yes	yes	yes	NULL/None, non-blocking text before the arg is looked at, round away from 0, negative and too large, *p unwritten on failure.
+Python/thread.c	206	PyThread_acquire_lock_timed_with_retries	FAITHFUL	yes	yes	yes	The relation fixes first try, detach/attach, pending calls, deadline taken once, and left-over time; the hypothesis Real holds by lock.c:54-64.
+Python/thread.c	260	PyThread_tss_alloc	FAITHFUL	yes	yes	yes	8 bytes, NULL or not created, _key unwritten.
+Python/thread.c	271	PyThread_tss_free	FAITHFUL	yes	yes	yes	NULL, delete only when created, then free.
+Python/thread.c	280	PyThread_tss_is_created	FAITHFUL	yes	yes	yes	Returns the one field as it is.
+Python/thread.c	309	PyThread_GetInfo	FAITHFUL	yes	yes	yes	Three items in order, each failure, the 255 bound and the cleared decode error are fixed.
+Python/thread.c	366	_PyThread_FiniType	FAITHFUL	yes	yes	yes	One call for the same type.

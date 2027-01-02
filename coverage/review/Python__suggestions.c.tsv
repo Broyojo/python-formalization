@@ -1,0 +1,5 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/suggestions.c	17	substitution_cost	FAITHFUL	yes	yes	yes	0, 1 or 2 for every pair of bytes, with only A-Z folded.
+Python/suggestions.c	40	levenshtein_distance	FAITHFUL	yes	yes	yes	Least edit cost defined by itself, the cost or max_cost + 1 over the limit, and the 40-byte exception after trimming.
+Python/suggestions.c	128	_Py_CalculateSuggestions	FAITHFUL	yes	yes	yes	750 limit, near bound, first of the closest, order of encodings and frees, each failure; one answer is left.
+Python/suggestions.c	181	_Py_UTF8_Edit_Cost	FAITHFUL	yes	yes	yes	Order of steps and failures, -1 as twice the longer text, conversion to size_t of other limits.
