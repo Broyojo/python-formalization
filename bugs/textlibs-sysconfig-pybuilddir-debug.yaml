@@ -1,0 +1,53 @@
+id: textlibs-sysconfig-pybuilddir-debug
+title: "sysconfig: the build directory of a debug build never gets '-pydebug', because Py_DEBUG is compared with the text '1' and is the int 1"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/sysconfig/__main__.py]
+functions: ["_get_pybuilddir"]
+summary: |
+  _get_pybuilddir() adds '-pydebug' when get_config_var('Py_DEBUG') == '1'. The value comes from
+  pyconfig.h, where parse_config_h() turns '1' into the int 1, so the comparison is never true.
+likelihood: |
+  Every --with-pydebug build takes this path, but the effect is small: the directory is only named
+  without the suffix, and the Makefile reads the name from pybuilddir.txt. One reader looks at the
+  suffix: Platforms/emscripten/__main__.py:484-514 infers from it that the build Python is a debug
+  build, and by reading that code it can not find one. Platforms/WASI/_build.py:174 asks the build
+  Python itself.
+maybe_intended: |
+  No: the branch would have no purpose. But nobody seems to miss the suffix.
+reproducer: |
+  import io, sysconfig, sysconfig.__main__ as m
+  v = sysconfig.parse_config_h(io.StringIO('#define Py_DEBUG 1\n'))
+  m.get_config_var = v.get
+  a = m._get_pybuilddir()
+  m.get_config_var = {'Py_DEBUG': '1'}.get
+  b = m._get_pybuilddir()
+  print(v, a, b)
+  if v == {'Py_DEBUG': 1} and not a.endswith('-pydebug') and b == a + '-pydebug':
+      print('REPRODUCED textlibs-sysconfig-pybuilddir-debug')
+expected: |
+  'build/lib.PLATFORM-VERSION-pydebug' for the variables of a debug build.
+observed: |
+  python3 3.15.2, with the variable of a debug build in the place of get_config_var(): no suffix.
+  REPRODUCED. main and 3.14: the same. No debug build of CPython was made or run for this record.
+  In 3.13 and before, the suffix is added `if hasattr(sys, "gettotalrefcount")`, which a debug
+  build has; the comparison came with gh-127430 in 3.14, so this is a regression of 3.14.
+promised_by: |
+  The branch in the source, Lib/sysconfig/__main__.py:139-140.
+cause: |
+  Lib/sysconfig/__main__.py:139 compares an int with a str. Lib/sysconfig/__init__.py,
+  parse_config_h(), gives ints for numbers.
+possible_fix: |
+  `if get_config_var('Py_DEBUG'):`. This renames the directory of debug builds, so the files of
+  Platforms/ that look for it have to be tried. The open pull request gh-131761 removes the function.
+duplicates:
+  issues: []
+  queries: ["sysconfig pybuilddir pydebug", "sysconfig Py_DEBUG pybuilddir",
+            "get_config_var Py_DEBUG int", "pybuilddir pydebug suffix",
+            "emscripten pydebug build python inferred", "wasi pydebug build detection lib_dir",
+            "_generate_posix_vars pydebug", "bugforge README: no sysconfig entry"]
+  note: |
+    Queries run as separate unquoted terms with --include-prs. No issue. A review comment of
+    2025-03-29 on the merged gh-127430, which wrote the line, says that the value is an int and not
+    a str; nothing was changed. Read on main on 2027-01-02: the line is the same.

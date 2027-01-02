@@ -1,0 +1,51 @@
+id: textlibs-rlcompleter-private-step
+title: "rlcompleter: for an empty attribute the step that should show '_private' names without the '__dunder__' names has no effect"
+priority: P4
+kind: wrong-result
+module: textlibs
+files: [Lib/rlcompleter.py, Lib/_pyrepl/fancycompleter.py]
+functions: ["Completer.attr_matches", "Completer._attr_matches"]
+summary: |
+  attr_matches('c.') first takes the names that do not begin with '_'. When there is none, the
+  source goes on with noprefix = '__' and only then with None, so it means to try the private
+  names without the dunder names before it shows everything. But the test is
+  word[:n+1] == noprefix with n == len(attr) == 0, which compares one letter with '__' and is
+  never true. So the second try takes all words, and the private names never come alone.
+  The completer of the new REPL (Lib/_pyrepl/fancycompleter.py:170-196) has the same lines.
+likelihood: |
+  Seen only on objects that have private names and no public one. The list is longer than it
+  should be; no name is lost and nothing wrong is completed.
+maybe_intended: |
+  The outcome may be liked as it is, but then the step noprefix = '__' behind noprefix = '_' has
+  no purpose. 'c._' does what the step describes and gives ['c._b()'].
+reproducer: |
+  import rlcompleter
+  class C:
+      def _b(self): pass
+  k = rlcompleter.Completer({'c': C()})
+  a, b = k.attr_matches('c.'), k.attr_matches('c._')
+  print(len(a), b)
+  if 'c._b()' in a and any(w.startswith('c.__') for w in a) and b == ['c._b()']:
+      print('REPRODUCED textlibs-rlcompleter-private-step')
+expected: |
+  attr_matches('c.') gives ['c._b()'], as the order '_', '__', None of noprefix describes.
+observed: |
+  python3 3.15.2: 30 names, c.__class__() to c._b(). REPRODUCED. main: the same.
+  3.10, 3.12, 3.13 and 3.14: the same, so it is no regression of these.
+promised_by: |
+  The code itself: :176-181 and :208-211 count '_', then '__', then None.
+  Doc/whatsnew/3.6.rst: "Private and special attribute names now are omitted unless the prefix
+  starts with underscores" does not speak of the case without a public name.
+cause: |
+  Lib/rlcompleter.py:185 `word[:n+1] == noprefix`, where noprefix has two letters and n + 1 is 1.
+possible_fix: |
+  `word.startswith(noprefix)`, which for attr == '_' and noprefix == '__' is the same as before.
+duplicates:
+  issues: []
+  queries: ["rlcompleter private names underscore", "rlcompleter attr_matches noprefix",
+            "rlcompleter dunder completion underscore", "rlcompleter private attributes",
+            "bugforge README: no rlcompleter entry"]
+  note: |
+    Queries run as separate unquoted terms with --include-prs. gh-139819 (closed) is about names of
+    the class that an instance does not have, another matter. Read on main on 2027-01-02: the loop
+    has the same comparison there.
