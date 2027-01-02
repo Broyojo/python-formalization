@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/encodings/iso2022_kr.py	30	39	getregentry	getregentry()	todo		
+Lib/encodings/iso2022_kr.py	30	39	getregentry	getregentry()	todo	charset-iso2022-kr	awaiting re-review

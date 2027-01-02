@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/encodings/hz.py	30	39	getregentry	getregentry()	todo		
+Lib/encodings/hz.py	30	39	getregentry	getregentry()	todo	charset-hz	awaiting re-review

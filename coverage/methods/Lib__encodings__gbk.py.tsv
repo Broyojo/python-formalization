@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/encodings/gbk.py	30	39	getregentry	getregentry()	todo		
+Lib/encodings/gbk.py	30	39	getregentry	getregentry()	todo	charset-gbk	awaiting re-review

@@ -1,3 +1,4 @@
+import PyLean.TextLibs.Chs.CodersDiff
 import PyLean.TextLibs.Zco.Model
 import PyLean.TextLibs.Bom.Diff
 
@@ -13,6 +14,8 @@ def kopZco (j : Json) (s : String) (args : List V) : Except String (M V) := do
   let o ← left j
   let x := fun i => sixth o i
   let go := fun p : L V => (return total fun w s => p.run 3000 w s : Except String (M V))
+  if s.startsWith "ZE." then match chsNames.lookup (s.drop 3).toString with | some p => return (← go p) | none => throw s
+  if s.startsWith "ZK." then match chcOps x (s.drop 3).toString args with | some p => return (← go p) | none => throw s
   let z := s.startsWith "ZZ"
   let k := if z then zcoZ else zcoB
   let n := if z then "zlib" else "bz2"

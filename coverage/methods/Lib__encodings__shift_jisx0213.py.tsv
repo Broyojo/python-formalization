@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/encodings/shift_jisx0213.py	30	39	getregentry	getregentry()	todo		
+Lib/encodings/shift_jisx0213.py	30	39	getregentry	getregentry()	todo	charset-shift-jisx0213	awaiting re-review

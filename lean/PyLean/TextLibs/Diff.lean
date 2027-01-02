@@ -7,6 +7,8 @@ import PyLean.TextLibs.ReAnyDiff
 import PyLean.TextLibs.Gp.Diff
 import PyLean.TextLibs.Pun.Diff
 import PyLean.TextLibs.Idn.Diff
+import PyLean.TextLibs.Chs.Diff
+import PyLean.TextLibs.Uuc.Diff
 import PyLean.TextLibs.Ck.Diff
 import PyLean.TextLibs.Zg.Diff
 import PyLean.TextLibs.Em.Diff
@@ -199,6 +201,9 @@ def run (fn : String) (j : Json) : Except String Json :=
   else if fn.startsWith "tari." then Ta.irun fn j
   else if fn.startsWith "tarh." then return Lean.Json.mkObj [("ok", ← Ta.hrun fn j)]
   else if fn.startsWith "tarp." then return Lean.Json.mkObj [("ok", ← Ta.prun fn j)]
+  else if fn.startsWith "chs." then Chs.Diff.run fn j
+  else if fn.startsWith "chp." then Chs.Diff.runPlain fn j
+  else if fn.startsWith "uuc." then Uuc.run fn j
   else if fn.startsWith "zp." then Zp.run fn j
   else if fn.startsWith "path." then Path.run fn j
   else if fn.startsWith "shlex." then Shlex.run fn j

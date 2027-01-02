@@ -1,0 +1,90 @@
+import PyLean.TextLibs.Chs.Table1
+import PyLean.TextLibs.Chs.Table2
+import PyLean.TextLibs.Chs.Table3
+import PyLean.TextLibs.Chs.Table4
+import PyLean.TextLibs.Chs.Table5
+import PyLean.TextLibs.Chs.Table6
+import PyLean.TextLibs.Chs.Table7
+import PyLean.TextLibs.Chs.Table8
+import PyLean.TextLibs.Chs.Table9
+import PyLean.TextLibs.Chs.Table10
+import PyLean.TextLibs.Chs.Table11
+import PyLean.TextLibs.Chs.Table12
+
+/-! All table encodings, for the difftest; written by difftest/textlibs_charsets_gen.py. -/
+
+namespace PyLean.TextLibs.Chs
+
+def tables : List (String × File) := [
+  ("cp037", cp037),
+  ("cp1006", cp1006),
+  ("cp1026", cp1026),
+  ("cp1125", cp1125),
+  ("cp1140", cp1140),
+  ("cp1250", cp1250),
+  ("cp1251", cp1251),
+  ("cp1252", cp1252),
+  ("cp1253", cp1253),
+  ("cp1254", cp1254),
+  ("cp1255", cp1255),
+  ("cp1256", cp1256),
+  ("cp1257", cp1257),
+  ("cp1258", cp1258),
+  ("cp273", cp273),
+  ("cp424", cp424),
+  ("cp437", cp437),
+  ("cp500", cp500),
+  ("cp720", cp720),
+  ("cp737", cp737),
+  ("cp775", cp775),
+  ("cp850", cp850),
+  ("cp852", cp852),
+  ("cp855", cp855),
+  ("cp856", cp856),
+  ("cp857", cp857),
+  ("cp858", cp858),
+  ("cp860", cp860),
+  ("cp861", cp861),
+  ("cp862", cp862),
+  ("cp863", cp863),
+  ("cp864", cp864),
+  ("cp865", cp865),
+  ("cp866", cp866),
+  ("cp869", cp869),
+  ("cp874", cp874),
+  ("cp875", cp875),
+  ("hp_roman8", hp_roman8),
+  ("iso8859_1", iso8859_1),
+  ("iso8859_10", iso8859_10),
+  ("iso8859_11", iso8859_11),
+  ("iso8859_13", iso8859_13),
+  ("iso8859_14", iso8859_14),
+  ("iso8859_15", iso8859_15),
+  ("iso8859_16", iso8859_16),
+  ("iso8859_2", iso8859_2),
+  ("iso8859_3", iso8859_3),
+  ("iso8859_4", iso8859_4),
+  ("iso8859_5", iso8859_5),
+  ("iso8859_6", iso8859_6),
+  ("iso8859_7", iso8859_7),
+  ("iso8859_8", iso8859_8),
+  ("iso8859_9", iso8859_9),
+  ("koi8_r", koi8_r),
+  ("koi8_t", koi8_t),
+  ("koi8_u", koi8_u),
+  ("kz1048", kz1048),
+  ("mac_arabic", mac_arabic),
+  ("mac_croatian", mac_croatian),
+  ("mac_cyrillic", mac_cyrillic),
+  ("mac_farsi", mac_farsi),
+  ("mac_greek", mac_greek),
+  ("mac_iceland", mac_iceland),
+  ("mac_latin2", mac_latin2),
+  ("mac_roman", mac_roman),
+  ("mac_romanian", mac_romanian),
+  ("mac_turkish", mac_turkish),
+  ("palmos", palmos),
+  ("ptcp154", ptcp154),
+  ("tis_620", tis_620)]
+
+end PyLean.TextLibs.Chs
