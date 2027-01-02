@@ -1,9 +1,9 @@
 file	line	endline	name	signature	status	entry	note
-Lib/concurrent/interpreters/_crossinterp.py	15	18	classonly.__init__	__init__(self, value)	todo	crossinterp-classonly	awaiting re-review: new mirror
-Lib/concurrent/interpreters/_crossinterp.py	20	23	classonly.__set_name__	__set_name__(self, cls, name)	todo	crossinterp-classonly	awaiting re-review: new mirror
-Lib/concurrent/interpreters/_crossinterp.py	25	29	classonly.__get__	__get__(self, obj, cls)	todo	crossinterp-classonly	awaiting re-review: new mirror
-Lib/concurrent/interpreters/_crossinterp.py	42	59	UnboundItem.singleton	singleton(cls, kind, module, name='UNBOUND')	todo	crossinterp-item	awaiting re-review: new mirror
-Lib/concurrent/interpreters/_crossinterp.py	64	65	UnboundItem.__new__	__new__(cls)	todo	crossinterp-item	awaiting re-review: new mirror
-Lib/concurrent/interpreters/_crossinterp.py	67	68	UnboundItem.__repr__	__repr__(self)	todo	crossinterp-item	awaiting re-review: new mirror
-Lib/concurrent/interpreters/_crossinterp.py	85	91	serialize_unbound	serialize_unbound(unbound)	todo	crossinterp-flags	awaiting re-review: new mirror
-Lib/concurrent/interpreters/_crossinterp.py	94	107	resolve_unbound	resolve_unbound(flag, exctype_destroyed)	todo	crossinterp-flags	awaiting re-review: new mirror
+Lib/concurrent/interpreters/_crossinterp.py	15	18	classonly.__init__	__init__(self, value)	modelled	crossinterp-classonly	
+Lib/concurrent/interpreters/_crossinterp.py	20	23	classonly.__set_name__	__set_name__(self, cls, name)	modelled	crossinterp-classonly	
+Lib/concurrent/interpreters/_crossinterp.py	25	29	classonly.__get__	__get__(self, obj, cls)	modelled	crossinterp-classonly	
+Lib/concurrent/interpreters/_crossinterp.py	42	59	UnboundItem.singleton	singleton(cls, kind, module, name='UNBOUND')	todo		withdrawn: The type name in "replace() argument 2 must be str, not KIND" is cut after 50 bytes in C and not in the law or text, so the law is false for a kind whose class has a longer name; and 'a kind that is no str is a TypeError or an AttributeError' is false for b'q' when the class has no doc.; entries were crossinterp-item
+Lib/concurrent/interpreters/_crossinterp.py	64	65	UnboundItem.__new__	__new__(cls)	modelled	crossinterp-item	
+Lib/concurrent/interpreters/_crossinterp.py	67	68	UnboundItem.__repr__	__repr__(self)	modelled	crossinterp-item	
+Lib/concurrent/interpreters/_crossinterp.py	85	91	serialize_unbound	serialize_unbound(unbound)	modelled	crossinterp-flags	
+Lib/concurrent/interpreters/_crossinterp.py	94	107	resolve_unbound	resolve_unbound(flag, exctype_destroyed)	modelled	crossinterp-flags	

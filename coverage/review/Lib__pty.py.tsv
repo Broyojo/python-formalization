@@ -1,0 +1,7 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/pty.py	26	openpty	FAITHFUL	yes	yes	yes	os.openpty(), the swallowed errors, _open_terminal(), os.open and the two ioctl calls with their handlers are those of the body.
+Lib/pty.py	48	_open_terminal	FAITHFUL	yes	yes	yes	The 16 by 16 names in order, OSError goes to the next, the tuple and the final OSError text are those of the body.
+Lib/pty.py	61	fork	FAITHFUL	yes	yes	yes	forkpty with its handler, setsid in the child, and the openpty and os.fork path with what is closed are those of the body.
+Lib/pty.py	89	_read	FAITHFUL	yes	yes	yes	os.read(fd, 1024); easy body, exact.
+Lib/pty.py	93	_copy	FAITHFUL	yes	yes	yes	The blocking wrapper with its finally, high water 4096, the order of the four steps and which OSErrors end what are those of the body.
+Lib/pty.py	158	spawn	FAITHFUL	yes	yes	yes	argv as a tuple, audit, execlp in the child, tty mode and its restoring also after a failure, close and waitpid()[1] are those of the body.

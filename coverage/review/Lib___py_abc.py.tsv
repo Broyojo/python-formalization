@@ -1,0 +1,9 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_py_abc.py	4	get_cache_token	FAITHFUL	yes	yes	yes	Reads the counter of ABCMeta itself and gives it as it is.
+Lib/_py_abc.py	35	ABCMeta.__new__	FAITHFUL	yes	yes	yes	Exact steps: super().__new__ with the keywords, own names, names of each base through getattr(cls, name, None), frozenset, three separate WeakSets, version; a raising __isabstractmethod__ goes on.
+Lib/_py_abc.py	54	ABCMeta.register	FAITHFUL	yes	yes	yes	Class check, both issubclass() questions, add, counter and both texts in the order of the source; agrees with 3.15.2.
+Lib/_py_abc.py	72	ABCMeta._dump_registry	FAITHFUL	yes	yes	yes	Each print() with file, the order of the reads, the _abc_ names and set() of a WeakSet are fixed.
+Lib/_py_abc.py	83	ABCMeta._abc_registry_clear	FAITHFUL	yes	yes	yes	Clears the registry in place, gives None.
+Lib/_py_abc.py	87	ABCMeta._abc_caches_clear	FAITHFUL	yes	yes	yes	Clears both caches in order, gives None; version and counter stay.
+Lib/_py_abc.py	92	ABCMeta.__instancecheck__	FAITHFUL	yes	yes	yes	Both caches, the missing __class__, one class or two, the bool of any() and the StopIteration are as in the source and as run.
+Lib/_py_abc.py	113	ABCMeta.__subclasscheck__	FAITHFUL	yes	yes	yes	Every step, the renewed negative cache, the hook with the assertion, the three searches and the cache that is written are fixed.

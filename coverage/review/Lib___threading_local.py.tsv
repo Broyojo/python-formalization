@@ -1,7 +1,7 @@
 file	line	name	verdict	mirror	property	settled	reason
 Lib/_threading_local.py	28	_localimpl.__init__	FAITHFUL	yes	yes	yes	order of the calls, the new dict and the lookup follow the body
 Lib/_threading_local.py	36	_localimpl.get_dict	FAITHFUL	yes	yes	yes	order of the calls, the new dict and the lookup follow the body
-Lib/_threading_local.py	42	_localimpl.create_dict	HOLLOW	yes	no	yes	the law gives ref() only the names local_deleted and thread_deleted, so nothing ties them to self.key, idt and the two references that they hold: a create_dict() with idt=key or with the two references exchanged passes
+Lib/_threading_local.py	42	_localimpl.create_dict	FAITHFUL	yes	yes	yes	Mended: ref() gets each function with its default, and lclLater runs create_dict() and then each function with the references it holds.
 Lib/_threading_local.py	69	_patch	FAITHFUL	yes	yes	yes	the generator, the lock, __init__ of a new thread, StopIteration and the read-only text follow the body and were run
 Lib/_threading_local.py	85	local.__new__	FAITHFUL	yes	yes	yes	the refusal, the impl and its attributes and the order follow the body
 Lib/_threading_local.py	99	local.__getattribute__	FAITHFUL	yes	yes	yes	the generator, the lock, __init__ of a new thread, StopIteration and the read-only text follow the body and were run

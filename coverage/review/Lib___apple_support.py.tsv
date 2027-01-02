@@ -1,0 +1,9 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_apple_support.py	5	init_streams	FAITHFUL	yes	yes	yes	Both SystemLog() calls with the errors read again, and the order of the two settings, are exact.
+Lib/_apple_support.py	14	SystemLog.__init__	FAITHFUL	yes	yes	yes	LogStream() and the two setdefault() keywords are fixed.
+Lib/_apple_support.py	19	SystemLog.__repr__	FAITHFUL	yes	yes	yes	self.buffer.level as an f-string shows it.
+Lib/_apple_support.py	22	SystemLog.write	FAITHFUL	yes	yes	yes	Lines are computed with their ends, subclass of str, len(s) and the uncut TypeError agree with 3.15.2.
+Lib/_apple_support.py	40	LogStream.__init__	FAITHFUL	yes	yes	yes	Two fields, in order.
+Lib/_apple_support.py	44	LogStream.__repr__	FAITHFUL	yes	yes	yes	repr() of the level.
+Lib/_apple_support.py	47	LogStream.writable	FAITHFUL	yes	yes	yes	Constant True, said to be constant.
+Lib/_apple_support.py	50	LogStream.write	FAITHFUL	yes	yes	yes	bytes, bytearray, buffers, NUL, empty input, answer and uncut TypeError agree with 3.15.2.

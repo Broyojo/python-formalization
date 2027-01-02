@@ -1,0 +1,14 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/_colorize.py	138	ThemeSection.__post_init__	FAITHFUL	yes	yes	yes	The new dict of the fields in their order, and super().__setattr__ with its bound __getitem__, are those of the body.
+Lib/_colorize.py	144	ThemeSection.copy_with	FAITHFUL	yes	yes	yes	Fields first, then the keywords in place or behind, and type(self)(**d) are those of the body; unknown names are handed on.
+Lib/_colorize.py	152	ThemeSection.no_colors	FAITHFUL	yes	yes	yes	cls(**d) with '' for each field of the class, as the body does.
+Lib/_colorize.py	158	ThemeSection.__getitem__	FAITHFUL	yes	yes	yes	Calls self._name_to_value(key) and gives its answer; easy body, exact.
+Lib/_colorize.py	161	ThemeSection.__len__	FAITHFUL	yes	yes	yes	len() of __dataclass_fields__ with its failures; easy body, exact.
+Lib/_colorize.py	164	ThemeSection.__iter__	FAITHFUL	yes	yes	yes	iter() of __dataclass_fields__; easy body, exact.
+Lib/_colorize.py	481	Theme.copy_with	FAITHFUL	yes	yes	yes	The 14 keywords in order, each by the truth of what was given and else the attribute of self, as in the body.
+Lib/_colorize.py	522	Theme.no_colors	FAITHFUL	yes	yes	yes	The 14 sections with their classes in order, each no_colors(), as in the body.
+Lib/_colorize.py	547	get_colors	FAITHFUL	yes	yes	yes	colorize first, can_colorize(file=file) only then, ANSIColors() or the one NoColors, defaults included.
+Lib/_colorize.py	556	decolor	FAITHFUL	yes	yes	yes	All 42 codes checked against the class, one replace after the other for any order of the set, and the errors of other types.
+Lib/_colorize.py	563	can_colorize	FAITHFUL	yes	yes	yes	Order of the variables, ignore_environment, COLORIZE, fileno, win32 branch and the OSError fallback to isatty are those of the body.
+Lib/_colorize.py	614	get_theme	FAITHFUL	yes	yes	yes	force_color, force_no_color and can_colorize(file=tty_file) in this order, with the defaults.
+Lib/_colorize.py	638	set_theme	FAITHFUL	yes	yes	yes	isinstance test, ValueError text with the f-string of t, and _theme set only on success.

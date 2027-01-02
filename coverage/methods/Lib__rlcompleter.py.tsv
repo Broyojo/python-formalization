@@ -1,7 +1,7 @@
 file	line	endline	name	signature	status	entry	note
-Lib/rlcompleter.py	44	69	Completer.__init__	__init__(self, namespace=None)	todo	rlcompleter-complete	awaiting re-review: new mirror
-Lib/rlcompleter.py	71	101	Completer.complete	complete(self, text, state)	todo	rlcompleter-complete	awaiting re-review: new mirror
-Lib/rlcompleter.py	103	112	Completer._callable_postfix	_callable_postfix(self, val, word)	todo	rlcompleter-global	awaiting re-review: new mirror
-Lib/rlcompleter.py	114	139	Completer.global_matches	global_matches(self, text)	todo	rlcompleter-global	awaiting re-review: new mirror
-Lib/rlcompleter.py	141	213	Completer.attr_matches	attr_matches(self, text)	todo	rlcompleter-attr	awaiting re-review: new mirror
-Lib/rlcompleter.py	215	220	get_class_members	get_class_members(klass)	todo	rlcompleter-attr	awaiting re-review: new mirror
+Lib/rlcompleter.py	44	69	Completer.__init__	__init__(self, namespace=None)	modelled	rlcompleter-complete	
+Lib/rlcompleter.py	71	101	Completer.complete	complete(self, text, state)	modelled	rlcompleter-complete	
+Lib/rlcompleter.py	103	112	Completer._callable_postfix	_callable_postfix(self, val, word)	modelled	rlcompleter-global	
+Lib/rlcompleter.py	114	139	Completer.global_matches	global_matches(self, text)	modelled	rlcompleter-global	
+Lib/rlcompleter.py	141	213	Completer.attr_matches	attr_matches(self, text)	todo		withdrawn: False sentence: for attr '' the second try does not leave out names with '__' (word[:1] is never '__'), so 'c.' for a class with only _b gives c._b() and all dunder names, as the Lean law has it; the law also says got 'object' for every object as text, where CPython names its type (PurePosixPath).; entries were rlcompleter-attr
+Lib/rlcompleter.py	215	220	get_class_members	get_class_members(klass)	modelled	rlcompleter-attr	

@@ -23,7 +23,7 @@ Lib/ctypes/__init__.py	472	477	CDLL.__getattr__	__getattr__(self, name)	modelled
 Lib/ctypes/__init__.py	479	483	CDLL.__getitem__	__getitem__(self, name_or_ordinal)	modelled	ctypes-library-functions	
 Lib/ctypes/__init__.py	526	527	LibraryLoader.__init__	__init__(self, dlltype)	modelled	ctypes-library-functions	
 Lib/ctypes/__init__.py	529	537	LibraryLoader.__getattr__	__getattr__(self, name)	modelled	ctypes-library-functions	
-Lib/ctypes/__init__.py	539	540	LibraryLoader.__getitem__	__getitem__(self, name)	todo	ctypes-library-functions	awaiting re-review: the name is any value, and one that is no text is a TypeError
+Lib/ctypes/__init__.py	539	540	LibraryLoader.__getitem__	__getitem__(self, name)	modelled	ctypes-library-functions	
 Lib/ctypes/__init__.py	542	543	LibraryLoader.LoadLibrary	LoadLibrary(self, name)	modelled	ctypes-library-functions	
 Lib/ctypes/__init__.py	569	574	WinError	WinError(code=None, descr=None)	excluded		platform: defined only under `if _os.name == "nt"` (Lib/ctypes/__init__.py:562); never defined on the Linux build this project models
 Lib/ctypes/__init__.py	597	602	PYFUNCTYPE	PYFUNCTYPE(restype, *argtypes)	modelled	ctypes-functypes	
