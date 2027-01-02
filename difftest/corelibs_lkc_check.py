@@ -111,6 +111,13 @@ signal.setitimer(signal.ITIMER_REAL, 0)
 same(l.locked(), True)
 l.release()
 raises(RuntimeError, "release unlocked lock", l.release)
+# a second lock by the thread that has it waits, and another thread can unlock it
+same(l.acquire(), True)
+threading.Timer(.05, l.release).start()
+a = time.monotonic()
+same(l.acquire(), True)
+assert .04 <= time.monotonic() - a < 1
+l.release()
 
 # lock-event-once
 W = api.PyEvent_WaitTimed
@@ -132,11 +139,12 @@ same((woken, ev[0], api._PyEvent_IsSet(ev)), ([1] * 4, b"\1", 1))
 api._PyEvent_Notify(ev)
 same((W(ev, -1, 1), ev[0]), (1, b"\1"))
 FN = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p)
-runs, answers, res = [], [], [-1]
+runs, answers, res, given = [], [], [-1], set()
 
 
 def once(arg):
     runs.append(arg)
+    given.add(arg)
     time.sleep(.02)
     return res[0]
 
@@ -154,6 +162,10 @@ res[0] = 0
 runs.clear()
 threads(6, lambda i: answers.append(api._PyOnceFlag_CallOnceSlow(flag, fn, None)))
 same((answers, len(runs), flag[0]), ([0] * 6, 1, b"\4"))
+same(given, {None})
+# arg is handed to fn as it is
+flag[0] = 0
+same((api._PyOnceFlag_CallOnceSlow(flag, fn, ctypes.c_void_p(0x1234)), given), (0, {None, 0x1234}))
 same(dies("f = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p)(lambda a: 1); api._PyOnceFlag_CallOnceSlow(b, f, None)"), "Fatal Python error: unlock_once: invalid result from _PyOnceFlag_CallOnce")
 
 # lock-recursive-mutex

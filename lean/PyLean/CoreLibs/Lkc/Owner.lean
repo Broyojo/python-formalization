@@ -34,6 +34,27 @@ theorem lot_at {g : G} {h : Option Nat} (i : Inv g h) {t : Nat} {p : Pc} (k : g.
   · exact .inr (.inl ⟨_, _, k⟩)
   · exact .inr (.inr ⟨_, k⟩)
 
+theorem busy_iff (p : Pc) : ((∃ f b, p = .uclock f b) ∨ (∃ v b, p = .ustore v b) ∨ ∃ b, p = .uwake b) ↔ p.onLot = true := by
+  cases p <;> simp [Pc.onLot]
+/-- The parts busy and back of Inv, for the threads f -/
+def Kept (g : G) (f : Nat → T) : Prop :=
+  (∀ t w, g.lot = some (t, w) → ∃ p, f t = .at p ∧ ((∃ f b, p = .uclock f b) ∨ (∃ v b, p = .ustore v b) ∨ ∃ b, p = .uwake b)) ∧ ∀ w l, f w = .called l → ∃ t, g.lot = some (t, some w)
+/-- Threads at places without the lock of the queue can change, for who has that lock and who was taken out of the queue. -/
+theorem keeps {g : G} {h : Option Nat} (i : Inv g h) (f : Nat → T) (on : ∀ u p, p.onLot = true → g.th u = .at p → f u = .at p) (ca : ∀ u l, f u = .called l → g.th u = .called l) :
+    Kept g f := by
+  constructor
+  · intro t w z
+    obtain ⟨p, a, b⟩ := i.busy t w z
+    exact ⟨p, on t p ((busy_iff p).1 b) a, b⟩
+  · intro w l z; exact i.back w l (ca w l z)
+theorem keeps_at {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (p q : Pc) (k : g.th t = .at p) (hp : p.onLot = false) : Kept g (upd g.th t (.at q)) :=
+  keeps i (upd g.th t (.at q)) (fun u x hx z => by
+    have : u ≠ t := by rintro rfl; rw [k] at z; injection z with z; subst z; rw [hp] at hx; simp at hx
+    rw [upd_other _ _ this]; exact z) (fun u l z => by
+    by_cases e : u = t
+    · subst e; rw [upd_same] at z; simp at z
+    · rwa [upd_other _ _ e] at z)
+
 /-- A thread goes from a place to another one, neither of the two with the lock of the queue; the word, the owner and the queue stay. -/
 theorem quiet {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (p q : Pc) (k : g.th t = .at p) (hp : p.onLot = false) (hq : q.onLot = false)
     (same : (T.at q).has = (T.at p).has) (fine : (T.at q).fine) (tr : g.bits.locked = false → p.tries = true → q.tries = true) : Inv { g with th := upd g.th t (.at q) } h := by
@@ -68,6 +89,8 @@ theorem quiet {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (p q : Pc) (k : g
     obtain ⟨l, c⟩ := i.called u w z
     have : w ≠ t := by rintro rfl; rw [k] at c; simp at c
     exact ⟨l, by dsimp only; rw [upd_other _ _ this]; exact c⟩
+  · exact (keeps_at i t p q k hp).1
+  · exact (keeps_at i t p q k hp).2
   · intro a b
     obtain ⟨u, z⟩ := i.trying a b
     refine ⟨u, ?_⟩
@@ -116,6 +139,8 @@ theorem takes {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (p : Pc) (k : g.t
     obtain ⟨l, c⟩ := i.called u w z
     have : w ≠ t := by rintro rfl; rw [k] at c; simp at c
     exact ⟨l, by dsimp only; rw [upd_other _ _ this]; exact c⟩
+  · exact (keeps_at i t p (.done 1) k hp).1
+  · exact (keeps_at i t p (.done 1) k hp).2
   · intro _ b; simp at b
 
 theorem toPark_quiet {v : Bits} (l : L) (h : v.locked = true) : (toPark v l).onLot = false ∧ (T.at (toPark v l)).has = false ∧ (T.at (toPark v l)).fine := by
@@ -219,7 +244,7 @@ theorem run_inv {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (p : Pc) (a : A
         · exact z
         · have := i.parked z; rw [e] at this; simp at this
       have j := quiet i t _ (.ucas ⟨true, false⟩) k rfl rfl rfl (by simp [T.fine]) (by simp [Pc.tries])
-      refine ⟨none, ⟨rfl, ?_, ?_, by simp, ?_, i.nodup, ?_, fun z => absurd empty z, ?_, ?_, ?_, ?_, fun z => absurd empty z⟩⟩
+      refine ⟨none, ⟨rfl, ?_, ?_, by simp, ?_, i.nodup, ?_, fun z => absurd empty z, ?_, ?_, ?_, ?_, (keeps_at i t _ (.freed 0) k rfl).1, (keeps_at i t _ (.freed 0) k rfl).2, fun z => absurd empty z⟩⟩
       · intro u z; dsimp only at z; by_cases e : u = t
         · subst e; rw [upd_same] at z; simp [T.has] at z
         · rw [upd_other _ _ e] at z; have := i.only u z; rw [o] at this; injection this with this; exact absurd this.symm e
@@ -298,6 +323,10 @@ theorem run_inv {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (p : Pc) (a : A
     · intro u x z
       obtain ⟨l, c⟩ := i.called u x z
       exact ⟨l, (at' (.called l) (by simp) _ _ _).2 c⟩
+    · intro u x z
+      have : u = t := by rw [lw] at z; injection z with z; injection z with z _; exact z.symm
+      subst this; exact ⟨_, upd_same _ _ _, .inr (.inl ⟨_, _, rfl⟩)⟩
+    · intro u l z; exact i.back u l ((at' (.called l) (by simp) _ _ _).1 z)
     · intro _ b; have := i.word; rw [o] at this; dsimp only at b; rw [b] at this; simp at this
   case ustore v b =>
     obtain ⟨w, lw⟩ := lot_at i k rfl
@@ -352,6 +381,13 @@ theorem run_inv {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (p : Pc) (a : A
       obtain ⟨l, c⟩ := i.called u x z
       have : x ≠ t := by rintro rfl; rw [k] at c; simp at c
       exact ⟨l, by dsimp only; rw [upd_other _ _ this]; exact c⟩
+    · intro u x z
+      have := alone u ⟨x, z⟩; subst this
+      exact ⟨_, upd_same _ _ _, .inr (.inr ⟨_, rfl⟩)⟩
+    · intro u l z; dsimp only at z
+      by_cases e : u = t
+      · subst e; rw [upd_same] at z; simp at z
+      · rw [upd_other _ _ e] at z; exact i.back u l z
     · intro q free
       dsimp only at q free
       rw [m2] at free
@@ -381,7 +417,7 @@ theorem parkEnd (l : L) (r : Int) (b : Bits) (h : r ≠ 0) : (((Pc.park l).resum
       · simp [Pc.onLot, T.has, T.fine]
       · exact ⟨this.1, this.2.1, this.2.2.1⟩
 /-- A thread goes into the queue or out of it, while nobody has its lock. -/
-theorem moves {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (x : T) (q : List Nat) (free : g.lot = none) (h0 : (g.th t).has = false) (h1 : x.has = false) (h2 : x.fine) (h3 : ∀ p, x = .at p → p.onLot = false)
+theorem moves {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (x : T) (q : List Nat) (free : g.lot = none) (h0 : (g.th t).has = false) (h1 : x.has = false) (h2 : x.fine) (h3 : ∀ p, x = .at p → p.onLot = false) (h4 : ∀ l, x ≠ .called l)
     (nd : q.Nodup) (mem : ∀ u, u ∈ q ↔ (u ≠ t ∧ u ∈ g.queue) ∨ (u = t ∧ ∃ l, x = .asleep l)) (pk : q ≠ [] → g.bits.parked = true) (tr : q ≠ [] → g.bits.locked = false → ∃ u, u ≠ t ∧ Trying g u) : Inv { g with th := upd g.th t x, queue := q } h := by
   have gv (g' : G) (e : g'.lot = none) (u : Nat) : ¬ Given g' u := by rintro ⟨_, _, z⟩; rw [e] at z; simp at z
   have nolot (u : Nat) (p : Pc) (o : p.onLot = true) : g.th u ≠ .at p := by intro z; obtain ⟨w, z⟩ := lot_at i z o; rw [free] at z; simp at z
@@ -420,6 +456,11 @@ theorem moves {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (x : T) (q : List
   · intro u; exact ⟨fun f b z => absurd z (nolot' u _ rfl), fun f b z => absurd z (nolot' u _ rfl)⟩
   · intro u w z; dsimp only at z; rw [free] at z; simp at z
   · intro u w z; dsimp only at z; rw [free] at z; simp at z
+  · intro u w z; dsimp only at z; rw [free] at z; simp at z
+  · intro u l z; dsimp only at z
+    rcases same_or g t u x with ⟨_, e⟩ | ⟨_, e⟩ <;> rw [e] at z
+    · exact absurd z (h4 l)
+    · exact i.back u l z
   · intro a b
     obtain ⟨u, ut, z⟩ := tr a b
     refine ⟨u, ?_⟩
@@ -428,16 +469,81 @@ theorem moves {g : G} {h : Option Nat} (i : Inv g h) (t : Nat) (x : T) (q : List
     · exact .inl ⟨y, by dsimp only; rw [upd_other _ _ ut]; exact z, w⟩
     · rw [free] at z; simp at z
 
+/-- The lock goes from a thread in no call to another one in no call. -/
+theorem passes {g : G} {h : Option Nat} (i : Inv g h) (t u : Nat) (e : g.th t = .at (.done 1)) (k : Idle (g.th u)) : Inv { g with th := upd (upd g.th t (.at (.freed 0))) u (.at (.done 1)) } (some u) := by
+  have o : h = some t := i.only t (by rw [e]; rfl)
+  obtain ⟨p, kp, pl, ph, pt⟩ : ∃ p, g.th u = .at p ∧ p.onLot = false ∧ (T.at p).has = false ∧ p.tries = false := by
+    rcases k with ⟨r, n, k⟩ | ⟨r, k⟩
+    · exact ⟨_, k, rfl, by simp [T.has, n], rfl⟩
+    · exact ⟨_, k, rfl, rfl, rfl⟩
+  have ut : u ≠ t := by rintro rfl; rw [e] at kp; injection kp with kp; subst kp; simp [T.has] at ph
+  have cases' (v : Nat) : (v = u ∧ upd (upd g.th t (.at (.freed 0))) u (.at (.done 1)) v = .at (.done 1)) ∨ (v = t ∧ upd (upd g.th t (.at (.freed 0))) u (.at (.done 1)) v = .at (.freed 0)) ∨ (v ≠ u ∧ v ≠ t ∧ upd (upd g.th t (.at (.freed 0))) u (.at (.done 1)) v = g.th v) := by
+    by_cases a : v = u
+    · exact .inl ⟨a, by rw [a, upd_same]⟩
+    · by_cases b : v = t
+      · exact .inr (.inl ⟨b, by rw [upd_other _ _ a, b, upd_same]⟩)
+      · exact .inr (.inr ⟨a, b, by rw [upd_other _ _ a, upd_other _ _ b]⟩)
+  have at' (v : Nat) (x : Pc) (hx : x.onLot = true) : upd (upd g.th t (.at (.freed 0))) u (.at (.done 1)) v = .at x ↔ g.th v = .at x := by
+    rcases cases' v with ⟨a, c⟩ | ⟨a, c⟩ | ⟨a, d, c⟩ <;> rw [c]
+    · rw [a, kp]; constructor <;> intro z <;> injection z with z <;> subst z
+      · simp [Pc.onLot] at hx
+      · rw [pl] at hx; simp at hx
+    · rw [a, e]; constructor <;> intro z <;> injection z with z <;> subst z <;> simp [Pc.onLot] at hx
+  have nogive (v : Nat) : ¬ Given g v := by
+    rintro ⟨x, y, z⟩
+    have := i.given v ⟨x, y, z⟩; rw [o] at this; injection this with this; subst this
+    obtain ⟨_, c⟩ := i.called x t z; rw [e] at c; simp at c
+  have kk := keeps i (upd (upd g.th t (.at (.freed 0))) u (.at (.done 1))) (fun v x hx z => (at' v x hx).2 z) (fun v l z => by
+    rcases cases' v with ⟨a, c⟩ | ⟨a, c⟩ | ⟨a, d, c⟩ <;> rw [c] at z
+    · simp at z
+    · simp at z
+    · exact z)
+  constructor
+  · have := i.word; rw [o] at this; exact this
+  · intro v z; dsimp only at z
+    rcases cases' v with ⟨a, c⟩ | ⟨a, c⟩ | ⟨a, d, c⟩ <;> rw [c] at z
+    · rw [a]
+    · simp [T.has] at z
+    · have := i.only v z; rw [o] at this; injection this with this; exact absurd this.symm d
+  · rintro v ⟨x, y, z⟩; exact absurd ⟨x, (at' _ _ rfl).1 y, z⟩ (nogive v)
+  · intro v z; injection z with z; subst z; left; dsimp only; rw [upd_same]; rfl
+  · intro v; dsimp only
+    rcases cases' v with ⟨a, c⟩ | ⟨a, c⟩ | ⟨a, d, c⟩ <;> rw [c]
+    · trivial
+    · rfl
+    · exact i.fine v
+  · exact i.nodup
+  · intro v; dsimp only; rw [i.queue]
+    rcases cases' v with ⟨a, c⟩ | ⟨a, c⟩ | ⟨a, d, c⟩ <;> rw [c]
+    · rw [a, kp]; simp
+    · rw [a, e]; simp
+  · exact i.parked
+  · intro v; dsimp only; simp only [at' _ (.uclock _ _) rfl, at' _ (.ustore _ _) rfl, at' _ (.uwake _) rfl]; exact i.lot v
+  · intro v; dsimp only; simp only [at' _ (.uclock _ _) rfl, at' _ (.ustore _ _) rfl]; exact i.more v
+  · intro v w; dsimp only; simp only [at' _ (.uclock _ _) rfl, at' _ (.ustore _ _) rfl, at' _ (.uwake _) rfl]; exact i.target v w
+  · intro v x z
+    obtain ⟨l, c⟩ := i.called v x z
+    refine ⟨l, ?_⟩
+    dsimp only
+    rcases cases' x with ⟨a, d⟩ | ⟨a, d⟩ | ⟨a, f, d⟩
+    · rw [a, kp] at c; simp at c
+    · rw [a, e] at c; simp at c
+    · rw [d]; exact c
+  · exact kk.1
+  · exact kk.2
+  · intro _ b; have := i.word; rw [o] at this; dsimp only at b; rw [b] at this; simp at this
+
 theorem step_inv {g k : G} {h : Option Nat} (i : Inv g h) (s : Step g k) : ∃ h', Inv k h' := by
   cases s with
   | lock t l e =>
     rcases e with ⟨r, n, e⟩ | ⟨r, e⟩
     · exact ⟨h, quiet i t _ _ e rfl rfl (by simp [T.has, n]) trivial (by simp [Pc.tries])⟩
     · exact ⟨h, quiet i t _ _ e rfl rfl rfl trivial (by simp [Pc.tries])⟩
+  | pass t u e k => exact ⟨_, passes i t u e k⟩
   | unlock t e => exact ⟨h, quiet i t _ _ e rfl rfl rfl trivial (by simp [Pc.tries])⟩
   | run t p a e pl => exact run_inv i t p a e pl
   | sleep t l e free same =>
-    refine ⟨h, moves i t _ _ free (by rw [e]; rfl) rfl trivial (by simp) ?_ ?_ (fun _ => by rw [same]) (fun _ z => by rw [same] at z; simp at z)⟩
+    refine ⟨h, moves i t _ _ free (by rw [e]; rfl) rfl trivial (by simp) (by simp) ?_ ?_ (fun _ => by rw [same]) (fun _ z => by rw [same] at z; simp at z)⟩
     · have : t ∉ g.queue := by rw [i.queue, e]; simp
       rw [List.nodup_append]; exact ⟨i.nodup, by simp, by simp; exact fun a b c => this (c ▸ b)⟩
     · intro u
@@ -455,7 +561,7 @@ theorem step_inv {g k : G} {h : Option Nat} (i : Inv g h) (s : Step g k) : ∃ h
     exact ⟨h, quiet i t _ _ e rfl this.1 (by rw [this.2.1]; rfl) this.2.2 (by simp [Pc.tries])⟩
   | leave t l r e free why =>
     have := parkEnd l r g.bits (by omega)
-    refine ⟨h, moves i t _ _ free (by rw [e]; rfl) this.2.1 this.2.2 (by rintro p z; injection z with z; rw [← z]; exact this.1) (i.nodup.erase t) ?_ ?_ ?_⟩
+    refine ⟨h, moves i t _ _ free (by rw [e]; rfl) this.2.1 this.2.2 (by rintro p z; injection z with z; rw [← z]; exact this.1) (by simp) (i.nodup.erase t) ?_ ?_ ?_⟩
     · intro u; rw [i.nodup.mem_erase_iff]; simp
     · intro z; apply i.parked; intro y; rw [y] at z; simp at z
     · intro z b
@@ -523,6 +629,14 @@ theorem step_inv {g k : G} {h : Option Nat} (i : Inv g h) (s : Step g k) : ∃ h
     · intro u x z; dsimp only at z ⊢
       injection z with z; injection z with z1 z2; injection z2 with z2; subst z1 z2
       exact ⟨l, by rw [upd_other _ _ wt, upd_same]⟩
+    · intro u x z; dsimp only at z ⊢
+      injection z with z; injection z with z1 z2; subst z1
+      exact ⟨_, upd_same _ _ _, .inl ⟨_, _, rfl⟩⟩
+    · intro u k z; dsimp only at z ⊢
+      rcases cases' u (.at (.uclock l.f (decide (more ≠ 0)))) with ⟨a, b⟩ | ⟨a, b⟩ | ⟨a, c, b⟩ <;> rw [b] at z
+      · simp at z
+      · exact ⟨t, by rw [a]⟩
+      · obtain ⟨_, y⟩ := i.back u k z; rw [free] at y; simp at y
     · intro _ z; have := i.word; rw [o] at this; dsimp only at z; rw [z] at this; simp at this
   | takeNone t e free empty =>
     have o : h = some t := i.only t (by rw [e]; rfl)
@@ -563,6 +677,13 @@ theorem step_inv {g k : G} {h : Option Nat} (i : Inv g h) (s : Step g k) : ∃ h
       injection z with z; injection z with z1 z2; subst z1 z2
       rw [upd_same]; simp
     · intro u x z; dsimp only at z; injection z with z; injection z with _ z; simp at z
+    · intro u x z; dsimp only at z ⊢
+      injection z with z; injection z with z1 z2; subst z1
+      exact ⟨_, upd_same _ _ _, .inr (.inl ⟨_, _, rfl⟩)⟩
+    · intro u k z; dsimp only at z ⊢
+      rcases same_or g t u (.at (.ustore ⟨false, false⟩ none)) with ⟨a, b⟩ | ⟨a, b⟩ <;> rw [b] at z
+      · simp at z
+      · obtain ⟨_, y⟩ := i.back u k z; rw [free] at y; simp at y
     · intro z; exact absurd empty z
   | wake t w l b e mine hw =>
     have wt : w ≠ t := by rintro rfl; rw [e] at hw; simp at hw
@@ -621,6 +742,12 @@ theorem step_inv {g k : G} {h : Option Nat} (i : Inv g h) (s : Step g k) : ∃ h
     · intro u; exact ⟨fun f b z => absurd z (nolot u _ rfl), fun f b z => absurd z (nolot u _ rfl)⟩
     · intro u x z; simp at z
     · intro u x z; simp at z
+    · intro u x z; simp at z
+    · intro u k z; dsimp only at z
+      rcases cases' u with ⟨a, c⟩ | ⟨a, c⟩ | ⟨a, d, c⟩ <;> rw [c] at z
+      · simp at z
+      · simp at z
+      · obtain ⟨_, y⟩ := i.back u k z; rw [mine] at y; injection y with y; injection y with _ y; injection y with y; exact absurd y.symm d
     · intro y z
       obtain ⟨u, k⟩ := i.trying y z
       rw [tries_iff] at k
@@ -667,6 +794,11 @@ theorem step_inv {g k : G} {h : Option Nat} (i : Inv g h) (s : Step g k) : ∃ h
     · intro u; exact ⟨fun f b z => absurd z (nolot u _ rfl), fun f b z => absurd z (nolot u _ rfl)⟩
     · intro u x z; simp at z
     · intro u x z; simp at z
+    · intro u x z; simp at z
+    · intro u k z; dsimp only at z
+      rcases same_or g t u (.at (.freed 0)) with ⟨a, c⟩ | ⟨a, c⟩ <;> rw [c] at z
+      · simp at z
+      · obtain ⟨_, y⟩ := i.back u k z; rw [mine] at y; injection y with y; injection y with _ y; simp at y
     · intro y z
       obtain ⟨u, k⟩ := i.trying y z
       rw [tries_iff] at k
@@ -683,7 +815,7 @@ theorem reach_inv {g : G} (r : Reach g) : ∃ h, Inv g h := by
     constructor <;> simp [started, T.has, Given, T.fine]
   | step _ s ih => obtain ⟨h, i⟩ := ih; exact step_inv i s
 
-/-- The laws for any number of threads, in any order of their steps -/
+/-- The laws for any number of threads, in any order of their steps; who has the lock can leave it to another one. -/
 structure Threads : Prop where
   /-- Two threads never have the lock at the same time, those included to which it is handed over. -/
   one : ∀ g, Reach g → ∀ t u, Holds g t → Holds g u → t = u
@@ -693,6 +825,8 @@ structure Threads : Prop where
   noneLost : ∀ g, Reach g → g.queue ≠ [] → ∃ t, t ∉ g.queue ∧ (Holds g t ∨ g.bits.locked = false ∧ Trying g t)
   /-- Who sleeps is in the queue once, and the word says that there is somebody. -/
   asleep : ∀ g, Reach g → g.queue.Nodup ∧ (∀ t, t ∈ g.queue ↔ ∃ l, g.th t = .asleep l) ∧ (g.queue ≠ [] → g.bits.parked = true)
+  /-- Who was taken out of the queue and is not awake yet has a thread that is going to wake it: this one has the lock of the queue, is in mutex_unpark() or just after it, and has an entry to wake. -/
+  called : ∀ g, Reach g → ∀ w l, g.th w = .called l → ∃ t, g.lot = some (t, some w) ∧ ((∃ f b, g.th t = .at (.uclock f b)) ∨ (∃ v b, g.th t = .at (.ustore v (some b))) ∨ ∃ b, g.th t = .at (.uwake (some b)))
   /-- The unlock of an owner does not fail. -/
   freed : ∀ g, Reach g → ∀ t r, g.th t = .at (.freed r) → r = 0
 theorem threads : Threads := by
@@ -726,6 +860,19 @@ theorem threads : Threads := by
   · intro g r
     obtain ⟨h, i⟩ := reach_inv r
     exact ⟨i.nodup, i.queue, i.parked⟩
+  · intro g r w l k
+    obtain ⟨h, i⟩ := reach_inv r
+    obtain ⟨t, z⟩ := i.back w l k
+    refine ⟨t, z, ?_⟩
+    obtain ⟨_, a2, a3⟩ := i.target t _ z
+    obtain ⟨p, a, ⟨f, b, rfl⟩ | ⟨v, b, rfl⟩ | ⟨b, rfl⟩⟩ := i.busy t _ z
+    · exact .inl ⟨f, b, a⟩
+    · have := a2 v b a; cases b with
+      | none => simp at this
+      | some b => exact .inr (.inl ⟨v, b, a⟩)
+    · have := a3 b a; cases b with
+      | none => simp at this
+      | some b => exact .inr (.inr ⟨b, a⟩)
   · intro g r t x k
     obtain ⟨h, i⟩ := reach_inv r
     have := i.fine t; rw [k] at this; exact this

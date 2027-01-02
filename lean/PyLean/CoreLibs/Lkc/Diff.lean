@@ -14,19 +14,21 @@ def line : Call → String
   | .yield => "yield" | .clock => "clock" | .deadlineGet t => s!"deadlineget {t}" | .finalizing => "finalizing" | .raise c t => s!"raise {c} {t}" | .fatal t => s!"fatal {t}" | .pendingCalls => "pendingcalls"
   | .park e t f d => s!"park {e} {t} {match f with | some f => toString f | none => "no"} {if d then 1 else 0}" | .unpark => "unpark" | .handed b => s!"handed {match b with | some true => "1" | some false => "0" | none => "no"}" | .unparkAll => "unparkall"
   | .semaInit => "semainit" | .semaWait n => s!"semawait {n}" | .semaWakeup w => s!"semawakeup {w}" | .semaDestroy => "semadestroy"
-  | .ident => "ident" | .mutexLock => "mutexlock" | .mutexUnlock => "mutexunlock" | .once => "once"
+  | .ident => "ident" | .mutexLock => "mutexlock" | .mutexUnlock => "mutexunlock" | .once a => s!"once {a}"
 def bits (n : Nat) : Bits := ⟨n % 2 = 1, n / 2 % 2 = 1⟩
 def rw (n : Nat) : RW := ⟨n % 2 = 1, n / 2 % 2 = 1, n / 4⟩
 def raw (n : Nat) : Raw := ⟨n % 2 = 1, n / 2⟩
 def change (kind v : Nat) (m : M R) : M R :=
   match kind with
   | 1 => { m with bits := bits v } | 2 => { m with byte := v } | 3 => { m with rw := rw v } | 4 => { m with raw := raw v } | 5 => { m with thread := v } | 6 => { m with level := v } | 7 => { m with seq := v } | _ => m
-def world (tape : List (Nat × List Int)) : World R where
+/-- shown: at the exchange that puts the waiter 9 into the list its field next is told too. -/
+def world (tape : List (Nat × List Int)) (shown : Bool) : World R where
   ask c m :=
     let e := (tape.lookup m.rest.i).getD []
     let x (i : Nat) := e.getD i 0
     let r : Int := match c with | .clock | .deadlineGet _ | .ident => x 1 | _ => x 0
-    (⟨r, x 2, x 3⟩, change (x 4).toNat (x 5).toNat { m with rest := ⟨line c :: m.rest.log, m.rest.i + 1⟩ })
+    let more := match c with | .cas _ n => if shown && n / 2 == 9 then s!" next {m.nexts.getD 9 0}" else "" | _ => ""
+    (⟨r, x 2, x 3⟩, change (x 4).toNat (x 5).toNat { m with rest := ⟨(line c ++ more) :: m.rest.log, m.rest.i + 1⟩ })
 
 def handler : Handler := fun fn j => if fn ≠ "run" then none else some do
   let ints (j : Json) : Except String (List Int) := do (← j.getArr?).toList.mapM (·.getInt?)
@@ -34,7 +36,7 @@ def handler : Handler := fun fn j => if fn ≠ "run" then none else some do
   let tape ← (← (← j.getObjVal? "tape").getArr?).toList.mapM fun t => do
     let t ← ints t
     pure ((t.getD 0 0).toNat, t.drop 1)
-  let W := world tape
+  let W := world tape ((← (← j.getObjVal? "f").getStr?) = "rawlock")
   let s ← ints (← j.getObjVal? "s")
   let s (i : Nat) := (s.getD i 0).toNat
   let m : M R := ⟨bits (s 0), s 1, rw (s 2), raw (s 3), (← ints (← j.getObjVal? "nexts")).map Int.toNat, s 4, s 5, s 6, {}⟩
@@ -52,7 +54,7 @@ def handler : Handler := fun fn j => if fn ≠ "run" then none else some do
     | "rawlock" => get (rawLock W fuel 9 m) un | "rawunlock" => get (rawUnlock W fuel m) dead
     | "isset" => it (eventIsSet W m) | "notify" => un (eventNotify W m) | "wait" => get (eventWait W fuel m) un | "waittimed" => get (eventWaitTimed W fuel t flags.detach m) it
     | "unlockonce" => (let r := unlockOnce W n m; pure (match r.1 with | some r => toString r | none => "fatal", r.2))
-    | "once" => get (onceSlow W fuel m) fun r => pure (match r.1 with | some r => toString r | none => "fatal", r.2)
+    | "once" => get (onceSlow W fuel n m) fun r => pure (match r.1 with | some r => toString r | none => "fatal", r.2)
     | "ownedby" => it (ownedBy W n.toNat m) | "recislocked" => it (recIsLocked W m) | "reclock" => un (recLock W m) | "reclocktimed" => get (recLockTimed W fuel t flags m) it
     | "rectryunlock" => it (recTryUnlock W m) | "recunlock" => dead (recUnlock W m) | "recatfork" => un (recAtFork W n m)
     | "setparked" => (let r := setParkedAndWait W (rw n.toNat) m; pure (toString r.1.word, r.2)) | "readercount" => pure (toString (readerCount n.toNat), m)

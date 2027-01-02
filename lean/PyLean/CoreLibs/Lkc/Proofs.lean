@@ -107,11 +107,11 @@ theorem map_exists {α β : Type} (f : Nat → Option α) (g : α → β) (P : �
   · rintro ⟨q, p, rfl⟩
     obtain ⟨n, e⟩ := (h q).2 p
     exact ⟨n, by simp [e]⟩
-theorem raw_lock_turn (me : Nat) (p : Raw × Option Nat × M S) : rawLockTurn W me p = RawLockTurn W me p := by
+theorem raw_lock_turn (me : Nat) (p : Raw × Bool × M S) : rawLockTurn W me p = RawLockTurn W me p := by
   obtain ⟨⟨l, h⟩, w, m⟩ := p
   cases w with
-  | some n => by_cases a : (W.ask (.semaWait n) m).1.r = 0 <;> cases l <;> simp [rawLockTurn, RawLockTurn, PARK_OK, a]
-  | none =>
+  | true => by_cases a : (W.ask (.semaWait (-1)) m).1.r = 0 <;> cases l <;> simp [rawLockTurn, RawLockTurn, PARK_OK, a]
+  | false =>
     cases l
     · simp only [rawLockTurn, RawLockTurn, casRaw, World.act, Raw.word, does_cons, does_nil]
       simp; split <;> simp_all
@@ -150,7 +150,7 @@ theorem once_eq (res : Int) (m : M S) : unlockOnce W res m = Once W res m := by
   · by_cases b : res = -1
     · subst b; exact congrArg (Prod.mk _) (key 0 _ _)
     · simp [a, b, World.act]
-theorem once_turn (p : Nat × M S) : onceTurn W p = OnceTurn W p := by
+theorem once_turn (arg : Int) (p : Nat × M S) : onceTurn W arg p = OnceTurn W arg p := by
   obtain ⟨v, m⟩ := p
   unfold onceTurn OnceTurn
   simp only [once_eq, casByte, loadByte, World.act, does_cons, does_nil]
@@ -229,7 +229,7 @@ theorem law : Law (fns : Fns S) := by
   case waitTimed => intro W t d m r; exact runs_congr (event_turn W t d) m r
   case wait => intro W m r; exact runs_congr (fun s => by rw [event_turn]; rfl) m r
   case unlockOnce => intro W res m; exact once_eq W res m
-  case once => intro W m r; exact runs_congr (once_turn W) _ r
+  case once => intro W arg m r; exact runs_congr (once_turn W arg) _ r
   case ownedBy => intro W t m; rfl
   case recIsLocked => intro W m; rfl
   case recLock =>

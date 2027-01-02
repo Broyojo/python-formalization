@@ -20,8 +20,8 @@ structure Fns where
   insertion : Table → List Nat → Nat → Nat → List Nat
   findIndex : List Reindex → Nat → Int
   quickcheck : Table → Bool → List Nat → Bool → Bool → Bool → Nat
-  isNormalized : Table → Forms → Bool → String → List Nat → Out
-  normalize : Table → Forms → Bool → String → List Nat → Out
+  isNormalized : Table → Forms → Self → String → List Nat → Out
+  normalize : Table → Forms → Self → String → List Nat → Out
 def fns : Fns := ⟨Ucn.insertion, Ucn.findIndex, Ucn.quickcheck, Ucn.isNormalized, Ucn.normalize⟩
 
 structure Law (F : Fns) : Prop where
@@ -37,12 +37,12 @@ structure Law (F : Fns) : Prop where
     (F.quickcheck T false s nfc k true = 2 ↔ ∃ i, Falls T s i ∧ ∀ c ∈ s.take i, answer T nfc k c = 0) ∧ F.quickcheck T false s nfc k true ≤ 2
   emptyIs : ∀ T W o form, F.isNormalized T W o form [] = .bool true
   isNormalized : ∀ T W o form nfc k s, s ≠ [] → Names form nfc k → F.isNormalized T W o form s =
-    if F.quickcheck T o s nfc k false = 0 then .bool true else if F.quickcheck T o s nfc k false = 2 then .bool false
-    else match W nfc k s with | .ok r => .bool (decide (r = s)) | .error e => .error e.1 e.2
+    if F.quickcheck T o.older s nfc k false = 0 then .bool true else if F.quickcheck T o.older s nfc k false = 2 then .bool false
+    else match W nfc o k s with | .ok r => .bool (decide (r = s)) | .error e => .error e.1 e.2
   otherIs : ∀ T W o form s, s ≠ [] → form ∉ ["NFC", "NFKC", "NFD", "NFKD"] → F.isNormalized T W o form s = .error "ValueError" "invalid normalization form"
   emptyNormalize : ∀ T W o form, F.normalize T W o form [] = .input
   normalize : ∀ T W o form nfc k s, s ≠ [] → Names form nfc k → F.normalize T W o form s =
-    if F.quickcheck T o s nfc k true = 0 then .input else match W nfc k s with | .ok r => .made r | .error e => .error e.1 e.2
+    if F.quickcheck T o.older s nfc k true = 0 then .input else match W nfc o k s with | .ok r => .made r | .error e => .error e.1 e.2
   otherNormalize : ∀ T W o form s, s ≠ [] → form ∉ ["NFC", "NFKC", "NFD", "NFKD"] → F.normalize T W o form s = .error "ValueError" "invalid normalization form"
 
 end PyLean.CoreLibs.Ucn

@@ -64,26 +64,32 @@ inductive Out
   | made (s : List Nat)
   | error (cls text : String)
   deriving DecidableEq
-/-- nfc_nfkc() for true, and nfd_nfkd() for false, with self, the input and k -/
-abbrev Forms := Bool → Bool → List Nat → Except (String × String) (List Nat)
+/-- The self of the two methods and of the functions below them: the module, ucd_3_2_0, or NULL, as a call from C without a module has it -/
+inductive Self
+  | module | ucd320 | null
+  deriving DecidableEq
+/-- UCD_Check(), unicodedata.c:88 -/
+def Self.older (s : Self) : Bool := s = .ucd320
+/-- nfc_nfkc() for true, and nfd_nfkd() for false, with self, k and the input -/
+abbrev Forms := Bool → Self → Bool → List Nat → Except (String × String) (List Nat)
 def formOf (form : String) : Option (Bool × Bool) :=
   if form = "NFC" then some (true, false) else if form = "NFKC" then some (true, true) else if form = "NFD" then some (false, false) else if form = "NFKD" then some (false, true) else none
 /-- unicodedata.c:1022-1073 -/
-def isNormalized (T : Table) (W : Forms) (older : Bool) (form : String) (input : List Nat) : Out :=
+def isNormalized (T : Table) (W : Forms) (self : Self) (form : String) (input : List Nat) : Out :=
   if input.length = 0 then .bool true
   else match formOf form with
     | none => .error "ValueError" "invalid normalization form"
     | some (nfc, k) =>
-      let m := quickcheck T older input nfc k false
-      if m = 1 then (match W nfc k input with
+      let m := quickcheck T self.older input nfc k false
+      if m = 1 then (match W nfc self k input with
         | .error e => .error e.1 e.2
         | .ok cmp => .bool (input == cmp))
       else .bool (m == 0)
 /-- unicodedata.c:1090-1130 -/
-def normalize (T : Table) (W : Forms) (older : Bool) (form : String) (input : List Nat) : Out :=
+def normalize (T : Table) (W : Forms) (self : Self) (form : String) (input : List Nat) : Out :=
   let turn (nfc k : Bool) : Out :=
-    if quickcheck T older input nfc k true = 0 then .input
-    else match W nfc k input with
+    if quickcheck T self.older input nfc k true = 0 then .input
+    else match W nfc self k input with
       | .error e => .error e.1 e.2
       | .ok s => .made s
   if input.length = 0 then .input

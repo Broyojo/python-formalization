@@ -82,7 +82,7 @@ def gen_case(rng):
     last = {1: 0, 2: rng.choice([1, 1]) if byte[-1] == 2 else 4, 3: 0, 4: 0, 7: 2}.get(k)
     if last is not None:
         tape.append([len(tape) + rng.choice([0, 3]), 0, 7, 1, 0, k, last])
-    return dict(mod="corelibs", fn="lkc.run", f=f, n=n, t=t, flags=rng.choice([0, 1, 1, 2, 3, 4, 5, 8, 11, 11, 15]), s=s, nexts=[0] + [rng.choice([0, rng.randint(1, 8)]) for _ in range(8)], tape=tape)
+    return dict(mod="corelibs", fn="lkc.run", f=f, n=n, t=t, flags=rng.choice([0, 1, 1, 2, 3, 4, 5, 8, 11, 11, 15]), s=s, nexts=[0] + [rng.choice([0, rng.randint(1, 8)]) for _ in range(9)], tape=tape)
 
 
 class Long(Exception):

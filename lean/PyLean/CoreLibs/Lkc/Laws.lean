@@ -63,15 +63,15 @@ def UnlockTurn (W : World S) (p : Bits × M S) : (Bits × M S) ⊕ Int × M S :=
     if a.bits = ⟨true, false⟩ then .inr (0, { a with bits := ⟨false, false⟩ }) else .inl (a.bits, a)
 def UnlockSays (W : World S) (m : M S) (r : Int × M S) : Prop := Runs (UnlockTurn W) ((does W [.load] m).bits, does W [.load] m) r
 
-def RawLockTurn (W : World S) (me : Nat) (p : Raw × Option Nat × M S) : (Raw × Option Nat × M S) ⊕ M S :=
+def RawLockTurn (W : World S) (me : Nat) (p : Raw × Bool × M S) : (Raw × Bool × M S) ⊕ M S :=
   match p with
-  | (v, some next, m) => .inl (v, if (W.ask (.semaWait next) m).1.r = 0 then none else some next, does W [.semaWait next] m)
-  | (⟨false, h⟩, none, m) =>
+  | (v, true, m) => .inl (v, decide ((W.ask (.semaWait (-1)) m).1.r ≠ 0), does W [.semaWait (-1)] m)
+  | (⟨false, h⟩, false, m) =>
     let a := does W [.cas (2 * h) (1 + 2 * h)] m
-    if a.raw = ⟨false, h⟩ then .inr { a with raw := ⟨true, h⟩ } else .inl (a.raw, none, a)
-  | (⟨true, h⟩, none, m) =>
-    let a := does W [.cas (1 + 2 * h) (1 + 2 * me)] m
-    if a.raw = ⟨true, h⟩ then .inl (⟨true, h⟩, some h, { a with raw := ⟨true, me⟩ }) else .inl (a.raw, none, a)
+    if a.raw = ⟨false, h⟩ then .inr { a with raw := ⟨true, h⟩ } else .inl (a.raw, false, a)
+  | (⟨true, h⟩, false, m) =>
+    let a := does W [.cas (1 + 2 * h) (1 + 2 * me)] { m with nexts := m.nexts.set me h }
+    if a.raw = ⟨true, h⟩ then .inl (⟨true, h⟩, true, { a with raw := ⟨true, me⟩ }) else .inl (a.raw, false, a)
 def RawUnlockTurn (W : World S) (p : Raw × M S) : (Raw × M S) ⊕ Option Unit × M S :=
   match p with
   | (⟨false, _⟩, m) => .inr (none, does W [.fatal "unlocking mutex that is not locked"] m)
@@ -99,12 +99,12 @@ def Once (W : World S) (res : Int) (m : M S) : Option Int × M S :=
   if res = 0 then (some 0, wake g { g with byte := 4 })
   else if res = -1 then (some (-1), wake f { f with byte := 0 })
   else (none, does W [.fatal "invalid result from _PyOnceFlag_CallOnce"] m)
-def OnceTurn (W : World S) (p : Nat × M S) : (Nat × M S) ⊕ Option Int × M S :=
+def OnceTurn (W : World S) (arg : Int) (p : Nat × M S) : (Nat × M S) ⊕ Option Int × M S :=
   let (v, m) := p
   let wait (e : Nat) (m : M S) : (Nat × M S) ⊕ Option Int × M S := let w := does W [.park e (-1) none true, .load] m; .inl (w.byte, w)
   if v = 0 then
     let a := does W [.cas 0 1] m
-    let f := W.ask .once { a with byte := 1 }
+    let f := W.ask (.once arg) { a with byte := 1 }
     if a.byte = 0 then .inr (Once W f.1.r f.2) else .inl (a.byte, a)
   else if v = 4 then .inr (some 0, m)
   else if v % 4 < 2 then
@@ -173,7 +173,7 @@ structure Fns (S : Type) where
   waitTimed : World S → Nat → Int → Bool → M S → Option (Int × M S)
   wait : World S → Nat → M S → Option (M S)
   unlockOnce : World S → Int → M S → Option Int × M S
-  once : World S → Nat → M S → Option (Option Int × M S)
+  once : World S → Nat → Int → M S → Option (Option Int × M S)
   ownedBy : World S → Nat → M S → Int × M S
   recIsLocked : World S → M S → Int × M S
   recLock : World S → M S → M S
@@ -204,14 +204,14 @@ structure Law (F : Fns S) : Prop where
   lock : ∀ W m r, (∃ n, F.lock W n m = some r) ↔ ∃ q, LockSays W (-1) ⟨true, false, false, false⟩ m q ∧ r = q.2
   unlock : ∀ W m r, (∃ n, F.unlock W n m = some r) ↔ ∃ q, UnlockSays W m q ∧ r = if q.1 < 0 then (none, does W [.fatal "unlocking mutex that is not locked"] q.2) else (some (), q.2)
   isLocked : ∀ m, F.isLocked m = one (m.bits.locked = true)
-  rawLock : ∀ W me m r, (∃ n, F.rawLock W n me m = some r) ↔ ∃ q, Runs (RawLockTurn W me) ((does W [.semaInit, .load] m).raw, none, does W [.semaInit, .load] m) q ∧ r = does W [.semaDestroy] q
+  rawLock : ∀ W me m r, (∃ n, F.rawLock W n me m = some r) ↔ ∃ q, Runs (RawLockTurn W me) ((does W [.semaInit, .load] m).raw, false, does W [.semaInit, .load] m) q ∧ r = does W [.semaDestroy] q
   rawUnlock : ∀ W m r, (∃ n, F.rawUnlock W n m = some r) ↔ Runs (RawUnlockTurn W) ((does W [.load] m).raw, does W [.load] m) r
   isSet : ∀ W m, F.isSet W m = (one ((does W [.load] m).byte = 1), does W [.load] m)
   notify : ∀ W m, F.notify W m = (let a := does W [.exchange 1] m; if a.byte < 2 then { a with byte := 1 } else does W [.unparkAll] { a with byte := 1 })
   waitTimed : ∀ W t d m r, (∃ n, F.waitTimed W n t d m = some r) ↔ Runs (EventTurn W t d) m r
   wait : ∀ W m r, (∃ n, F.wait W n m = some r) ↔ Runs (EventWaitTurn W) m r
   unlockOnce : ∀ W res m, F.unlockOnce W res m = Once W res m
-  once : ∀ W m r, (∃ n, F.once W n m = some r) ↔ Runs (OnceTurn W) ((does W [.load] m).byte, does W [.load] m) r
+  once : ∀ W arg m r, (∃ n, F.once W n arg m = some r) ↔ Runs (OnceTurn W arg) ((does W [.load] m).byte, does W [.load] m) r
   ownedBy : ∀ W t m, F.ownedBy W t m = (one ((does W [.loadThread] m).thread = t), does W [.loadThread] m)
   recIsLocked : ∀ W m, F.recIsLocked W m = (one ((Owner W m).2.thread = (Owner W m).1), (Owner W m).2)
   recLock : ∀ W m, F.recLock W m = (let o := Owner W m; if o.2.thread = o.1 then { o.2 with level := (o.2.level + 1) % 2 ^ 64 } else own W o.1 (does W [.mutexLock] o.2))

@@ -114,11 +114,15 @@ def upd (f : Nat → T) (t : Nat) (x : T) : Nat → T := fun u => if u = t then 
 def Pc.plain : Pc → Bool
   | park _ | upark | uwake _ | done _ | freed _ => false
   | _ => true
+/-- In no call, and without the lock -/
+def Idle (x : T) : Prop := (∃ r, r ≠ 1 ∧ x = .at (.done r)) ∨ ∃ r, x = .at (.freed r)
 def started : G := ⟨⟨false, false⟩, fun _ => .at (.done 0), [], none⟩
 
 inductive Step : G → G → Prop
   /-- A thread that does not own the lock calls _PyMutex_LockTimed(), with any time and flags. -/
-  | lock (g : G) (t : Nat) (l : L) (h : (∃ r, r ≠ 1 ∧ g.th t = .at (.done r)) ∨ ∃ r, g.th t = .at (.freed r)) : Step g { g with th := upd g.th t (.at (.load0 l)) }
+  | lock (g : G) (t : Nat) (l : L) (h : Idle (g.th t)) : Step g { g with th := upd g.th t (.at (.load0 l)) }
+  /-- The owner, in no call, leaves the lock to another thread that is in no call: PyMutex does not know who locked it, so that other one can unlock it, and the first one can lock it again, which waits. -/
+  | pass (g : G) (t u : Nat) (h : g.th t = .at (.done 1)) (k : Idle (g.th u)) : Step g { g with th := upd (upd g.th t (.at (.freed 0))) u (.at (.done 1)) }
   /-- The owner calls _PyMutex_TryUnlock(). -/
   | unlock (g : G) (t : Nat) (h : g.th t = .at (.done 1)) : Step g { g with th := upd g.th t (.at .uload) }
   /-- An atomic operation or another call, with any answer -/
@@ -173,6 +177,8 @@ structure Inv (g : G) (h : Option Nat) : Prop where
   more : ∀ t, (∀ f b, g.th t = .at (.uclock f b) → g.queue ≠ [] → b = true) ∧ (∀ v b, g.th t = .at (.ustore v b) → (g.queue ≠ [] → v.parked = true) ∧ v.locked = (b == some true) ∧ (b = none → g.queue = []))
   target : ∀ t w, g.lot = some (t, w) → (∀ f b, g.th t = .at (.uclock f b) → w ≠ none) ∧ (∀ v b, g.th t = .at (.ustore v b) → w.isSome = b.isSome) ∧ ∀ b, g.th t = .at (.uwake b) → w.isSome = b.isSome
   called : ∀ t w, g.lot = some (t, some w) → ∃ l, g.th w = .called l
+  busy : ∀ t w, g.lot = some (t, w) → ∃ p, g.th t = .at p ∧ ((∃ f b, p = .uclock f b) ∨ (∃ v b, p = .ustore v b) ∨ ∃ b, p = .uwake b)
+  back : ∀ w l, g.th w = .called l → ∃ t, g.lot = some (t, some w)
   trying : g.queue ≠ [] → g.bits.locked = false → ∃ t, Trying g t
 
 end PyLean.CoreLibs.Lkc

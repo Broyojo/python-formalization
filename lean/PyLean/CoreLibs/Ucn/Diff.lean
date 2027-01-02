@@ -15,19 +15,19 @@ def handler : Handler := fun fn j => if fn ≠ "run" then none else some do
   let recs ← lists "recs"
   let of (i : Nat) (c : Nat) := match recs.find? fun r => r.getD 0 0 = c with | some r => r.getD i 0 | none => 77
   let T : Table := ⟨of 1, of 2⟩
-  let (nfc, k, older) : Bool × Bool × Bool := (decide ((← nat "nfc") ≠ 0), decide ((← nat "k") ≠ 0), decide ((← nat "older") = 1))
+  let (nfc, k, self) : Bool × Bool × Self := (decide ((← nat "nfc") ≠ 0), decide ((← nat "k") ≠ 0), match ← nat "older" with | 1 => .ucd320 | 2 => .null | _ => .module)
   let result ← j.getObjVal? "result"
   let given : Except (String × String) (List Nat) ← (if result.isNull then pure (.error ("MemoryError", "")) else do pure (.ok (← nats result)) : Except String _)
-  let W : Forms := fun a b t => if a = nfc ∧ b = k ∧ t = s then given else .error ("no such call", "")
+  let W : Forms := fun a o b t => if a = nfc ∧ o = self ∧ b = k ∧ t = s then given else .error ("no such call", "")
   let form ← (← j.getObjVal? "form").getStr?
   let out : Out → String
     | .bool b => s!"bool {if b then 1 else 0}" | .input => "input" | .made l => s!"made {words l}" | .error c t => s!"error {c} {t}"
   let r ← (match ← (← j.getObjVal? "f").getStr? with
     | "sort" => do pure ("[" ++ ", ".intercalate ((insertion T s (← nat "start") (← nat "end")).map toString) ++ "]")
     | "find" => do pure (toString (findIndex ((← lists "table").map fun r => ⟨r.getD 0 0, r.getD 1 0, r.getD 2 0⟩) (← nat "code")))
-    | "quick" => do pure (toString (quickcheck T older s nfc k ((← nat "yes") ≠ 0)))
-    | "is" => pure (out (isNormalized T W older form s))
-    | "normalize" => pure (out (normalize T W older form s))
+    | "quick" => do pure (toString (quickcheck T self.older s nfc k ((← nat "yes") ≠ 0)))
+    | "is" => pure (out (isNormalized T W self form s))
+    | "normalize" => pure (out (normalize T W self form s))
     | f => throw s!"no function {f}" : Except String String)
   pure (Json.mkObj [("ok", toJson r)])
 

@@ -29,7 +29,7 @@ structure Raw where
   deriving DecidableEq, Repr
 def Raw.word (b : Raw) : Nat := (if b.locked then 1 else 0) + 2 * b.head
 
-/-- nexts: the field next of the waiters 1, 2 and so on; byte: the byte of a PyEvent or a _PyOnceFlag -/
+/-- nexts: the field next of the waiters 1, 2 and so on, with a place for each waiter that there is; byte: the byte of a PyEvent or a _PyOnceFlag -/
 structure M (S : Type) where
   bits : Bits
   byte : Nat
@@ -50,13 +50,13 @@ structure Flags where
   python : Bool
   deriving DecidableEq, Repr
 
-/-- The atomic operations, with the words in them, and the calls. park has the expected word, the time, time_to_be_fair when there is an entry, and detach; its answer has handed_off in a. unpark answers in r if there is a waiter, in a its time_to_be_fair and in b has_more_waiters; handed tells what mutex_unpark() left in its entry. semaWait has the field next of the waiter. -/
+/-- The atomic operations, with the words in them, and the calls. park has the expected word, the time, time_to_be_fair when there is an entry, and detach; its answer has handed_off in a. unpark answers in r if there is a waiter, in a its time_to_be_fair and in b has_more_waiters; handed tells what mutex_unpark() left in its entry. semaWait has the time. once is the call of fn with its argument, a pointer as a number. -/
 inductive Call
   | load | cas (expected new : Nat) | store (n : Nat) | exchange (n : Nat) | subReader | loadThread | storeThread (n : Nat) | fenceRelease | fenceAcquire
   | yield | clock | deadlineGet (t : Int) | finalizing | raise (cls text : String) | fatal (text : String) | pendingCalls
   | park (expected : Nat) (timeout : Int) (fair : Option Int) (detach : Bool) | unpark | handed (b : Option Bool) | unparkAll
-  | semaInit | semaWait (next : Nat) | semaWakeup (w : Nat) | semaDestroy
-  | ident | mutexLock | mutexUnlock | once
+  | semaInit | semaWait (time : Int) | semaWakeup (w : Nat) | semaDestroy
+  | ident | mutexLock | mutexUnlock | once (arg : Int)
   deriving DecidableEq, Repr
 structure Ans where
   r : Int := 0
@@ -187,28 +187,26 @@ def die (text : String) (m : M S) : Option Unit × M S := (none, W.act (.fatal t
 /-- lock.c:665-670 -/
 def unlock (fuel : Nat) (m : M S) : Option (Option Unit × M S) :=
   (tryUnlock W fuel m).map fun (r, m) => if r < 0 then die W "unlocking mutex that is not locked" m else (some (), m)
-/-- lock.c:675-678, with _PyMutex_IsLocked() of pylock.h:82-86 -/
+/-- lock.c:675-678, with _PyMutex_IsLocked() of pylock.h:73-77 -/
 def isLocked (m : M S) : Int := if m.bits.locked then 1 else 0
 
-/-- lock.c:218-246: one turn with v, or one more wait for the semaphore, when this waiter, me, was added in front of next -/
-def rawLockTurn (me : Nat) (p : Raw × Option Nat × M S) : (Raw × Option Nat × M S) ⊕ M S :=
+/-- lock.c:218-246: one turn with v, or one more wait for the semaphore, when this waiter, me, is in the list. waiter.next is stored before the exchange, where other threads cannot see the waiter yet. -/
+def rawLockTurn (me : Nat) (p : Raw × Bool × M S) : (Raw × Bool × M S) ⊕ M S :=
   let (v, wait, m) := p
-  match wait with
-  | some next =>
-    let (res, m) := W.ask (.semaWait next) m
-    if res.r ≠ PARK_OK then .inl (v, some next, m) else .inl (v, none, m)
-  | none =>
-    if !v.locked then
-      let (got, v, m) := casRaw W v { v with locked := true } m
-      if got then .inr m else .inl (v, none, m)
-    else
-      let next := v.head
-      let (got, v, m) := casRaw W v ⟨true, me⟩ m
-      if got then .inl (v, some next, m) else .inl (v, none, m)
+  if wait then
+    let (res, m) := W.ask (.semaWait (-1)) m
+    if res.r ≠ PARK_OK then .inl (v, true, m) else .inl (v, false, m)
+  else if !v.locked then
+    let (got, v, m) := casRaw W v { v with locked := true } m
+    if got then .inr m else .inl (v, false, m)
+  else
+    let m := { m with nexts := m.nexts.set me v.head }
+    let (got, v, m) := casRaw W v ⟨true, me⟩ m
+    if got then .inl (v, true, m) else .inl (v, false, m)
 /-- lock.c:212-249 -/
 def rawLock (fuel : Nat) (me : Nat) (m : M S) : Option (M S) :=
   let (v, m) := loadRaw W (W.act .semaInit m)
-  (turns (rawLockTurn W me) fuel (v, none, m)).map (W.act .semaDestroy)
+  (turns (rawLockTurn W me) fuel (v, false, m)).map (W.act .semaDestroy)
 /-- lock.c:255-273 -/
 def rawUnlockTurn (p : Raw × M S) : (Raw × M S) ⊕ Option Unit × M S :=
   let (v, m) := p
@@ -259,13 +257,13 @@ def unlockOnce (res : Int) (m : M S) : Option Int × M S :=
     let (old, m) := exchangeByte W new m
     (some res, if old / 2 % 2 ≠ 0 then W.act .unparkAll m else m)
 /-- lock.c:359-386 -/
-def onceTurn (p : Nat × M S) : (Nat × M S) ⊕ Option Int × M S :=
+def onceTurn (arg : Int) (p : Nat × M S) : (Nat × M S) ⊕ Option Int × M S :=
   let (v, m) := p
   if v = 0 then
     let (got, v, m) := casByte W v 1 m
     if !got then .inl (v, m)
     else
-      let (res, m) := W.ask .once m
+      let (res, m) := W.ask (.once arg) m
       .inr (unlockOnce W res.r m)
   else if v = 4 then .inr (some 0, m)
   else
@@ -277,7 +275,7 @@ def onceTurn (p : Nat × M S) : (Nat × M S) ⊕ Option Int × M S :=
       else (true, v, m)
     if !ok then .inl (v, m) else .inl (loadByte W (W.act (.park v (-1) none true) m))
 /-- lock.c:356-387 -/
-def onceSlow (fuel : Nat) (m : M S) : Option (Option Int × M S) := turns (onceTurn W) fuel (loadByte W m)
+def onceSlow (fuel : Nat) (arg : Int) (m : M S) : Option (Option Int × M S) := turns (onceTurn W arg) fuel (loadByte W m)
 
 /-- lock.c:390-393 -/
 def ownedBy (tid : Nat) (m : M S) : Int × M S := let m := W.act .loadThread m; (if m.thread = tid then 1 else 0, m)

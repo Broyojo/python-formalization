@@ -269,9 +269,9 @@ theorem law : Law fns where
   emptyIs _ _ _ _ := rfl
   isNormalized T W o form nfc k s h n := by
     have l : ¬ s.length = 0 := fun z => h (List.length_eq_zero_iff.1 z)
-    show Ucn.isNormalized T W o form s = if quickcheck T o s nfc k false = 0 then _ else if quickcheck T o s nfc k false = 2 then _ else _
-    have b : quickcheck T o s nfc k false ≤ 2 := by
-      cases o
+    show Ucn.isNormalized T W o form s = if quickcheck T o.older s nfc k false = 0 then _ else if quickcheck T o.older s nfc k false = 2 then _ else _
+    have b : quickcheck T o.older s nfc k false ≤ 2 := by
+      cases o.older
       · by_cases a : s.all (· < 128) = true
         · simp [quickcheck, a]
         · unfold quickcheck; rw [if_neg (by simp), if_neg a]; exact (all_law T nfc k s 0 0 (by omega)).2.2
@@ -279,12 +279,12 @@ theorem law : Law fns where
     unfold Ucn.isNormalized
     rw [if_neg l, names_form form nfc k n]
     dsimp only
-    generalize quickcheck T o s nfc k false = m at b
+    generalize quickcheck T o.older s nfc k false = m at b
     have : m = 0 ∨ m = 1 ∨ m = 2 := by omega
     rcases this with m | m | m <;> subst m
     · rfl
     · simp only [if_true, Nat.one_ne_zero, if_false, show ¬ (1 : Nat) = 2 by omega]
-      cases W nfc k s with
+      cases W nfc o k s with
       | error e => rfl
       | ok r => simp only [Out.bool.injEq]; by_cases z : r = s
                 · simp [z]
@@ -300,7 +300,7 @@ theorem law : Law fns where
   emptyNormalize _ _ _ _ := rfl
   normalize T W o form nfc k s h n := by
     have l : ¬ s.length = 0 := fun z => h (List.length_eq_zero_iff.1 z)
-    show Ucn.normalize T W o form s = if quickcheck T o s nfc k true = 0 then _ else _
+    show Ucn.normalize T W o form s = if quickcheck T o.older s nfc k true = 0 then _ else _
     unfold Names at n
     subst n
     unfold Ucn.normalize

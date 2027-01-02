@@ -36,7 +36,8 @@ static void tell(const char *f, ...)
     }
 }
 static unsigned long long word(const void *p, unsigned long long v);
-#define CAS(p, e, n) ({ __auto_type p_ = (p); __auto_type e_ = (e); __typeof__(*p_) n_ = (n); tell("cas %llu %llu", word(p_, *e_), word(p_, n_)); int r_ = *p_ == *e_; if (r_) *p_ = n_; else *e_ = *p_; r_; })
+static void tell_cas(const void *p, unsigned long long e, unsigned long long n);
+#define CAS(p, e, n) ({ __auto_type p_ = (p); __auto_type e_ = (e); __typeof__(*p_) n_ = (n); tell_cas(p_, word(p_, *e_), word(p_, n_)); int r_ = *p_ == *e_; if (r_) *p_ = n_; else *e_ = *p_; r_; })
 #define LOAD(p) (tell("load"), *(p))
 #define STORE(p, n) do { __auto_type n_ = (n); tell("store %llu", word(p, n_)); *(p) = n_; } while (0)
 #define SWAP(p, n) ({ __auto_type n_ = (n); tell("exchange %llu", word(p, n_)); __typeof__(*(p)) o_ = *(p); *(p) = n_; o_; })
@@ -70,7 +71,7 @@ static unsigned long long word(const void *p, unsigned long long v);
 #define _PyParkingLot_Park(p, e, n, t, x, d) here_park(p, e, n, t, x, d)
 #define _PyParkingLot_Unpark(p, f, x) here_unpark(p, f, x)
 #define _PyParkingLot_UnparkAll(p) tell("unparkall")
-#define _PySemaphore_Init(s) tell("semainit")
+#define _PySemaphore_Init(s) here_init(s)
 #define _PySemaphore_Destroy(s) tell("semadestroy")
 #define _PySemaphore_Wait(s, t) here_wait(s, t)
 #define _PySemaphore_Wakeup(s) tell("semawakeup %d", entry_of(s))
@@ -78,6 +79,7 @@ static unsigned long long word(const void *p, unsigned long long v);
 static int here_park(const void *p, const void *e, size_t n, PyTime_t t, void *x, int d);
 static void here_unpark(const void *p, _Py_unpark_fn_t *f, void *x);
 static int here_wait(_PySemaphore *s, PyTime_t t);
+static void here_init(_PySemaphore *s);
 static int entry_of(_PySemaphore *s);
 /* The names that the interpreter exports */
 #undef PyMutex_Lock
@@ -127,11 +129,20 @@ static int number_of(uintptr_t p) { if (!p) return 0; for (int i = 1; i < 9; i++
 static uintptr_t raw_from(unsigned long long v) { return (v & 1) | (v >> 1 ? (uintptr_t)&table[v >> 1] : 0); }
 static unsigned long long word(const void *p, unsigned long long v) { return p == &raw.v ? (v & 1) + 2 * number_of(v & ~1ull) : v; }
 static int entry_of(_PySemaphore *s) { return number_of((uintptr_t)s - offsetof(struct raw_mutex_entry, sema)); }
+/* The waiter of the thread that is tested is known by its semaphore from _PySemaphore_Init() on; its field next is told at the exchange that puts it into the list. */
+static _PySemaphore *mine;
+static void tell_cas(const void *p, unsigned long long e, unsigned long long n)
+{
+    if (p == &raw.v && n / 2 == 9) {
+        struct raw_mutex_entry *w = (struct raw_mutex_entry *)((char *)mine - offsetof(struct raw_mutex_entry, sema));
+        tell("cas %llu %llu next %d", e, n, number_of((uintptr_t)w->next));
+    }
+    else tell("cas %llu %llu", e, n);
+}
 static int here_wait(_PySemaphore *s, PyTime_t t)
 {
-    struct raw_mutex_entry *e = (struct raw_mutex_entry *)((char *)s - offsetof(struct raw_mutex_entry, sema));
-    if (t != -1 || entry_of(s) != 9) abort();
-    tell("semawait %d", number_of((uintptr_t)e->next)); return (int)A[0];
+    if (s != mine) abort();
+    tell("semawait %lld", (long long)t); return (int)A[0];
 }
 static int here_park(const void *p, const void *e, size_t n, PyTime_t t, void *x, int d)
 {
@@ -148,7 +159,8 @@ static void here_unpark(const void *p, _Py_unpark_fn_t *f, void *x)
     struct mutex_entry e = {A[2], 7};
     if (A[0]) { f(x, &e, (int)A[3]); tell("handed %d", e.handed_off); } else { f(x, NULL, 0); tell("handed no"); }
 }
-static int here_once(void *arg) { if (arg != &byte) abort(); tell("once"); return (int)A[0]; }
+static void here_init(_PySemaphore *s) { mine = s; tell("semainit"); }
+static int here_once(void *arg) { tell("once %lld", (long long)(intptr_t)arg); return (int)A[0]; }
 
 /* run(told, name, n, timeout, flags, (bits, byte, rw, raw, thread, level, seq), nexts) */
 static PyObject *run(PyObject *self, PyObject *args)
@@ -177,7 +189,7 @@ static PyObject *run(PyObject *self, PyObject *args)
     else if (IS("wait")) VOID(my_Wait((PyEvent *)&byte))
     else if (IS("waittimed")) INT(my_WaitTimed((PyEvent *)&byte, t, flags & 1))
     else if (IS("unlockonce")) INT(unlock_once((_PyOnceFlag *)&byte, (int)n))
-    else if (IS("once")) INT(my_CallOnceSlow((_PyOnceFlag *)&byte, here_once, &byte))
+    else if (IS("once")) INT(my_CallOnceSlow((_PyOnceFlag *)&byte, here_once, (void *)(intptr_t)n))
     else if (IS("ownedby")) INT(recursive_mutex_is_owned_by(&rec, (PyThread_ident_t)n))
     else if (IS("recislocked")) INT(my_RecIsLocked(&rec))
     else if (IS("reclock")) VOID(my_RecLock(&rec))
