@@ -267,9 +267,15 @@ def lotWorld {O R : Type} (V : World O R) (B : World O (Lot O R)) : World O (Lot
 /-- What happens, one at a time under the GIL: a put; a thread that begins a pass of get(), with this endtime, and waits or ends; a waiting thread whose time is over or that is interrupted; others come or go -/
 inductive Event (O : Type) | put (x : O) | pass (t : O) (block endtime : Int) | leaves (t : O) | others (b : Bool)
 
-def happen {O R : Type} [DecidableEq O] (W : World O (Lot O R)) (cls none_ : O) (s : St O (Lot O R)) : Event O → St O (Lot O R)
-  | .put x => match put_ W x 1 none_ s with | (ok, s) => if ok then { s with rest := { s.rest with kept := s.rest.kept ++ [x] } } else s
-  | .pass t block e => if t ∈ s.rest.line then s else match pass_ W cls block e s with
+/-- put() and a pass of the loop of get(), as functions for any world -/
+structure Steps where
+  put : ∀ {O S : Type}, World O S → O → Int → O → St O S → Bool × St O S
+  pass : ∀ {O S : Type}, World O S → O → Int → Int → St O S → Pass O × St O S
+def steps : Steps := ⟨put_, pass_⟩
+
+def happen (F : Steps) {O R : Type} [DecidableEq O] (W : World O (Lot O R)) (cls none_ : O) (s : St O (Lot O R)) : Event O → St O (Lot O R)
+  | .put x => match F.put W x 1 none_ s with | (ok, s) => if ok then { s with rest := { s.rest with kept := s.rest.kept ++ [x] } } else s
+  | .pass t block e => if t ∈ s.rest.line then s else match F.pass W cls block e s with
     | (.ends (some x), s) => { s with rest := { s.rest with got := s.rest.got ++ [(t, x)] } }
     | (.ends none, s) => s
     | (.parks _, s) => { s with rest := { s.rest with line := s.rest.line ++ [t] } }

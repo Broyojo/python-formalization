@@ -214,4 +214,40 @@ theorem pyInit_wrong1 : ¬ Law { F0 with pyInit := fun _ s => (none, s) } := fun
 theorem pyInit_wrong2 : ¬ Law { F0 with pyInit := fun W s => ((W.defInit s).1, s) } := fun q => absurd (q.pyInit W0 sE) (by decide +kernel)
 theorem pyInit_wrong3 : ¬ Law { F0 with pyInit := fun W s => W.defInit (W.defInit s).2 } := fun q => absurd (q.pyInit W0 sE) (by decide +kernel)
 
+/-! Several threads -/
+def B0 : World Nat (Lot Nat Log) where
+  calloc _ _ r := (none, r)
+  free _ r := r
+  eff _ s := s
+  alloc _ _ s := (none, s)
+  typeOf o := o
+  stateOf m := m
+  moduleOf c := c
+  emptyOf _ _ := none
+  setEmpty _ _ r := r
+  setType _ _ r := r
+  isNone _ := true
+  fromSeconds _ _ s := (none, s)
+  deadlineInit _ r := (0, r)
+  deadlineGet _ r := (0, r)
+  park _ _ _ s := ((.timeout, none), s)
+  unpark r := ((none, false), r)
+  store _ _ r := r
+  pending s := (0, s)
+  newExc _ _ _ _ s := (none, s)
+  addObject _ _ _ s := (0, s)
+  fromSpec _ _ s := (none, s)
+  addType _ _ s := (0, s)
+  defInit s := (none, s)
+def s0 : St Nat (Lot Nat Log) := ⟨none, false, ⟨0, 0, 8, 0, some 50, List.replicate 8 none⟩, none, ⟨[], [], [], false, []⟩⟩
+theorem thread_wrong {F : Steps} (q : ThreadsFor F) (events : List (Event Nat)) : let e := events.foldl (happen F (lotWorld W0 B0) 1 0) s0
+    e.rest.got.map (·.2) ++ view e.buf = e.rest.kept ∧ (e.rest.line ≠ [] → view e.buf = [] ∧ e.waiting = true) :=
+  have k := q Nat Log W0 B0 1 0 events s0 (by decide) (by decide) rfl rfl rfl
+  ⟨k.2.1, k.2.2.1⟩
+theorem threads_wrong1 : ¬ ThreadsFor { steps with put := fun W x _ _ s => match bufPut_ W x s with | (r, s) => (!decide (r < 0), s) } := fun q => absurd (thread_wrong q [.pass 1 1 0, .put 5]) (by decide +kernel)
+theorem threads_wrong2 : ¬ ThreadsFor { steps with put := fun W x b t s => match put_ W x b t s with | (r, s) => (r, (bufPut_ W x s).2) } := fun q => absurd (thread_wrong q [.pass 1 1 0, .put 5]) (by decide +kernel)
+theorem threads_wrong3 : ¬ ThreadsFor { steps with pass := fun W c b e s => if s.buf.num = 2 then (.ends (slot s.buf.items (s.buf.put - 1)), { s with buf := { s.buf with items := s.buf.items.set (s.buf.put - 1) none, put := s.buf.put - 1, num := s.buf.num - 1 } }) else pass_ W c b e s } := fun q => absurd (thread_wrong q [.put 5, .put 6, .pass 1 1 0]) (by decide +kernel)
+theorem threads_wrong4 : ¬ ThreadsFor { steps with pass := fun W c b e s => match pass_ W c b e s with | (r, t) => (r, { t with waiting := s.waiting }) } := fun q => absurd (thread_wrong q [.pass 1 1 0]) (by decide +kernel)
+theorem threads_wrong5 : ¬ ThreadsFor { steps with pass := fun _ _ _ _ s => (.parks (-1), { s with waiting := true }) } := fun q => absurd (thread_wrong q [.put 5, .pass 1 1 0]) (by decide +kernel)
+
 end PyLean.CoreLibs.Qsm

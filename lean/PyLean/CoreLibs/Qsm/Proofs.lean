@@ -353,7 +353,7 @@ theorem law {O S : Type} : Law (fns : Fns O S) where
 theorem threads : Threads := by
   intro O R _ V B cls n events s h1 h2 h3 h4 h5
   have main : ∀ (events : List (Event O)) (s : St O (Lot O R)), Good s.buf → s.rest.got.map (·.2) ++ view s.buf = s.rest.kept → (s.rest.line ≠ [] → view s.buf = [] ∧ s.waiting = true) →
-      let e := events.foldl (happen (lotWorld V B) cls n) s
+      let e := events.foldl (happen steps (lotWorld V B) cls n) s
       Good e.buf ∧ e.rest.got.map (·.2) ++ view e.buf = e.rest.kept ∧ (e.rest.line ≠ [] → view e.buf = [] ∧ e.waiting = true) := by
     intro events
     induction events with
@@ -389,13 +389,13 @@ theorem threads : Threads := by
           obtain ⟨m1, m2, m3, m4, m5, m6⟩ := moved h.2
           rw [this]; exact ⟨m1, by dsimp only; rw [if_pos rfl]; dsimp only; rw [m2, m4, m5, ← List.append_assoc, b], by dsimp only; rw [if_pos rfl]; dsimp only; rw [m6]; exact l⟩
       rw [List.foldl_cons]
-      have st : let e := happen (lotWorld V B) cls n s ev
+      have st : let e := happen steps (lotWorld V B) cls n s ev
           Good e.buf ∧ e.rest.got.map (·.2) ++ view e.buf = e.rest.kept ∧ (e.rest.line ≠ [] → view e.buf = [] ∧ e.waiting = true) := by
         cases ev with
         | others b' => exact ⟨a, b, c⟩
         | leaves t => exact ⟨a, b, fun h => c (fun h' => h (by show s.rest.line.erase t = []; rw [h']; rfl))⟩
         | put x =>
-          dsimp only [happen]
+          dsimp only [happen, steps]
           have k := put_law (lotWorld V B) x 1 n s a
           revert k; generalize put_ (lotWorld V B) x 1 n s = r; obtain ⟨ok, sr⟩ := r; intro k
           unfold PutSays at k
@@ -423,7 +423,7 @@ theorem threads : Threads := by
             have k := keeps x _ (ok, sr) k a b hl
             exact ⟨k.1, k.2.1, fun h => absurd k.2.2 h⟩
         | pass t bl e =>
-          dsimp only [happen]
+          dsimp only [happen, steps]
           by_cases ht : t ∈ s.rest.line
           · simp only [ht, if_true]; exact ⟨a, b, c⟩
           simp only [ht, if_false]
@@ -458,6 +458,15 @@ theorem threads : Threads := by
               show (s1.rest.got ++ [(t, z)]).map (·.2) ++ view s1.buf = s1.rest.kept
               rw [m2, m4, m5, ← b]; simp
       exact ih _ st.1 st.2.1 st.2.2
-  exact main events s h1 (by rw [h4, h2, h5]; rfl) (fun h => absurd h3 h)
+  have k := main events s h1 (by rw [h4, h2, h5]; rfl) (fun h => absurd h3 h)
+  refine ⟨k.1, k.2.1, k.2.2, fun x t l hl => ?_⟩
+  dsimp only at k hl
+  generalize events.foldl (happen steps (lotWorld V B) cls n) s = e at k hl ⊢
+  have w := (k.2.2 (by rw [hl]; simp)).2
+  have u : (lotWorld V B).unpark e.rest = ((some t, !l.isEmpty || e.rest.others), { e.rest with line := l }) := by show (match e.rest.line with | [] => _ | t :: l => _) = _; rw [hl]
+  have p := put_law (lotWorld V B) x 1 n e k.1
+  unfold PutSays at p; rw [if_pos w, u] at p; dsimp only at p
+  have e1 : happen steps (lotWorld V B) cls n e (.put x) = (match put_ (lotWorld V B) x 1 n e with | (ok, s) => if ok then { s with rest := { s.rest with kept := s.rest.kept ++ [x] } } else s) := rfl
+  rw [e1, p]; exact ⟨rfl, rfl⟩
 
 end PyLean.CoreLibs.Qsm

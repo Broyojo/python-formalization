@@ -191,10 +191,12 @@ structure Law (F : Fns O S) : Prop where
     match F.run W c n ops s with
     | ((ins, outs), s1) => outs ++ view s1.buf = view s.buf ++ ins ∧ Good s1.buf ∧ s1.waiting = false
 
-/-- Several threads: in a new queue, after any events, what the threads were given, in the order of the deliveries, and then the items in the buffer, are what put() took, in its order; and while a thread waits there is no item in the buffer -/
-def Threads : Prop := ∀ (O R : Type) [DecidableEq O] (V : World O R) (B : World O (Lot O R)) (cls none_ : O) (events : List (Event O)) (s : St O (Lot O R)),
+/-- Several threads: in a new queue, after any events, what the threads were given, in the order of the deliveries, and then the items in the buffer, are what put() took, in its order; while a thread waits there is no item in the buffer; and the next item is for the thread that waits longest -/
+def ThreadsFor (F : Steps) : Prop := ∀ (O R : Type) [DecidableEq O] (V : World O R) (B : World O (Lot O R)) (cls none_ : O) (events : List (Event O)) (s : St O (Lot O R)),
   Good s.buf → view s.buf = [] → s.rest.line = [] → s.rest.got = [] → s.rest.kept = [] →
-  let e := events.foldl (happen (lotWorld V B) cls none_) s
-  Good e.buf ∧ e.rest.got.map (·.2) ++ view e.buf = e.rest.kept ∧ (e.rest.line ≠ [] → view e.buf = [] ∧ e.waiting = true)
+  let e := events.foldl (happen F (lotWorld V B) cls none_) s
+  Good e.buf ∧ e.rest.got.map (·.2) ++ view e.buf = e.rest.kept ∧ (e.rest.line ≠ [] → view e.buf = [] ∧ e.waiting = true) ∧
+    ∀ x t l, e.rest.line = t :: l → (happen F (lotWorld V B) cls none_ e (.put x)).rest.got = e.rest.got ++ [(t, x)] ∧ (happen F (lotWorld V B) cls none_ e (.put x)).rest.line = l
+def Threads : Prop := ThreadsFor steps
 
 end PyLean.CoreLibs.Qsm
