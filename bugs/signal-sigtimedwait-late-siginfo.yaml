@@ -1,0 +1,47 @@
+id: signal-sigtimedwait-late-siginfo
+title: "signal.sigtimedwait() gives a struct_siginfo instead of None when a handler runs past the timeout"
+priority: P3
+kind: wrong-result
+module: signal
+files: [Modules/signalmodule.c]
+functions: ["signal_sigtimedwait_impl", "signal.sigtimedwait"]
+status: new
+summary: |
+  When another signal interrupts sigtimedwait(), its handler runs, and the time that is left is computed.
+  When the handler has run past the timeout, the function leaves the loop as if a signal of the set had
+  come, and gives a struct_siginfo. No signal of the set came, and the documentation promises None.
+likelihood: |
+  Low. It needs a handler that is slower than the time that is left, in a program that uses sigtimedwait().
+maybe_intended: |
+  No. Without the slow handler the same timeout gives None, and the result says that a signal came.
+reproducer: |
+  import signal, time
+  signal.signal(signal.SIGALRM, lambda *a: time.sleep(0.3))
+  signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGUSR1])
+  signal.setitimer(signal.ITIMER_REAL, 0.05)
+  r = signal.sigtimedwait([signal.SIGUSR1], 0.15)
+  if r is not None and not signal.sigpending():
+      print('REPRODUCED signal-sigtimedwait-late-siginfo')
+expected: |
+  None, for the time is over and nobody sent SIGUSR1.
+observed: |
+  A signal.struct_siginfo.
+tested: "REPRODUCED twice on each of python3 3.15.2, main (3.16.0a2+dev) and python3.14 (3.14.4), and on 3.10.22, 3.12.13 and 3.13.13, so it is no regression of these versions."
+promised_by: |
+  Doc/library/signal.rst, sigtimedwait(): "Returns None if a timeout occurs." And since 3.5: "The function
+  is now retried with the recomputed timeout if interrupted by a signal not in sigset and the signal
+  handler does not raise an exception".
+cause: |
+  Modules/signalmodule.c:1249-1250: if (timeout < 0) break; goes to the return of fill_siginfo() after
+  the loop. On main of 2027-01-02 the same lines are 1254-1255.
+possible_fix: |
+  Py_RETURN_NONE; in place of that break.
+lean: |
+  The law of sigtimedwait() has this case: entry signal-wait-info, lean/PyLean/CoreLibs/Sgh/Laws.lean.
+duplicates:
+  issues:
+    - {number: 137490, state: closed, relation: related, reason: "test_sigwaitinfo on NetBSD, where the wait is not interrupted; not about the timeout"}
+    - {number: 73560, state: open, relation: related, reason: "documentation of the waits in other threads"}
+  queries: ["sigtimedwait", "sigtimedwait None timeout handler", "sigtimedwait EINTR deadline", "sigtimedwait struct_siginfo garbage timeout", "signal sigtimedwait PEP 475 returns instead of None", "sigtimedwait uninitialized", "sigtimedwait timeout", "sigtimedwait returns siginfo", "sigwaitinfo interrupted handler timeout"]
+  search: "gh search issues --repo python/cpython --include-prs, open and closed, 2027-01-02"
+  bugforge: "no match in vendor/bugforge-results/README.md"

@@ -304,6 +304,23 @@ signal.signal(signal.SIGALRM, stop)
 for f in (lambda: signal.sigtimedwait([U1], 5), lambda: signal.sigwaitinfo([U1])):
     signal.setitimer(signal.ITIMER_REAL, .05)
     raises(LookupError, "14", f)
+# a handler that runs past the end of the time: no None, though no signal of the set came
+signal.signal(signal.SIGALRM, lambda *a: time.sleep(.3))
+signal.setitimer(signal.ITIMER_REAL, .05)
+same(type(signal.sigtimedwait([U1], .15)), signal.struct_siginfo)
+# a fork inside a handler, while another signal waits for its handler: that one runs in the child too
+signal.signal(U2, lambda *a: seen.append("later"))
+pid = []
+signal.signal(signal.SIGHUP, lambda *a: pid.append(os.fork()))
+old = signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGHUP, U2])
+seen.clear()
+os.kill(os.getpid(), signal.SIGHUP)
+os.kill(os.getpid(), U2)
+signal.pthread_sigmask(signal.SIG_SETMASK, old - {signal.SIGHUP, U2})
+if pid == [0]:
+    os._exit(7 if seen == ["later"] else 8)
+same((os.waitstatus_to_exitcode(os.waitpid(pid[0], 0)[1]), seen), (7, ["later"]))
+signal.pthread_sigmask(signal.SIG_SETMASK, old)
 # another thread runs while this one waits
 signal.signal(signal.SIGALRM, note)
 threading.Timer(.1, os.kill, (os.getpid(), U1)).start()
