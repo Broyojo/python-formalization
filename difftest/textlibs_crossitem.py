@@ -47,7 +47,7 @@ def out(w):
         L.N_NAMES[id(v)] = n, v
     fn = lambda n, give=X, exc=BAD: w.fn(n, give, list(exc))
     new = [(M, "classmethod", fn("classmethod"))]
-    if w.op == "CI.make":
+    if w.op in ("CI.make", "CI.long", "CI.wide"):
         new += [(M, "type", fn("type")), (M, "object", NS(__new__=fn("object.__new__")))]
     return V.Both(P.out(w), Patch(*new))
 
@@ -67,6 +67,8 @@ add("CI.init", K.__init__, X, some)
 add("CI.name", K.__set_name__, lambda w: X(w, {"name": r_(None, None, "a", 0, X)}), some, r_("singleton", X, None))
 add("CI.get", K.__get__, lambda w: X(w, {"getter": meth(X, BAD), "name": r_("singleton", "é", "", None)}), r_(None, None, X, 0, ""), X)
 add("CI.make", SINGLE, lambda w: Self(w, {"__doc__": doc}), kind, r_("m", X, None), **opt(name=r_("UNBOUND", "N", X, None)), weight=4)
+for n, c in (("CI.long", type("AnObject" + "x" * 60, (X,), {})), ("CI.wide", type("AnObjectx" + "\u00e9" * 30, (X,), {}))):
+    add(n, SINGLE, lambda w: Self(w, {"__doc__": doc}), (lambda c: most(c, r_("queue", None, 5)))(c), r_("m"))
 path = lambda w: X(w, {"_MODULE": r_("m.n", X, None, 5), "_NAME": r_("UNBOUND", X, "é")})
 add("CI.new", I.__new__, path)
 add("CI.show", I.__repr__, path)

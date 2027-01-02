@@ -8,8 +8,11 @@ open PyLean PyLean.CoreLibs.Cli Pr
 open PyLean.TextLibs.Bd (T)
 
 /-- An exception of eval() goes on. -/
-theorem rlcAttr_wrong5 : ¬Law (RlcAttr) (fun a => (do let _ ← rlcAttr a; fail (builtinX "NameError" [] (cs "x")))) := refutedBy rlcAttr_iff (⟨.obj 5, st "x.", id⟩) (rlcW [("eval", [oops "NameError" ["Exception"]])])
-theorem rlcAttr_wrong6 : ¬Law (RlcAttr) (fun a => return .none) := refutedBy rlcAttr_iff ⟨.obj 5, st "x", id⟩ rlcW
+theorem rlcAttr_wrong5 : ¬Law (RlcAttr) (fun a => (do let _ ← rlcAttr a; fail (builtinX "NameError" [] (cs "x")))) := refutedBy rlcAttr_iff (⟨.obj 5, st "x.", id, kindName⟩) (rlcW [("eval", [oops "NameError" ["Exception"]])])
+theorem rlcAttr_wrong6 : ¬Law (RlcAttr) (fun a => return .none) := refutedBy rlcAttr_iff ⟨.obj 5, st "x", id, kindName⟩ rlcW
+/-- Another type is named. -/
+theorem rlcAttr_wrong7 : ¬Law (RlcAttr) (fun a => fail (typeX (cs "expected string or bytes-like object, got 'object'"))) := refutedBy rlcAttr_iff (⟨.obj 5, .obj 6, id, fun _ => List.replicate 210 76⟩) rlcW
+theorem rlcAttr_wrong8 : ¬Law (RlcAttr) (fun a => fail (typeX (cs "expected string or bytes-like object, got '" ++ (List.replicate 210 76 ++ cs "'")))) := refutedBy rlcAttr_iff (⟨.obj 5, .obj 6, id, fun _ => List.replicate 210 76⟩) rlcW
 /-- The bases are left out. -/
 theorem rlcMembers_wrong1 : ¬Law (RlcMembers) (fun a => fn "dir" [a]) := refutedBy rlcMembers_iff (.obj 60) (rlcW [("hasattr", [.ok (.bool true)])])
 /-- Only what the bases have -/

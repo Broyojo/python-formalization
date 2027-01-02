@@ -19,7 +19,8 @@ def kopRlc (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "complete", [o, t, i, r] => go (rlcComplete ⟨o, t, i, r == .bool true⟩)
   | "post", [_, v, t] => go (rlcPost v t)
   | "global", [o, t] => go (rlcGlobal o t)
-  | "attr", [o, t] => go (rlcAttr ⟨o, t, id⟩)
+  | "attr", [o, t] => go (rlcAttr ⟨o, t, id, fun _ => cs "AnObject"⟩)
+  | "long", [o, t] => go (rlcAttr ⟨o, t, id, fun _ => cs "AnObject" ++ List.replicate 100 233⟩)
   | "members", [c] => go (rlcMembers c)
   | _, _ => throw s
 

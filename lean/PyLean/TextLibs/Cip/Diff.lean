@@ -19,6 +19,8 @@ def kopCip (j : Json) (s : String) (args : List V) : Except String (M V) := do
   | "name", [o, _, n] => go (cipName o n)
   | "get", [o, b, c] => go (cipGet (o, b) c)
   | "make", [c, k, m] => go (cipMake (fun v => if isObj v then cs "AnObject" else kindName v) c k m (x 0))
+  | "long", [c, k, m] => go (cipMake (fun v => if isObj v then cs "AnObject" ++ List.replicate 60 120 else kindName v) c k m (x 0))
+  | "wide", [c, k, m] => go (cipMake (fun v => if isObj v then cs "AnObject" ++ 120 :: List.replicate 30 233 else kindName v) c k m (x 0))
   | "new", [c] => go (cipNew c)
   | "show", [o] => go (cipShow o)
   | "flag", [v] => go (cipFlag v)

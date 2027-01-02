@@ -1,10 +1,10 @@
 file	line	endline	name	signature	status	entry	note
 Lib/concurrent/futures/interpreter.py	9	22	do_call	do_call(results, func, args, kwargs)	modelled	interpool-task	
-Lib/concurrent/futures/interpreter.py	28	48	WorkerContext.prepare	prepare(cls, initializer, initargs)	todo		withdrawn: The law only runs prepare(), create_context() and resolve_task() in one go, so a prepare() that calls resolve_task(initializer, ...) inside create_context() (no TypeError at once for a str, as the English says) or makes one cls(initdata) for all workers passes.; entries were interpool-task
+Lib/concurrent/futures/interpreter.py	28	48	WorkerContext.prepare	prepare(cls, initializer, initargs)	todo	interpool-task	awaiting re-review: prepare() and its two functions have laws of their own, and the cause of the exception of run() is in the log
 Lib/concurrent/futures/interpreter.py	50	53	WorkerContext.__init__	__init__(self, initdata)	modelled	interpool-context	
 Lib/concurrent/futures/interpreter.py	55	57	WorkerContext.__del__	__del__(self)	modelled	interpool-context	
 Lib/concurrent/futures/interpreter.py	59	70	WorkerContext.initialize	initialize(self)	modelled	interpool-context	
 Lib/concurrent/futures/interpreter.py	72	80	WorkerContext.finalize	finalize(self)	modelled	interpool-context	
-Lib/concurrent/futures/interpreter.py	82	91	WorkerContext.run	run(self, task)	todo		withdrawn: `raise exc from wrapper` is modelled as `raise exc`: the documented __cause__ (concurrent.futures.rst:345-352) is left out, so a run() without `from wrapper` passes.; entries were interpool-task
+Lib/concurrent/futures/interpreter.py	82	91	WorkerContext.run	run(self, task)	todo	interpool-task	awaiting re-review: prepare() and its two functions have laws of their own, and the cause of the exception of run() is in the log
 Lib/concurrent/futures/interpreter.py	105	106	InterpreterPoolExecutor.prepare_context	prepare_context(cls, initializer, initargs)	modelled	interpool-executor	
 Lib/concurrent/futures/interpreter.py	108	123	InterpreterPoolExecutor.__init__	__init__(self, max_workers=None, thread_name_prefix='', initializer=None, initargs=())	modelled	interpool-executor	

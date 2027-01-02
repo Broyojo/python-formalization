@@ -17,7 +17,9 @@ def kopFip (j : Json) (s : String) (args : List V) : Except String (M V) := do
   if !s.startsWith "IE." then throw s else
   match (s.drop 3).toString, args with
   | "call", [q, f, a, k] => go (fipCall ⟨q, f, a, ((pairsIn k).bind clzKw).getD []⟩)
-  | "prepare", [c, i, l, f, a, k] => go (fipPrepare ⟨c, i, l, f, a, k⟩)
+  | "prepare", [c, i, l] => go (fipPrepare ⟨c, i, l⟩)
+  | "create", [c, i, l] => go (do let d ← fipInit i l; let a ← fipCreate (c, d); let b ← fipCreate (c, d); return V.list [a, b])
+  | "task", [_, f, a, k] => go (fipTask f a k)
   | "make", [o, d] => go (fipMake o d)
   | "del", [o] => go (fipDel o)
   | "start", [o] => go (fipStart o)

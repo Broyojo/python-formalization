@@ -67,21 +67,49 @@ def add(n, f, *fixed, **k):
     F.op(n, f, *fixed, **{"outside": outside, "weight": 1, **P.free, "bad": (0, 0, 0, 0, .01), **k})
 
 
-def prepare(cls, initializer, initargs, fn, args, kwargs):
+def prepare(cls, initializer, initargs):
+    """The two functions; create_context with the class and the initdata that it holds"""
     create_context, resolve_task = K.prepare.__func__(cls, initializer, initargs)
-    return create_context(), resolve_task(fn, args, kwargs)
+    for f in (create_context, resolve_task):
+        L.N_NAMES[id(f)] = f.__name__, f
+    held = dict(zip(create_context.__code__.co_freevars, [c.cell_contents for c in create_context.__closure__]))
+    assert set(held) == {"cls", "initdata"} and resolve_task.__closure__ is None
+    return (create_context, held["cls"], held["initdata"]), resolve_task
+
+
+def create(cls, initializer, initargs):
+    create_context, _ = K.prepare.__func__(cls, initializer, initargs)
+    return create_context(), create_context()
+
+
+def task(cls, fn, args, kwargs):
+    return K.prepare.__func__(cls, None, ())[1](fn, args, kwargs)
+
+
+def run(self, task):
+    """`raise a from b` is written down, with both exceptions."""
+    try:
+        return K.run(self, task)
+    except BaseException as e:
+        if e.__cause__ is not None:
+            C.LAST[0].log.append(["raise from", [U.val(e), U.val(e.__cause__)], []])
+            C.LAST[0].script.append(["ok", None, []])
+        raise
 
 
 args = r_((), (1,), ("a", None), (X,), (1, 2, 3))
 queue = lambda w: X(w, {"put": meth(lambda w: None, [NotShareableError, NotShareableError, ValueError, KeyboardInterrupt]), "get": meth(r_(None, Q.an_error, Q.an_error), BAD)})
 func = meth(some, [ValueError, NotShareableError, KeyboardInterrupt, ExecutionFailed])
 add("IE.call", M.do_call, queue, func, args, r_({}, {"k": 1}, {"a": None, "b": "x"}), weight=3)
-add("IE.prepare", prepare, X, r_(None, None, X, X, "print()", ""), args, r_(X, X, X, "x = 1"), args, r_({}, {"k": 1}))
+first = r_(None, None, X, X, X, "print()", "")
+add("IE.prepare", prepare, X, first, args)
+add("IE.create", create, X, first, args)
+add("IE.task", task, X, r_(X, X, X, X, "x = 1", "", None, 5, b"x"), r_(args, None), r_({}, {"k": 1}, None))
 add("IE.make", K.__init__, X, r_(None, X, (1, (), {})))
 add("IE.del", K.__del__, lambda w: X(w, {"interp": r_(None, X, X), "finalize": meth(lambda w: None, BAD)}))
 add("IE.start", K.initialize, lambda w: X(w, {"interp": r_(None, None, None, None, X, 3), "initdata": r_(None, (1, (), {}), X, ()), "run": meth(some, [ValueError, ExecutionFailed, KeyboardInterrupt]), "finalize": meth(lambda w: None, BAD)}), weight=3)
 add("IE.end", K.finalize, lambda w: X(w, {"interp": r_(None, lambda w: X(w, {"close": meth(lambda w: None, BAD)}), lambda w: X(w, {"close": meth(lambda w: None, BAD)})), "results": r_(None, X)}))
-add("IE.run", K.run, lambda w: X(w, {"interp": lambda w: X(w, {"call": meth(some, [ExecutionFailed, ExecutionFailed, ExecutionFailed, ValueError])}), "results": queue}), args, weight=3)
+add("IE.run", run, lambda w: X(w, {"interp": lambda w: X(w, {"call": meth(some, [ExecutionFailed, ExecutionFailed, ExecutionFailed, ValueError])}), "results": queue}), args, weight=3)
 add("IE.context", E.prepare_context.__func__, X, r_(None, X), args)
 add("IE.pool", E.__init__, lambda w: X(w, {"_counter": meth(r_(0, 1, 7), BAD)}), **opt(max_workers=r_(None, 1, 4, 0), thread_name_prefix=r_("", "p", None), initializer=r_(None, X), initargs=args), weight=2)
 U.OPS.update(F.OPS)

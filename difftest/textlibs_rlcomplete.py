@@ -75,7 +75,7 @@ def out(w):
         return w.call("isinstance", (v, c), {}, r_(True, False, False), [TypeError])
     new = {"__main__": Main(w, "__main__"), "builtins": Main(w, "builtins"), "isinstance": isinstance_, "callable": lambda o: w.call("callable", (o,), {}, r_(True, True, False), []) if isinstance(o, X) else callable(o), "readline": NS(insert_text=fn("readline.insert_text", None), redisplay=fn("readline.redisplay", None)),
            "inspect": NS(signature=fn("inspect.signature", lambda w: X(w, {"parameters": r_({}, X, lambda w: known({"a": 1}), lambda w: known({}))}), [ValueError, ValueError, TypeError])), "warnings": NS(catch_warnings=fn("warnings.catch_warnings", Quiet)), "eval": fn("eval", thing, [NameError, SyntaxError, ValueError, KeyboardInterrupt])}
-    if w.op in ("RL.attr", "RL.members"):
+    if w.op in ("RL.attr", "RL.long", "RL.members"):
         new.update(dir=fn("dir", lambda w: known(sorted(w.rng.sample(WORDS, w.rng.randrange(8)))), [TypeError]), hasattr=fn("hasattr", r_(True, True, False), [ValueError]), type=fn("type", X, []), set=Words,
                    getattr=lambda o, n, d: w.call("getattr", (o, n, d), {}, r_(None, 5, "a", X, X, X), [ValueError]), get_class_members=fn("get_class_members", lambda w: known([w.rng.choice(WORDS) for _ in range(w.rng.randrange(5))]), [TypeError]))
     return V.Both(P.out(w), Patch(*[(M, n, v) for n, v in new.items()]))
@@ -131,8 +131,9 @@ add("RL.complete", complete, me, typed, state, r_(True, False), weight=5)
 add("RL.post", K._callable_postfix, X, value, most(r_("a", "os.path", ""), odd), weight=2)
 begun = most(r_("f", "i", "a", "", "fi", "finally", "_", "pass", "tr", "Tru", "é", "zz", "wh", "c", "m"), odd)
 add("RL.global", made(K.global_matches), postfix, begun, weight=4)
-text = most(r_("a.b", "a.", "a._", "a.__", "x.a", "a.b.ab", "a.b.c.", "é.é", "a.a b", "a.b(c.", "a1._b", "_.a", "x.ab"), r_("a", "", ".a", "a..b", " a.b", "a .b", "a-b.c", "a.b..c", "1.x", "a.\u0660", odd))
+text = most(r_("a.b", "a.", "a._", "a.__", "x.a", "a.b.ab", "a.b.c.", "é.é", "a.a b", "a.b(c.", "a1._b", "_.a", "x.ab"), r_("a", "", ".a", "a..b", " a.b", "a .b", "a-b.c", "a.b..c", "1.x", "a.\u0660", odd, X))
 add("RL.attr", made(K.attr_matches), postfix, text, weight=6)
+add("RL.long", made(K.attr_matches), postfix, type("AnObject" + "\u00e9" * 100, (X,), {}), weight=.3)
 add("RL.members", made(M.get_class_members), lambda w: Self(w, {"__bases__": r_((), lambda w: (X(w),), lambda w: (X(w), X(w)), lambda w: C.Each(w, X))}), weight=2)
 U.OPS.update(F.OPS)
 U.WEIGHTS.update(F.WEIGHTS)

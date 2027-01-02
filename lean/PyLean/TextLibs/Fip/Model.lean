@@ -34,19 +34,23 @@ structure FipPrep where
   cls_ : V
   init : V
   args : V
-  fn_ : V
-  with_ : V
-  kw : V
+/-- The two functions of prepare() as values: create_context with the class and the initdata that it holds, and resolve_task, which holds nothing -/
+def fipMade (c d : V) : V := V.list [V.list [.meth (cs "create_context"), c, d], .meth (cs "resolve_task")]
 /-- What prepare() does before it makes its functions: initdata (:37-45) -/
 def fipInit (i a : V) : L V := do if i = .none then return V.none else fipTask i a (dictOf [])
 def FipInit (i a : V) (w : World) (s : S) (y : R V) : Prop := (i = .none → y = (.ok (V.none), s)) ∧ (¬i = .none → FipTask i a (dictOf []) w s y)
 theorem fipInit_iff {i a w s y} : FipInit i a w s y ↔ Gives (fipInit i a) w s y := by
   unfold FipInit fipInit; exact gives_if (gives_pure) (fipTask_iff)
-/-- create_context, resolve_task = prepare(cls, initializer, initargs) (:28-48), and then the tuple (create_context(), resolve_task(fn, args, kwargs)) -/
-def fipPrepare (a : FipPrep) : L V := do let d ← fipInit a.init a.args; let c ← app a.cls_ [d] []; let t ← fipTask a.fn_ a.with_ a.kw; return V.list [c, t]
-def FipPrepare (a : FipPrep) (w : World) (s : S) (y : R V) : Prop := Behind (FipInit a.init a.args w s) y fun d s => Called a.cls_ [d] [] w s y fun c s => Behind (FipTask a.fn_ a.with_ a.kw w s) y fun t s => y = (.ok (V.list [c, t]), s)
+/-- WorkerContext.prepare(cls, initializer, initargs) (:28-48), which calls neither of its functions for its answer -/
+def fipPrepare (a : FipPrep) : L V := do let d ← fipInit a.init a.args; return fipMade a.cls_ d
+def FipPrepare (a : FipPrep) (w : World) (s : S) (y : R V) : Prop := Behind (FipInit a.init a.args w s) y fun d s => y = (.ok (fipMade a.cls_ d), s)
 theorem fipPrepare_iff {a w s y} : FipPrepare a w s y ↔ Gives (fipPrepare a) w s y := by
-  unfold FipPrepare fipPrepare; exact behind_iff (fun _ => fipInit_iff) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => behind_iff (fun _ => fipTask_iff) fun _ _ => gives_pure
+  unfold FipPrepare fipPrepare; exact behind_iff (fun _ => fipInit_iff) fun _ _ => gives_pure
+/-- create_context() (:46-47), where a is the cls and the initdata that it holds -/
+def fipCreate (a : V × V) : L V := app a.1 [a.2] [] >>= fun c => return c
+def FipCreate (a : V × V) (w : World) (s : S) (y : R V) : Prop := Called a.1 [a.2] [] w s y fun c s => y = (.ok (c), s)
+theorem fipCreate_iff {a w s y} : FipCreate a w s y ↔ Gives (fipCreate a) w s y := by
+  unfold FipCreate fipCreate; exact step_iff (fun _ h => called_iff h) fun _ _ => gives_pure
 /-- WorkerContext.__init__(self, initdata) (:50-53) -/
 def fipMake (o d : V) : L V := do let _ ← sets o "initdata" d; let _ ← sets o "interp" .none; let _ ← sets o "results" .none; return V.none
 def FipMake (o d : V) (w : World) (s : S) (y : R V) : Prop := Put o "initdata" d w s y fun s => Put o "interp" .none w s y fun s => Put o "results" .none w s y fun s => y = (.ok (V.none), s)
@@ -72,11 +76,16 @@ def fipEnd (o : V) : L V := do let i ← rd o "interp"; let _ ← rd o "results"
 def FipEnd (o : V) (w : World) (s : S) (y : R V) : Prop := ReadP o "interp" w s y fun i s => ReadP o "results" w s y fun _ s => Put o "results" .none w s y fun s => Put o "interp" .none w s y fun s => (i = .none → y = (.ok (V.none), s)) ∧ (¬i = .none → MethK i "close" [] [] w s y fun _ s => y = (.ok (V.none), s))
 theorem fipEnd_iff {o w s y} : FipEnd o w s y ↔ Gives (fipEnd o) w s y := by
   unfold FipEnd fipEnd; exact step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => step_iff (fun _ h => put_iff h) fun _ _ => gives_if (gives_pure) (step_iff (fun _ h => methK_iff' h) fun _ _ => gives_pure)
+/-- `raise x from e`: the exception and its cause stand in the log -/
+def fipFrom (x : V) (e : X) : L V := optL (asX x) (fun n => (do let _ ← fn "raise from" [excObj n, excObj e] []; fail n)) (fail (typeX (cs "exceptions must derive from BaseException")))
+def FipFrom (x : V) (e : X) (w : World) (s : S) (y : R V) : Prop := (∀ n, (asX x) = some n → On (w.ask "raise from" [excObj n, excObj e] s []) y fun _ s => y = (.error n, s)) ∧ ((asX x) = none → y = (.error (typeX (cs "exceptions must derive from BaseException")), s))
+theorem fipFrom_iff {x e w s y} : FipFrom x e w s y ↔ Gives (fipFrom x e) w s y := by
+  unfold FipFrom fipFrom; exact optL_iff (fun _ => step_iff (fun _ h => on_iff h) fun _ _ => gives_raise) (gives_raise)
 /-- WorkerContext.run(self, task) (:82-91) -/
-def fipRun (a : V × V) : L V := do match ← tryL (α := V) (do let i ← rd a.1 "interp"; let f ← rd i "call"; let q ← rd a.1 "results"; let l ← ptmArgs a.2; app f (cls "do_call" :: q :: l) [] >>= fun r => return r) ["ExecutionFailed"] with | .inl e => (do let q ← rd a.1 "results"; let x ← me q "get" [] (handling e); if x = .none then fail e else raiseE x) | .inr r => (return r)
-def FipRun (a : V × V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => ReadP a.1 "interp" w s z' fun i s => ReadP i "call" w s z' fun f s => ReadP a.1 "results" w s z' fun q s => Behind (PtmArgs a.2 w s) z' fun l s => Called f (cls "do_call" :: q :: l) [] w s z' fun r s => z' = (.ok (r), s)) ["ExecutionFailed"] y (fun e s => ReadP a.1 "results" w s y fun q s => MethK q "get" [] (handling e) w s y fun x s => (x = .none → y = (.error e, s)) ∧ (¬x = .none → RaiseE x s y)) (fun r s => y = (.ok (r), s))
+def fipRun (a : V × V) : L V := do match ← tryL (α := V) (do let i ← rd a.1 "interp"; let f ← rd i "call"; let q ← rd a.1 "results"; let l ← ptmArgs a.2; app f (cls "do_call" :: q :: l) [] >>= fun r => return r) ["ExecutionFailed"] with | .inl e => (do let q ← rd a.1 "results"; let x ← me q "get" [] (handling e); if x = .none then fail e else fipFrom x e) | .inr r => (return r)
+def FipRun (a : V × V) (w : World) (s : S) (y : R V) : Prop := Caught (fun z' : R V => ReadP a.1 "interp" w s z' fun i s => ReadP i "call" w s z' fun f s => ReadP a.1 "results" w s z' fun q s => Behind (PtmArgs a.2 w s) z' fun l s => Called f (cls "do_call" :: q :: l) [] w s z' fun r s => z' = (.ok (r), s)) ["ExecutionFailed"] y (fun e s => ReadP a.1 "results" w s y fun q s => MethK q "get" [] (handling e) w s y fun x s => (x = .none → y = (.error e, s)) ∧ (¬x = .none → FipFrom x e w s y)) (fun r s => y = (.ok (r), s))
 theorem fipRun_iff {a w s y} : FipRun a w s y ↔ Gives (fipRun a) w s y := by
-  unfold FipRun fipRun; exact caught_iff (fun _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => ptmArgs_iff) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => gives_pure) (fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_if (gives_raise) (raiseE_iff)) (fun _ _ => gives_pure)
+  unfold FipRun fipRun; exact caught_iff (fun _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => behind_iff (fun _ => ptmArgs_iff) fun _ _ => step_iff (fun _ h => called_iff h) fun _ _ => gives_pure) (fun _ _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => methK_iff' h) fun _ _ => gives_if (gives_raise) (fipFrom_iff)) (fun _ _ => gives_pure)
 /-- InterpreterPoolExecutor.prepare_context(cls, initializer, initargs) (:104-106), which does not look at cls -/
 def fipContext (i a : V) : L V := fn "WorkerContext.prepare" [i, a] [] >>= fun r => return r
 def FipContext (i a : V) (w : World) (s : S) (y : R V) : Prop := On (w.ask "WorkerContext.prepare" [i, a] s []) y fun r s => y = (.ok (r), s)

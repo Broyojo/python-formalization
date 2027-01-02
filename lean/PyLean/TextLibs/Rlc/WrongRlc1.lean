@@ -46,10 +46,10 @@ theorem rlcGlobal_wrong4 : ¬Law (fun a => RlcGlobal a (st "pr")) (fun a => (do 
 /-- The word is lost. -/
 theorem rlcGlobal_wrong5 : ¬Law (fun a => RlcGlobal a (st "pr")) (fun a => argM "_callable_postfix" (·.take 1) (rlcGlobal a (st "pr"))) := no_lawG rlcGlobal_iff [] 60 (.obj 5) rlcW s0 (by decide +kernel)
 /-- Names that begin with _ are shown. -/
-theorem rlcAttr_wrong1 : ¬Law (RlcAttr) (fun a => rlcAttr { a with text := st "x._" }) := refutedBy rlcAttr_iff (⟨.obj 5, st "x.", id⟩) rlcW
-theorem rlcAttr_wrong2 : ¬Law (RlcAttr) (fun a => rlcAttr { a with text := st "x" }) := refutedBy rlcAttr_iff (⟨.obj 5, st "x.", id⟩) rlcW
+theorem rlcAttr_wrong1 : ¬Law (RlcAttr) (fun a => rlcAttr { a with text := st "x._" }) := refutedBy rlcAttr_iff (⟨.obj 5, st "x.", id, kindName⟩) rlcW
+theorem rlcAttr_wrong2 : ¬Law (RlcAttr) (fun a => rlcAttr { a with text := st "x" }) := refutedBy rlcAttr_iff (⟨.obj 5, st "x.", id, kindName⟩) rlcW
 /-- The list is not sorted. -/
-theorem rlcAttr_wrong3 : ¬Law (RlcAttr) (fun a => (do let _ ← rlcAttr a; lift (newOf [st "z(", st "y("]))) := no_lawG rlcAttr_iff [] 60 (⟨.obj 5, st "x.", id⟩) rlcW s0 (by decide +kernel)
+theorem rlcAttr_wrong3 : ¬Law (RlcAttr) (fun a => (do let _ ← rlcAttr a; lift (newOf [st "z(", st "y("]))) := no_lawG rlcAttr_iff [] 60 (⟨.obj 5, st "x.", id, kindName⟩) rlcW s0 (by decide +kernel)
 /-- Another order of the set -/
-theorem rlcAttr_wrong4 : ¬Law (RlcAttr) (fun a => rlcAttr { a with order := List.reverse }) := refutedBy rlcAttr_iff (⟨.obj 5, st "x.", id⟩) rlcW
+theorem rlcAttr_wrong4 : ¬Law (RlcAttr) (fun a => rlcAttr { a with order := List.reverse }) := refutedBy rlcAttr_iff (⟨.obj 5, st "x.", id, kindName⟩) rlcW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

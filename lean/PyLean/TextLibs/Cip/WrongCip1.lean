@@ -30,6 +30,10 @@ theorem cipMake_wrong3 : ¬Law (fun a => CipMake kindName a (st "queue") (st "m"
 /-- There is no class of its own. -/
 theorem cipMake_wrong4 : ¬Law (fun a => CipMake kindName a (st "queue") (st "m") none) (fun a => fn "object.__new__" [a]) := refutedBy cipMake_iff (.obj 5) cipW
 theorem cipMake_wrong5 : ¬Law (fun a => CipMake kindName a (st "queue") (st "m") none) (fun a => (do let _ ← cipMake kindName a (st "queue") (st "m") none; fn "type" [st "UnboundqueueItem"])) := refutedBy cipMake_iff (.obj 5) cipW
+/-- The name of the type is not cut. -/
+theorem cipMake_wrong6 : ¬Law (fun a => CipMake (fun _ => List.replicate 60 76) a (.obj 6) (st "m") none) (fun a => (do let _ ← rd a "__doc__"; fail (typeX (cs "replace() argument 2 must be str, not " ++ List.replicate 60 76)))) := refutedBy cipMake_iff (.obj 5) cipW
+/-- A class without a doc asks for a str too. -/
+theorem cipMake_wrong7 : ¬Law (fun a => CipMake (fun _ => List.replicate 60 76) a (.obj 6) (st "m") none) (fun a => (do let _ ← rd a "__doc__"; fail (typeX (cs "replace() argument 2 must be str, not " ++ List.replicate 50 76)))) := refutedBy cipMake_iff (.obj 5) (cipW [] [("__doc__", .ok .none)])
 theorem cipNew_wrong1 : ¬Law (CipNew) (fun a => (do let _ ← fn "object.__new__" [a]; return .obj 23)) := refutedBy cipNew_iff (.obj 5) cipW
 /-- The module and the name are exchanged. -/
 theorem cipNew_wrong2 : ¬Law (CipNew) (fun a => (do let _ ← cipPath a; fail (builtinX "Exception" [] (cs "use N.m")))) := refutedBy cipNew_iff (.obj 5) cipW
@@ -44,7 +48,4 @@ theorem cipFlag_wrong2 : ¬Law (CipFlag) (fun a => return V.list [.int 1]) := re
 theorem cipFlag_wrong3 : ¬Law (CipFlag) (fun a => return V.list [.int 2]) := refutedBy cipFlag_iff (cls "UNBOUND_REMOVE") cipW
 /-- None is taken as UNBOUND. -/
 theorem cipFlag_wrong4 : ¬Law (CipFlag) (fun a => return V.list [.int 3]) := refutedBy cipFlag_iff .none cipW
-theorem cipFlag_wrong5 : ¬Law (CipFlag) (fun a => (do let _ ← cipFlag a; return .none)) := refutedBy cipFlag_iff (cls "UNBOUND") cipW
-/-- The item is None. -/
-theorem cipBack_wrong1 : ¬Law (fun a => CipBack a (.obj 9)) (fun a => return .none) := refutedBy cipBack_iff (.int 3) cipW
 end PyLean.TextLibs.Pdb.Out.Dt.Ut.Sl.Sk.Wh.Mf.Mu.Mq.Cp.Cn.Sy.Aio

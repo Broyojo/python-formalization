@@ -111,10 +111,10 @@ def rlcChain : Nat → T → List T × T
 def rlcSplit (t : T) : Option (T × T) := match rlcChain (t.length + 1) t with
   | (l, 46 :: _) => if l = [] then none else some (List.intercalate [46] l, [])
   | (l, _) => if l.length < 2 then none else some (List.intercalate [46] l.dropLast, l.getLastD [])
-/-- re.match() for any text -/
-def rlcHead (v : V) : L (Option (T × T)) := optL (hmaText v) (fun t => (return rlcSplit t)) (do if (rawIn v).isSome = true then fail (typeX (cs "cannot use a string pattern on a bytes-like object")) else fail (typeX (cs "expected string or bytes-like object, got '" ++ (kindName v ++ cs "'"))))
-def RlcHead (v : V) (_ : World) (s : S) (y : R (Option (T × T))) : Prop := (∀ t, (hmaText v) = some t → y = (.ok (rlcSplit t), s)) ∧ ((hmaText v) = none → ((rawIn v).isSome = true → y = (.error (typeX (cs "cannot use a string pattern on a bytes-like object")), s)) ∧ (¬((rawIn v).isSome = true) → y = (.error (typeX (cs "expected string or bytes-like object, got '" ++ (kindName v ++ cs "'"))), s)))
-theorem rlcHead_iff {v w s y} : RlcHead v w s y ↔ Gives (rlcHead v) w s y := by
+/-- re.match() for any text; ty gives the name of the type of an object, of which at most 200 bytes of UTF-8 stand in the text -/
+def rlcHead (ty : V → T) (v : V) : L (Option (T × T)) := optL (hmaText v) (fun t => (return rlcSplit t)) (do if (rawIn v).isSome = true then fail (typeX (cs "cannot use a string pattern on a bytes-like object")) else fail (typeX (cs "expected string or bytes-like object, got '" ++ ((if isObj v = true then Ut.cutB 200 (ty v) else kindName v) ++ cs "'"))))
+def RlcHead (ty : V → T) (v : V) (_ : World) (s : S) (y : R (Option (T × T))) : Prop := (∀ t, (hmaText v) = some t → y = (.ok (rlcSplit t), s)) ∧ ((hmaText v) = none → ((rawIn v).isSome = true → y = (.error (typeX (cs "cannot use a string pattern on a bytes-like object")), s)) ∧ (¬((rawIn v).isSome = true) → y = (.error (typeX (cs "expected string or bytes-like object, got '" ++ ((if isObj v = true then Ut.cutB 200 (ty v) else kindName v) ++ cs "'"))), s)))
+theorem rlcHead_iff {ty v w s y} : RlcHead ty v w s y ↔ Gives (rlcHead ty v) w s y := by
   unfold RlcHead rlcHead; exact optL_iff (fun _ => gives_pure) (gives_if (gives_raise) (gives_raise))
 /-- set(q), or what update(q) puts into a set: each name once, in the order in which they come -/
 def rlcNames (q : V) : L (List T) := (forL q [] fun l v => (optL (hmaText v) (fun t => (return (if t ∈ l then l else l ++ [t]))) (fail badShape))) >>= fun l => return l
@@ -163,14 +163,15 @@ structure RlcAttrBy where
   self : V
   text : V
   order : List T → List T
+  ty : V → T := kindName
 /-- :158-161: none when the text cannot be evaluated -/
 def rlcEval (o : V) (x : T) : L (Option V) := do match ← tryL (α := V) (do let d ← rd o "namespace"; fn "eval" [.str x, d] [] >>= fun v => return v) ["Exception"] with | .inl _e => (return none) | .inr v => (return some v)
 def RlcEval (o : V) (x : T) (w : World) (s : S) (y : R (Option V)) : Prop := Caught (fun z' : R V => ReadP o "namespace" w s z' fun d s => On (w.ask "eval" [.str x, d] s []) z' fun v s => z' = (.ok (v), s)) ["Exception"] y (fun _e s => y = (.ok (none), s)) (fun v s => y = (.ok (some v), s))
 theorem rlcEval_iff {o x w s y} : RlcEval o x w s y ↔ Gives (rlcEval o x) w s y := by
   unfold RlcEval rlcEval; exact caught_iff (fun _ => step_iff (fun _ h => readP_iff h) fun _ _ => step_iff (fun _ h => on_iff h) fun _ _ => gives_pure) (fun _ _ => gives_pure) (fun _ _ => gives_pure)
 /-- Completer.attr_matches(self, text) (:141-213) -/
-def rlcAttr (a : RlcAttrBy) : L V := do let m ← rlcHead a.text; optL m (fun p => (do let v ← rlcEval a.self p.1; optL v (fun x => (do let l ← rlcContent x; let q := (⟨a.self, x, p.1, p.2, a.order l⟩ : RlcTry); loop (rlcTurn q) (if p.2 = [] then some (cs "_") else if p.2 = cs "_" then some (cs "__") else none) >>= fun r => return r)) (lift (newOf []) >>= fun r => return r))) (lift (newOf []) >>= fun r => return r)
-def RlcAttr (a : RlcAttrBy) (w : World) (s : S) (y : R V) : Prop := Behind (RlcHead a.text w s) y fun m s => (∀ p, m = some p → Behind (RlcEval a.self p.1 w s) y fun v s => (∀ x, v = some x → Behind (RlcContent x w s) y fun l s => (let q := (⟨a.self, x, p.1, p.2, a.order l⟩ : RlcTry); Behind (Runs (RlcTurn q w) (if p.2 = [] then some (cs "_") else if p.2 = cs "_" then some (cs "__") else none) s) y fun r s => y = (.ok (r), s))) ∧ (v = none → NewOf [] s y fun r s => y = (.ok (r), s))) ∧ (m = none → NewOf [] s y fun r s => y = (.ok (r), s))
+def rlcAttr (a : RlcAttrBy) : L V := do let m ← rlcHead a.ty a.text; optL m (fun p => (do let v ← rlcEval a.self p.1; optL v (fun x => (do let l ← rlcContent x; let q := (⟨a.self, x, p.1, p.2, a.order l⟩ : RlcTry); loop (rlcTurn q) (if p.2 = [] then some (cs "_") else if p.2 = cs "_" then some (cs "__") else none) >>= fun r => return r)) (lift (newOf []) >>= fun r => return r))) (lift (newOf []) >>= fun r => return r)
+def RlcAttr (a : RlcAttrBy) (w : World) (s : S) (y : R V) : Prop := Behind (RlcHead a.ty a.text w s) y fun m s => (∀ p, m = some p → Behind (RlcEval a.self p.1 w s) y fun v s => (∀ x, v = some x → Behind (RlcContent x w s) y fun l s => (let q := (⟨a.self, x, p.1, p.2, a.order l⟩ : RlcTry); Behind (Runs (RlcTurn q w) (if p.2 = [] then some (cs "_") else if p.2 = cs "_" then some (cs "__") else none) s) y fun r s => y = (.ok (r), s))) ∧ (v = none → NewOf [] s y fun r s => y = (.ok (r), s))) ∧ (m = none → NewOf [] s y fun r s => y = (.ok (r), s))
 theorem rlcAttr_iff {a w s y} : RlcAttr a w s y ↔ Gives (rlcAttr a) w s y := by
   unfold RlcAttr rlcAttr; exact behind_iff (fun _ => rlcHead_iff) fun _ _ => optL_iff (fun _ => behind_iff (fun _ => rlcEval_iff) fun _ _ => optL_iff (fun _ => behind_iff (fun _ => rlcContent_iff) fun _ _ => behind_iff (fun _ => gives_loop (At := RlcTurn _ w) (step := rlcTurn _) fun _ _ _ => rlcTurn_iff) fun _ _ => gives_pure) (step_iff (fun _ h => newOf_iff h) fun _ _ => gives_pure)) (step_iff (fun _ h => newOf_iff h) fun _ _ => gives_pure)
 /-- get_class_members(klass) (:215-220) -/

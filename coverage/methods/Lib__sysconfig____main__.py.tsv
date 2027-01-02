@@ -1,5 +1,5 @@
 file	line	endline	name	signature	status	entry	note
-Lib/sysconfig/__main__.py	29	127	_parse_makefile	_parse_makefile(filename, vars=None, keep_unresolved=True)	todo		withdrawn: The law mirrors the body, but two sentences are false for ordinary files: 'PY_CFLAGS=-O2, PY_LDFLAGS=$(CFLAGS)' gives PY_LDFLAGS -O2 and not empty, and 'PY_CFLAGS=-O2, AB=$(CFLAGS)' gives AB -O2 and no AssertionError, because CFLAGS is in done already.; entries were sysconfig-makefile
+Lib/sysconfig/__main__.py	29	127	_parse_makefile	_parse_makefile(filename, vars=None, keep_unresolved=True)	todo	sysconfig-makefile	awaiting re-review: the sentences on CFLAGS, LDFLAGS and CPPFLAGS say what the law says
 Lib/sysconfig/__main__.py	130	134	_print_config_dict	_print_config_dict(d, stream)	modelled	sysconfig-generate	
 Lib/sysconfig/__main__.py	137	141	_get_pybuilddir	_get_pybuilddir()	modelled	sysconfig-generate	
 Lib/sysconfig/__main__.py	144	147	_get_json_data_name	_get_json_data_name()	modelled	sysconfig-generate	
