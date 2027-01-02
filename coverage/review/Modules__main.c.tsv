@@ -1,0 +1,19 @@
+file	line	name	verdict	mirror	property	settled	reason
+Modules/main.c	37	pymain_init	FAITHFUL	yes	yes	yes	each outside call in order with argc, argv and args, the config cleared on each way after it was made, and each of the four statuses returned as it is
+Modules/main.c	84	pymain_check_signals	FAITHFUL	yes	yes	yes	one call whose answer is returned
+Modules/main.c	91	config_run_code	FAITHFUL	yes	yes	yes	true exactly when one of the three pointers is not NULL
+Modules/main.c	101	stdin_is_interactive	FAITHFUL	yes	yes	yes	isatty() is asked in any case, and either condition is enough
+Modules/main.c	109	pymain_err_print	FAITHFUL	yes	yes	yes	1 and the exit code written, or PyErr_Print(), 0 and *exitcode_p left alone
+Modules/main.c	123	pymain_exit_err_print	FAITHFUL	yes	yes	yes	the exit code of the exception, or 1 after PyErr_Print()
+Modules/main.c	134	pymain_get_importer	FAITHFUL	yes	yes	yes	path and not importer is given, None and both failures are pinned with each reference given back; runs with a failing path hook agree
+Modules/main.c	167	pymain_sys_path_add_path0	FAITHFUL	yes	yes	yes	no dict, no key, a search that raises, a failed insert and place 0 are pinned; runs without sys.path and with a tuple agree
+Modules/main.c	193	pymain_header	FAITHFUL	yes	yes	yes	each of quiet, verbose, something to run, interactive, terminal and site_import is pinned with the text and the question to isatty()
+Modules/main.c	211	pymain_import_readline	FAITHFUL	yes	yes	yes	each condition in order, and two independent imports whose failures are cleared
+Modules/main.c	561	pymain_set_inspect	FAITHFUL	yes	yes	yes	the value, the option name, both failures and the reference are pinned; the assert() is named as left out
+Modules/main.c	778	pymain_free	FAITHFUL	yes	yes	yes	the four calls in order, and no other change
+Modules/main.c	793	exit_sigint	FAITHFUL	yes	yes	yes	SIG_DFL, then kill() of the process itself, or perror when that fails; 130 if it is still there, as with a blocked signal
+Modules/main.c	819	pymain_exit_error	FAITHFUL	yes	yes	yes	pymain_free() only for an exit, then Py_ExitStatusException() with the same status, without a return
+Modules/main.c	832	Py_RunMain	FAITHFUL	yes	yes	yes	flag cleared first, then run, finalize, free, signal; the signal wins over 120 and 120 over the exit code, for any result of the open pymain_run_python(), which the entry names
+Modules/main.c	857	pymain_main	FAITHFUL	yes	yes	yes	OK, exit and error each have their calls and result for each of the four steps that can fail
+Modules/main.c	873	Py_Main	FAITHFUL	yes	yes	yes	all four fields of the args are pinned, and the result of pymain_main() is given on
+Modules/main.c	885	Py_BytesMain	FAITHFUL	yes	yes	yes	all four fields of the args are pinned, and the result of pymain_main() is given on

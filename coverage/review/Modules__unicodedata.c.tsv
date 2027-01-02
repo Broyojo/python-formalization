@@ -13,8 +13,8 @@ Modules/unicodedata.c	534	get_decomp_record	FAITHFUL	yes	yes	yes	Place + 1, pref
 Modules/unicodedata.c	563	canonical_ordering_sort_insertion	FAITHFUL	yes	yes	yes	Result is the stable order by class inside the run with both sides untouched, for any run.
 Modules/unicodedata.c	785	find_nfc_index	FAITHFUL	yes	yes	yes	Both ends, offset, gaps and the terminator are fixed for ordered tables, which the real ones are.
 Modules/unicodedata.c	956	is_normalized_quickcheck	FAITHFUL	yes	yes	yes	Older, ASCII and the exact conditions for YES, MAYBE and NO with and without yes_only are fixed.
-Modules/unicodedata.c	1022	unicodedata_UCD_is_normalized_impl	HOLLOW	yes	no	yes	The self handed to nfc_nfkc()/nfd_nfkd() is in neither the law nor the statement (Forms has only nfc, k and the input), so a function that passes the module or NULL for ucd_3_2_0 passes, though ucd_3_2_0.is_normalized("NFD", U+1B06) is then False and not True.
-Modules/unicodedata.c	1090	unicodedata_UCD_normalize_impl	HOLLOW	yes	no	yes	The self handed to nfc_nfkc()/nfd_nfkd() is in neither the law nor the statement (Forms has only nfc, k and the input), so a function that passes the module or NULL for ucd_3_2_0 passes, though ucd_3_2_0.normalize("NFC", U+2F868) is then U+36FC and not U+2136A.
+Modules/unicodedata.c	1022	unicodedata_UCD_is_normalized_impl	FAITHFUL	yes	yes	yes	Mended: self is an argument of the forms in the law and in the sentence, and the calls with the module or NULL for ucd_3_2_0 are refuted.
+Modules/unicodedata.c	1090	unicodedata_UCD_normalize_impl	FAITHFUL	yes	yes	yes	Mended: self is an argument of the forms in the law and in the sentence, and the calls with the module or NULL for ucd_3_2_0 are refuted.
 Modules/unicodedata.c	1702	unicodedata_isxidstart_impl	FAITHFUL	yes	yes	yes	Easy body: bool of the right outside function for the character.
 Modules/unicodedata.c	1719	unicodedata_isxidcontinue_impl	FAITHFUL	yes	yes	yes	Easy body: bool of the right outside function for the character.
 Modules/unicodedata.c	1810	update_ext_pict_state	FAITHFUL	yes	yes	yes	All results for each state and property are fixed, and Matched is tied to GB11 without states.
@@ -31,3 +31,29 @@ Modules/unicodedata.c	2167	unicodedata_block_impl	FAITHFUL	yes	yes	yes	Found blo
 Modules/unicodedata.c	2200	unicodedata_grapheme_cluster_break_impl	FAITHFUL	yes	yes	yes	Right field and right table of names.
 Modules/unicodedata.c	2218	unicodedata_indic_conjunct_break_impl	FAITHFUL	yes	yes	yes	Right field and right table of names.
 Modules/unicodedata.c	2237	unicodedata_extended_pictographic_impl	FAITHFUL	yes	yes	yes	Bool of the right field.
+Modules/unicodedata.c	105	get_unicodedata_state	FAITHFUL	yes	yes	yes	Constant body: the law fixes the answer as md_state of this very module for every world; another module or a field of the state fails.
+Modules/unicodedata.c	138	new_previous_version	FAITHFUL	yes	yes	yes	Order of GC_New, the three fields and GC_Track, the handed arguments, and NULL without another call are all fixed.
+Modules/unicodedata.c	586	canonical_ordering_sort_counting	FAITHFUL	yes	yes	yes	The run becomes the stable order by class, nothing outside changes, and the result does not depend on what sortbuf had.
+Modules/unicodedata.c	618	nfd_nfkd	FAITHFUL	yes	yes	yes	The result is the unique fully decomposed and canonically ordered text for the same self and k, with memory, failures and bounds fixed; agrees with my own implementation on 117086 texts for both databases.
+Modules/unicodedata.c	801	nfc_nfkc	FAITHFUL	yes	yes	yes	The result is the left-to-right composition of the decomposition with blocking and Hangul, with memory and failures fixed; what it asks of the tables is true of them, and it agrees with my own implementation.
+Modules/unicodedata.c	1173	find_prefix_id	FAITHFUL	yes	yes	yes	The id for both ends and the inside of each range and -1 elsewhere; the 21 ranges equal those of the header.
+Modules/unicodedata.c	1196	_dawg_decode_varint_unsigned	FAITHFUL	yes	yes	yes	The value and the index behind it are fixed for each number of up to five bytes; the longer ones are left out by name.
+Modules/unicodedata.c	1213	_dawg_match_edge	FAITHFUL	yes	yes	yes	All three answers are fixed, with capital letters for small ones, the length test for labels of two or more, and the place in the name.
+Modules/unicodedata.c	1245	_dawg_decode_node	FAITHFUL	yes	yes	yes	Index behind the number and the lowest bit are fixed.
+Modules/unicodedata.c	1254	_dawg_node_is_final	FAITHFUL	yes	yes	yes	The lowest bit of the number is fixed.
+Modules/unicodedata.c	1262	_dawg_node_descendant_count	FAITHFUL	yes	yes	yes	The number without its lowest bit is fixed.
+Modules/unicodedata.c	1310	_dawg_decode_edge	FAITHFUL	yes	yes	yes	-1 for the 0 of a first edge only, else last, size, label and target are fixed.
+Modules/unicodedata.c	1334	_lookup_dawg_packed	FAITHFUL	yes	yes	yes	The index in the list of names that the table spells, or -1, for the capital form of the name; the sentence should say capital form here too.
+Modules/unicodedata.c	1380	_inverse_dawg_lookup	FAITHFUL	yes	yes	yes	The name and a 0 for each place exactly when length + 1 < buflen, and never a write beyond buflen.
+Modules/unicodedata.c	1434	_getucname	FAITHFUL	yes	yes	yes	Name, hidden codes, the older database and the 27 bytes are fixed; the one buffer length that is left open is named in the notes.
+Modules/unicodedata.c	1505	capi_getucname	FAITHFUL	yes	yes	yes	The law of _getucname() with self NULL, so no older database, and the flag is handed on.
+Modules/unicodedata.c	1514	find_syllable	HOLLOW	yes	no	yes	The law is right, but the sentence says "the longest entry of the column that the text begins with" with no word on small letters, which is false for "gag" in column 0 (C gives len 1, pos 0; by the sentence it is the empty entry, len 0, pos 11).
+Modules/unicodedata.c	1534	_check_alias_and_seq	FAITHFUL	yes	yes	yes	Answer and *code are fixed for an alias, a sequence with and without the flag, and any other code.
+Modules/unicodedata.c	1547	parse_hex_code	FAITHFUL	yes	yes	yes	Length 4 to 6, no 0 in front, both cases of letters, the value and the limit are an iff, and a negative length gives -1.
+Modules/unicodedata.c	1577	_getcode	FAITHFUL	yes	yes	yes	A code is found iff it has the name in capital letters, which covers digits with a leading 0, a code of another range, and syllables that are cut or too long.
+Modules/unicodedata.c	1632	capi_getcode	FAITHFUL	yes	yes	yes	Answer and *code are fixed for a name that somebody has and for one that nobody has, with the sequence flag.
+Modules/unicodedata.c	1642	unicodedata_create_capi	FAITHFUL	yes	yes	yes	The name, no destructor and the two functions are fixed, and the answer or the exception is passed on.
+Modules/unicodedata.c	1672	unicodedata_UCD_name_impl	FAITHFUL	yes	yes	yes	The name, the default or ValueError with its text, hidden aliases and sequences and the older database are fixed, and both directions ran for samples.
+Modules/unicodedata.c	1739	unicodedata_UCD_lookup_impl	FAITHFUL	yes	yes	yes	The 256 bytes, both texts, the cut at the first 0, aliases, sequences and the older database are fixed; agrees with my runs.
+Modules/unicodedata.c	2341	unicodedata_exec	FAITHFUL	yes	yes	yes	The nine calls in order with arguments, each of the nine failures, the state after it and the type given back once are fixed.
+Modules/unicodedata.c	2408	PyInit_unicodedata	FAITHFUL	yes	yes	yes	Constant body: one call with the definition, whose fields agree with the source, and its answer.
