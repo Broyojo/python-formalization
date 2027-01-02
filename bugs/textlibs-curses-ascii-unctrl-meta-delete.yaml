@@ -1,0 +1,53 @@
+id: textlibs-curses-ascii-unctrl-meta-delete
+title: "curses.ascii.unctrl(0xff) is '!^\\x9f' and not '!^?'"
+priority: P3
+kind: wrong-result
+status: new
+module: textlibs
+files: [Lib/curses/ascii.py]
+functions: [unctrl]
+summary: |
+  unctrl() looks for the delete character before it takes the meta bit away: `bits == 0x7f`. So 0xff, which is delete with
+  the meta bit, is taken for a control character, and its answer is '!^' and the character with the code
+  ((0x7f | 0x20) + 0x20) = 0x9f. That is a control character itself, which the function is there to avoid. Each other
+  character with the meta bit gets '!' and what unctrl() gives without this bit.
+likelihood: |
+  Low: only the one character 0xff (or a number whose low eight bits are set, such as -1) is wrong.
+maybe_intended: |
+  No. The documentation gives the rule for this case, and the answer has an unprintable character in it.
+reproducer: |
+  import importlib.util, os
+  # the file is loaded without the package curses, whose C module may not be there
+  spec = importlib.util.spec_from_file_location("curses_ascii", os.path.join(os.path.dirname(os.__file__), "curses", "ascii.py"))
+  ascii = importlib.util.module_from_spec(spec)
+  spec.loader.exec_module(ascii)
+  print(repr(ascii.unctrl(0x7f)), repr(ascii.unctrl(0xff)), repr(ascii.unctrl(0x81)))
+  if ascii.unctrl(0x81) == "!" + ascii.unctrl(0x01) and ascii.unctrl(0xff) != "!" + ascii.unctrl(0x7f):
+      print("REPRODUCED textlibs-curses-ascii-unctrl-meta-delete")
+expected: |
+  '!^?'
+observed: |
+  '!^\x9f'
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev of 2026-12-06) and python3.14
+  3.14.4, twice each: REPRODUCED. 3.13.13, 3.12.13 and 3.10.22, once each: REPRODUCED.
+promised_by: |
+  Doc/library/curses.ascii.rst:219-221: "If the character is an ASCII delete (0x7f) the string is '^?'. If the character has
+  its meta bit (0x80) set, the meta bit is stripped, the preceding rules applied, and '!' prepended to the result."
+cause: |
+  Lib/curses/ascii.py:91: `if bits == 0x7f:` compares before the meta bit is stripped, where :93 and :94 use bits & 0x7f.
+possible_fix: |
+  `if bits & 0x7f == 0x7f:` in :91.
+duplicates:
+  issues:
+    - "python/cpython#39081 (closed in 2003): unctrl() was wrong for each printable character and for those above 127; its fix brought the present body."
+  queries:
+    - "gh search issues, and gh search prs, curses.ascii unctrl: 39081"
+    - "gh search issues, and gh search prs, unctrl 0xff: nothing"
+    - "gh search issues, and gh search prs, curses ascii unctrl meta delete: nothing"
+    - "gh search issues, and gh search prs, curses.ascii.unctrl DEL: nothing"
+    - "gh search issues, and gh search prs, curses ascii 127 meta: 127; not on this"
+    - "gh search issues --include-prs unctrl meta bit: 43162; not on this"
+    - "gh search issues --include-prs unctrl: 156279, 156235, 156280, 156281, 156234, 151706, 153396, 151696, 153395, 151703, 151723, 152416, 151758, 151757, 152415, 151695, 152470, 39081, 43162 and others about builds; none on this by its title"
+    - "gh search issues --include-prs curses.ascii 255: 255, 133291, 703, 552; none on this"
+  main: |
+    Lib/curses/ascii.py of main, read on 2027-01-01: unctrl() still begins with `if bits == 0x7f`.
