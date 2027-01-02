@@ -157,4 +157,55 @@ assert signal.valid_signals() is not signal.valid_signals()
 signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGUSR1])
 threading.Timer(.1, signal.pthread_kill, (me, signal.SIGUSR1)).start()
 same(signal.sigwait({signal.SIGUSR1}), signal.SIGUSR1)
+
+# In a worker each of the four gives its result; the handler and its exception come in the main thread.
+signal.pthread_sigmask(signal.SIG_SETMASK, [])
+
+
+def mine(n, frame):
+    seen.append(threading.current_thread() is threading.main_thread())
+    raise KeyError("main")
+
+
+def unblock():
+    signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGUSR1])
+    signal.pthread_kill(threading.get_ident(), signal.SIGUSR1)
+    same(signal.sigpending(), {signal.SIGUSR1})
+    return signal.pthread_sigmask(signal.SIG_UNBLOCK, [signal.SIGUSR1])
+
+
+def worker(f, want, other=None):
+    """f() in a thread, while other() runs in this one"""
+    got, ready = [], threading.Event()
+
+    def body():
+        ready.set()
+        try:
+            got.append(f())
+        except BaseException as e:
+            got.append(e)
+
+    seen.clear()
+    th = threading.Thread(target=body)
+    caught = []
+    try:
+        th.start()
+        ready.wait()
+        if other:
+            time.sleep(.2)
+            other(th)
+        for _ in range(500):
+            time.sleep(.01)
+    except KeyError as e:
+        caught.append(str(e))
+    th.join()
+    same((got, caught, seen), ([want], ["'main'"], [True]))
+
+
+signal.signal(signal.SIGUSR1, mine)
+for _ in range(3):
+    worker(lambda: signal.raise_signal(signal.SIGUSR1), None)
+    worker(lambda: signal.pthread_kill(threading.main_thread().ident, signal.SIGUSR1), None)
+    worker(signal.pause, None, lambda th: signal.pthread_kill(th.ident, signal.SIGUSR1))
+    worker(unblock, {signal.SIGUSR1})
 print("ok")

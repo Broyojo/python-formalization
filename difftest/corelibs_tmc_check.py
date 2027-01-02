@@ -78,6 +78,18 @@ for f in (time.clock_settime, time.clock_settime_ns):
     raises(TypeError, "clock_settime() takes exactly 2 arguments (1 given)", f, 1)
     raises(TypeError, None, f, 1, "x")
     raises(OverflowError, None, f, 1, 10**30)
+for f in (time.clock_settime, time.clock_settime_ns):
+    raises(TypeError, "'str' object cannot be interpreted as an integer", f, "x", 5)
+    raises(OverflowError, "signed integer is greater than maximum", f, 2**31, 5)
+raises(OverflowError, "signed integer is greater than maximum", time.clock_getres, 2**31)
+raises(OverflowError, None, time.sleep, -1e30)
+for y in (-2**31, -2147481749):
+    raises(OverflowError, "year out of range", time.asctime, (y, 1, 1, 0, 0, 0, 0, 1, 0))
+raises(OverflowError, "signed integer is less than minimum", time.asctime, (-2**31 - 1, 1, 1, 0, 0, 0, 0, 1, 0))
+for n in (0, 8, 10):
+    raises(TypeError, "asctime(): illegal time tuple argument", time.asctime, (0,) * n)
+    raises(TypeError, "mktime(): illegal time tuple argument", time.mktime, (0,) * n)
+    raises(TypeError, "strftime(): illegal time tuple argument", time.strftime, "", (0,) * n)
 raises(TypeError, None, time.clock_settime_ns, 1, 5.0)
 os_error(errno.EINVAL, time.clock_settime, 1, 5.5)
 raises(ValueError, "Invalid value NaN (not a number)", time.clock_settime, 1, float("nan"))

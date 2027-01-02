@@ -10,7 +10,7 @@ summary: |
   pysleep() computes the end of the sleep as monotonic + timeout, in 64 bits. When timeout was accepted
   but the sum is above 2**63 - 1 ns, the end is negative, clock_nanosleep() refuses it, and
   time.sleep() raises OSError "[Errno 22] Invalid argument" at once. time.sleep(threading.TIMEOUT_MAX)
-  does so always, for the clock is above 0. A somewhat larger number is an OverflowError, and
+  does so as soon as the clock is above 0.855 s, for TIMEOUT_MAX is 9223372036.0. A somewhat larger number is an OverflowError, and
   Event.wait(), Lock.acquire() and Thread.join() take threading.TIMEOUT_MAX.
 likelihood: |
   Low. Somebody who wants to sleep "for ever" has to take the largest time; the sum wraps around only for

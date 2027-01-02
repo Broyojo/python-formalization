@@ -7,8 +7,8 @@ Modules/timemodule.c	150	170	py_clock	py_clock(time_module_state *state, PyTime_
 Modules/timemodule.c	186	206	time_clockid_converter	time_clockid_converter(PyObject *obj, clockid_t *p)	modelled	time-clock-ids	
 Modules/timemodule.c	228	238	time_clock_gettime_impl	time_clock_gettime_impl(PyObject *module, clockid_t clk_id) /*[clinic end generated code: output=832b9ebc03328020 input=7e89fcc42ca15e5d]*/	modelled	time-clock-ids	
 Modules/timemodule.c	250	265	time_clock_gettime_ns_impl	time_clock_gettime_ns_impl(PyObject *module, clockid_t clk_id) /*[clinic end generated code: output=4a045c3a36e60044 input=aabc248db8c8e3e5]*/	modelled	time-clock-ids	
-Modules/timemodule.c	270	293	time_clock_settime	time_clock_settime(PyObject *self, PyObject *args)	todo		withdrawn: The law is right, but the sentence that what PyArg_ParseTuple() says of wrong arguments names clock_settime() is false for a number of a wrong kind: clock_settime("x", 5) is the TypeError "'str' object cannot be interpreted as an integer".; entries were time-clock-ids
-Modules/timemodule.c	301	326	time_clock_settime_ns	time_clock_settime_ns(PyObject *self, PyObject *args)	todo		withdrawn: The law is right, but the sentence that what PyArg_ParseTuple() says of wrong arguments names clock_settime() is false for a number of a wrong kind: clock_settime_ns("x", 5) is the TypeError "'str' object cannot be interpreted as an integer".; entries were time-clock-ids
+Modules/timemodule.c	270	293	time_clock_settime	time_clock_settime(PyObject *self, PyObject *args)	todo	time-clock-ids	awaiting re-review
+Modules/timemodule.c	301	326	time_clock_settime_ns	time_clock_settime_ns(PyObject *self, PyObject *args)	todo	time-clock-ids	awaiting re-review
 Modules/timemodule.c	336	352	time_clock_getres	time_clock_getres(PyObject *self, PyObject *args)	modelled	time-clock-ids	
 Modules/timemodule.c	367	385	time_pthread_getcpuclockid	time_pthread_getcpuclockid(PyObject *self, PyObject *args)	modelled	time-clock-ids	
 Modules/timemodule.c	394	412	time_sleep	time_sleep(PyObject *self, PyObject *timeout_obj)	modelled	time-sleep	
