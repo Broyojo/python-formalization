@@ -49,7 +49,7 @@ def world (info : List (String × Nat)) (facts : List (String × String × Nat �
     looks := fun
       | .attr o (.inl k) => g "attr" [o, k] | .attr o (.inr k) => g "attr" [o, k] | .pop o => g "pop" [o] | .deref w => g "deref" [w]
     eff := fun
-      | .flags o k => e "flags" o k | .flagsBelow o k => e "flagsbelow" o k
+      | .flags o k => e "flags" o k | .flagsBelow o m k => e s!"flagsbelow {m}" o k
     moduleState := id
     isType := bit 0
     isTuple := bit 1

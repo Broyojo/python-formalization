@@ -45,7 +45,8 @@ structure World (O S T : Type) where
   fromLongLong : Int → St S → Option O × St S
   gettime : Int → St S → Option (Int × Int) × St S
   getres : Int → St S → Option (Int × Int) × St S
-  fromErrno : St S → St S
+  /-- PyErr_SetFromErrno(PyExc_<cls>), which reads errno -/
+  fromErrno : (cls : String) → St S → St S
   localtime : Int → St S → Option T × St S
   gmtime : Int → St S → Option T × St S
 
@@ -344,7 +345,7 @@ def resOf (sec nsec : Int) : F64 := F64.add (F64.ofInt sec) (F64.mul (F64.ofInt 
 /-- pytime.c:957-1059, with CLOCK_REALTIME (0) -/
 def system_ (W : World O S T) (info raise : Bool) (s : St S) : Option (Clock × St S) :=
   match W.gettime 0 s with
-  | (none, s) => some (⟨-1, none, none⟩, if raise then W.fromErrno s else s)
+  | (none, s) => some (⟨-1, none, none⟩, if raise then W.fromErrno "OSError" s else s)
   | (some (sec, nsec), s) => do
     let ((code, t), s) ← fromTimespec_ sec nsec raise s
     if code < 0 then return (⟨-1, some t, none⟩, s)
@@ -371,14 +372,14 @@ def init_ (s : St S) : Bool × St S := (true, s)
 /-- pytime.c:1191-1273, with CLOCK_MONOTONIC (1) -/
 def monotonic_ (W : World O S T) (info raise : Bool) (s : St S) : Option (Clock × St S) :=
   match W.gettime 1 s with
-  | (none, s) => some (⟨-1, none, none⟩, if raise then W.fromErrno s else s)
+  | (none, s) => some (⟨-1, none, none⟩, if raise then W.fromErrno "OSError" s else s)
   | (some (sec, nsec), s) => do
     let ((code, t), s) ← fromTimespec_ sec nsec raise s
     if code < 0 then return (⟨-1, some t, none⟩, s)
     if info then
       let i : Info := ⟨"clock_gettime(CLOCK_MONOTONIC)", 1, 0, none⟩
       match W.getres 1 s with
-      | (none, s) => return (⟨-1, some t, some i⟩, W.fromErrno s)
+      | (none, s) => return (⟨-1, some t, some i⟩, W.fromErrno "OSError" s)
       | (some (a, b), s) => return (⟨0, some t, some { i with resolution := some (resOf a b) }⟩, s)
     return (⟨0, some t, none⟩, s)
 /-- pytime.c:1277-1284 -/
@@ -400,14 +401,14 @@ def localtime_ (W : World O S T) (t : Int) (s : St S) : (Int × Option T) × St 
   match W.localtime t { s with errno := 0 } with
   | (none, s) =>
     let s := if s.errno = 0 then { s with errno := EINVAL } else s
-    ((-1, none), W.fromErrno s)
+    ((-1, none), W.fromErrno "OSError" s)
   | (some tm, s) => ((0, some tm), s)
 /-- pytime.c:1370-1398 -/
 def gmtime_ (W : World O S T) (t : Int) (s : St S) : (Int × Option T) × St S :=
   match W.gmtime t s with
   | (none, s) =>
     let s := if s.errno = 0 then { s with errno := EINVAL } else s
-    ((-1, none), W.fromErrno s)
+    ((-1, none), W.fromErrno "OSError" s)
   | (some tm, s) => ((0, some tm), s)
 
 /-- pytime.c:1402-1408 -/

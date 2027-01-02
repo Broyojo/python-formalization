@@ -28,7 +28,7 @@ def world (isIndex : Bool) (ll dbl : Int × Int) (texts : List (Bool × String))
   fromLongLong v s := let r := answer (tell s!"fromlonglong {v}" s); (r.1.map fun _ => (), match r.1 with | some _ => r.2 | none => r.2.set (.other false 999))
   gettime i s := answer (tell s!"gettime {i}" s)
   getres i s := answer (tell s!"getres {i}" s)
-  fromErrno s := (tell "fromerrno" s).set (.other false (1000 + s.errno.toNat))
+  fromErrno c s := (tell s!"fromerrno {c}" s).set (.other false (1000 + s.errno.toNat))
   localtime t s := let r := answer (tell s!"localtime {t} {s.errno}" s); (r.1.map (·.1), r.2)
   gmtime t s := let r := answer (tell s!"gmtime {t} {s.errno}" s); (r.1.map (·.1), r.2)
 

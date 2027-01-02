@@ -55,7 +55,7 @@ def Typed (W : World O S T) : Prop :=
 def ClockSays (W : World O S T) (i : Int) (name : String) (mono adj : Int) (get : Int → St S → Clock × St S)
     (info raise : Bool) (s : St S) (r : Option (Clock × St S)) : Prop :=
   match W.gettime i s with
-  | (none, s1) => r = some (⟨-1, none, none⟩, if raise then W.fromErrno s1 else s1)
+  | (none, s1) => r = some (⟨-1, none, none⟩, if raise then W.fromErrno "OSError" s1 else s1)
   | (some (a, b), s1) =>
     if raise = true ∧ ¬ Fits a b then r = some (⟨-1, some (nanos a b), none⟩, s1.set PYTIME)
     else if info then
@@ -67,13 +67,13 @@ def ClockSays (W : World O S T) (i : Int) (name : String) (mono adj : Int) (get 
 /-- The same without info, where a failure makes *result 0 -/
 def TimeSays (W : World O S T) (i : Int) (raise : Bool) (s : St S) (r : Option ((Int × Option Int) × St S)) : Prop :=
   match W.gettime i s with
-  | (none, s1) => r = some ((-1, some 0), if raise then W.fromErrno s1 else s1)
+  | (none, s1) => r = some ((-1, some 0), if raise then W.fromErrno "OSError" s1 else s1)
   | (some (a, b), s1) =>
     if raise = true ∧ ¬ Fits a b then r = some ((-1, some 0), s1.set PYTIME) else r = some ((0, some (nanos a b)), s1)
 
 /-- clock_getres() failed: for the wall clock the resolution is 1e-9, for the other it is an OSError -/
 def systemRes (t : Int) (s : St S) : Clock × St S := (⟨0, some t, some ⟨"clock_gettime(CLOCK_REALTIME)", 0, 1, some em9⟩⟩, s)
-def monoRes (W : World O S T) (t : Int) (s : St S) : Clock × St S := (⟨-1, some t, some ⟨"clock_gettime(CLOCK_MONOTONIC)", 1, 0, none⟩⟩, W.fromErrno s)
+def monoRes (W : World O S T) (t : Int) (s : St S) : Clock × St S := (⟨-1, some t, some ⟨"clock_gettime(CLOCK_MONOTONIC)", 1, 0, none⟩⟩, W.fromErrno "OSError" s)
 
 /-- The time of the deadline functions: 0 when there is no clock -/
 def now (W : World O S T) (s : St S) : Int × St S :=
@@ -85,7 +85,7 @@ def now (W : World O S T) (s : St S) : Int × St S :=
 def TmSays (W : World O S T) (r : Option T × St S) (o : (Int × Option T) × St S) : Prop :=
   match r with
   | (some tm, s) => o = ((0, some tm), s)
-  | (none, s) => o = ((-1, none), W.fromErrno { s with errno := if s.errno = 0 then 22 else s.errno })
+  | (none, s) => o = ((-1, none), W.fromErrno "OSError" { s with errno := if s.errno = 0 then 22 else s.errno })
 
 /-- The functions -/
 structure Fns (O S T : Type) where

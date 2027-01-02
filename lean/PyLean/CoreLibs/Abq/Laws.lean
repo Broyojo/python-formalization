@@ -168,7 +168,7 @@ def enter (W : World O S) (self subclass : O) : M O S O := do
     let _ ← putIn W impl .registry subclass
     change fun s => { s with counter := (s.counter + 1) % 18446744073709551616 }
     if W.isType self then
-      change fun s => if W.collection self s.rest = 0 then s else W.eff (.flagsBelow subclass (W.collection self s.rest)) s
+      change fun s => if W.collection self s.rest = 0 then s else W.eff (.flagsBelow subclass 96 (W.collection self s.rest)) s
     return subclass
   else raise .typeError "Can only register classes"
 

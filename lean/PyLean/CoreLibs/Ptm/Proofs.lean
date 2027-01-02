@@ -202,7 +202,7 @@ theorem deadlineGet_law {W : World O S T} (hW : Typed W) (d : Int) (s : St S) :
   split <;> rfl
 
 theorem tm_law (W : World O S T) (r : Option T × St S) : TmSays W r (match r with
-    | (none, s) => let s := if s.errno = 0 then { s with errno := EINVAL } else s; ((-1, none), W.fromErrno s)
+    | (none, s) => let s := if s.errno = 0 then { s with errno := EINVAL } else s; ((-1, none), W.fromErrno "OSError" s)
     | (some tm, s) => ((0, some tm), s)) := by
   rcases r with ⟨_ | tm, s⟩
   · unfold TmSays; dsimp only; split <;> rfl

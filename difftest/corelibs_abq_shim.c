@@ -78,7 +78,7 @@ static PyObject *here_alive(PyObject *w) { return KNOW("alive", "(O)", w); }
 static int here_issubtype(PyObject *a, PyObject *b) { return (int)num(KNOW("issubtype", "(OO)", a, b)); }
 static unsigned long here_getflags(PyObject *o) { return (unsigned long)num(KNOW("collection", "(O)", o)); }
 static void here_setflags(PyObject *o, unsigned long mask, unsigned long on) { if (mask) abort(); num(KNOW("flags", "(Ok)", o, on)); }
-static void here_setflagsrec(PyObject *o, unsigned long mask, unsigned long on) { if (mask != (Py_TPFLAGS_SEQUENCE | Py_TPFLAGS_MAPPING)) abort(); num(KNOW("flagsbelow", "(Ok)", o, on)); }
+static void here_setflagsrec(PyObject *o, unsigned long mask, unsigned long on) { char what[40]; snprintf(what, sizeof what, "flagsbelow %lu", mask); num(KNOW(what, "(Ok)", o, on)); }
 static void *here_modulestate(PyObject *m) { if (m != the_module) abort(); return module_state; }
 static void *here_typestate(PyTypeObject *t) { return has_state ? module_state : NULL; }
 /* the real checks, which have to read the real type */

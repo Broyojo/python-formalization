@@ -51,9 +51,12 @@ inductive Get (O : Type) | attr (o : O) (n : O ⊕ String) | pop (o : O) | deref
   deriving DecidableEq, Repr
 inductive Got (O : Type) | bad | missing | found (o : O)
   deriving DecidableEq, Repr
-/-- What cannot fail: _PyType_SetFlags(o, 0, on) and _PyType_SetFlagsRecursive(o, COLLECTION_FLAGS, on) -/
-inductive Eff (O : Type) | flags (o : O) (on : Nat) | flagsBelow (o : O) (on : Nat)
+/-- What cannot fail: _PyType_SetFlags(o, 0, on) and _PyType_SetFlagsRecursive(o, mask, on) -/
+inductive Eff (O : Type) | flags (o : O) (on : Nat) | flagsBelow (o : O) (mask on : Nat)
   deriving DecidableEq, Repr
+
+/-- COLLECTION_FLAGS: Py_TPFLAGS_SEQUENCE (bit 5) and Py_TPFLAGS_MAPPING (bit 6) -/
+def collectionFlags : Nat := 2 ^ 5 ||| 2 ^ 6
 
 structure World (O S : Type) where
   ptrs : Ptr O → St O S → Option O × St O S
@@ -219,7 +222,7 @@ def note (W : World O S) (abstracts key value : O) (s : St O S) : Bool × St O S
   else if a ≠ 0 then match W.num (.add abstracts key) s with | (r, s) => (decide (r < 0), s)
   else (false, s)
 
-/-- _abc.c:387-416: the loop over the items; true for the jump to error. The length is read each time; `fuel` is above it. -/
+/-- _abc.c:385-414: the loop over the items; true for the jump to error. The length is read each time; `fuel` is above it. -/
 def direct (W : World O S) (abstracts items : O) : Nat → Nat → St O S → Option (Bool × St O S)
   | 0, _, _ => none
   | fuel + 1, pos, s =>
@@ -233,7 +236,7 @@ def direct (W : World O S) (abstracts items : O) : Nat → Nat → St O S → Op
           | (false, s) => direct W abstracts items fuel (pos + 1) s
     else some (false, s)
 
-/-- _abc.c:446-470: the names of one base -/
+/-- _abc.c:442-468: the names of one base -/
 def names (W : World O S) (self abstracts it : O) : Nat → St O S → Option (Bool × St O S)
   | 0, _ => none
   | fuel + 1, s =>
@@ -246,7 +249,7 @@ def names (W : World O S) (self abstracts it : O) : Nat → St O S → Option (B
         | (true, s) => some (true, s)
         | (false, s) => names W self abstracts it fuel s
 
-/-- _abc.c:429-471: the loop over the bases, which are a tuple -/
+/-- _abc.c:426-469: the loop over the bases, which are a tuple -/
 def inherited (W : World O S) (self abstracts : O) (fuel : Nat) : List O → St O S → Option (Bool × St O S)
   | [], s => some (false, s)
   | item :: l, s =>
@@ -345,7 +348,7 @@ def register_ (W : World O S) (self subclass : O) (s : St O S) : Option O × St 
           else
             let s := increment_ s
             let s := if W.isType self then
-              (if W.collection self s.rest ≠ 0 then W.eff (.flagsBelow subclass (W.collection self s.rest)) s else s) else s
+              (if W.collection self s.rest ≠ 0 then W.eff (.flagsBelow subclass collectionFlags (W.collection self s.rest)) s else s) else s
             (some subclass, s)
 
 /-- _abc.c:622-696 -/
@@ -411,7 +414,7 @@ def remember (W : World O S) (impl : O) (f : Field) (subclass answer : O) (s : S
   let (r, s) := add_ W impl f subclass s
   if r < 0 then (none, s) else (some answer, s)
 
-/-- _abc.c:822-843: the loop over the subclasses; the length is read each time -/
+/-- _abc.c:824-847: the loop over the subclasses; the length is read each time -/
 def below (W : World O S) (impl subclass subclasses : O) : Nat → Nat → St O S → Option (Option O × St O S)
   | 0, _, _ => none
   | fuel + 1, pos, s =>
@@ -426,7 +429,7 @@ def below (W : World O S) (impl subclass subclasses : O) : Nat → Nat → St O 
         else below W impl subclass subclasses fuel (pos + 1) s
     else some (remember W impl .negative subclass W.pyFalse s)
 
-/-- _abc.c:776-853: from the hook on -/
+/-- _abc.c:770-853: from the hook on -/
 def slow (W : World O S) (fuel : Nat) (impl self subclass : O) (s : St O S) : Option (Option O × St O S) :=
   match W.ptr (.call self "__subclasshook__" subclass) s with
   | (none, s) => some (none, s)

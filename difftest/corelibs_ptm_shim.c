@@ -44,8 +44,7 @@ static struct tm *here_tm(const char *what, const time_t *t, struct tm *tm)
 static PyObject *here_fromerrno(PyObject *c)
 {
     int no = errno;
-    if (c != PyExc_OSError) abort();
-    tell(PyUnicode_FromString("fromerrno"));
+    tell(PyUnicode_FromFormat("fromerrno %s", ((PyTypeObject *)c)->tp_name));
     errno = no;
     return PyErr_SetFromErrno(c);
 }

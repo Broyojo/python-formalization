@@ -287,6 +287,28 @@ def flags():
     same((X.__flags__ & (SEQ | MAP), Y.__flags__ & (SEQ | MAP)), (SEQ, SEQ))
     collections.abc.Mapping.register(X)
     same((X.__flags__ & (SEQ | MAP), Y.__flags__ & (SEQ | MAP)), (MAP, MAP))
+    # a class that has these flags already: its subclasses are not visited
+
+    class P:
+        pass
+
+    class Q(P):
+        pass
+
+    made(SEQ).register(P)
+    collections.abc.Mapping.register(Q)
+    made(SEQ).register(P)
+    same((P.__flags__ & (SEQ | MAP), Q.__flags__ & (SEQ | MAP)), (SEQ, MAP))
+
+    # an immutable class keeps its flags, and its subclasses are not visited
+    class Z(complex):
+        pass
+
+    made(SEQ).register(complex)
+    same((complex.__flags__ & (SEQ | MAP), Z.__flags__ & (SEQ | MAP)), (0, 0))
+    same([c.__flags__ & (SEQ | MAP) for c in (str, bytes, bytearray, int, list, dict)], [0, 0, 0, 0, SEQ, MAP])
+    made(SEQ).register(Z)
+    same(Z.__flags__ & (SEQ | MAP), SEQ)
 
 
 def dead():
