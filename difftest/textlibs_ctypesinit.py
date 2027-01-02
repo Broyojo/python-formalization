@@ -176,9 +176,19 @@ for n, f in list(U.OPS.items()):
     U.OPS[n] = (lambda n, f: lambda w: (setattr(w, "op", n), C.LAST.__setitem__(0, w), f(w))[2])(n, f)
 T.NAMES = ()
 
+
+def gen_case(rng):
+    """create_unicode_buffer() and create_string_buffer() raise TypeError(init), and the text of it is str(init). This test asks for the text, not the source; when the str() of the stand-in raises, there is no text to compare, and another case is made."""
+    while True:
+        try:
+            return T.gen_case(rng)
+        except UnicodeDecodeError:
+            pass
+
+
 if __name__ == "__main__":
     import atexit
     if "--seen" in sys.argv:
         sys.argv.remove("--seen")
         atexit.register(lambda: print(dict(sorted(U.SEEN.items()))))
-    common.main(T.gen_case, U.run_python)
+    common.main(gen_case, U.run_python)
