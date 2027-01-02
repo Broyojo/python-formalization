@@ -1,5 +1,6 @@
 """Programs of their own, for difftest/corelibs_rsc.py: files, .pyc files, texts, and the C API of running and compiling, all by python3 itself. It ends with the line that the difftest waits for."""
 
+import array
 import ctypes
 import importlib.util
 import marshal
@@ -81,6 +82,30 @@ def main(where):
         same(raised(compile, s, "f", "exec"), ("TypeError", "compile() arg 1 must be a string, bytes or AST object"))
         same(raised(exec, s), ("TypeError", "exec() arg 1 must be a string, bytes or code object"))
     same(raised(compile, "\udc80", "f", "exec")[0], "UnicodeEncodeError")
+    # a buffer is released, also for a source that is refused
+    a = array.array("b", b"x = 1")
+    exec(a)
+    a.append(1)
+    a = array.array("b", b"x\0")
+    same((raised(exec, a), raised(compile, a, "f", "exec")), (null, null))
+    a.append(1)
+    said = []
+
+    class Source:
+        def __init__(self, text):
+            self.text = text
+
+        def __buffer__(self, flags):
+            said.append(("buffer", flags))
+            return memoryview(self.text)
+
+        def __release_buffer__(self, view):
+            said.append(("release", bytes(view)))
+
+    exec(Source(b"said.append('runs')"), {"said": said})
+    same(said, [("buffer", 0), ("release", b"said.append('runs')"), "runs"])
+    said.clear()
+    same((raised(compile, Source(b"\0"), "f", "exec"), said), (null, [("buffer", 0), ("release", b"\0")]))
     # a str has no coding line, bytes have one
     d = {}
     exec("# coding: latin-1\nx = '\xe4'", d)

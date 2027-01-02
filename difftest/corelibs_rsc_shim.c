@@ -95,7 +95,8 @@ static void here_rewind(FILE *f) { NUM("rewind", "(O)", (PyObject *)f); }
 static void here_fprintf(FILE *f, const char *t) { if (f != stderr) abort(); NUM("cstderr", "(s)", t); }
 static void here_print(void) { if (!NUM("pyerrprint", "()")) longjmp(out_of_it, 1); }
 static const char *here_utf8(PyObject *o, Py_ssize_t *n) { PyObject *b = ASK("utf8", "(O)", o); if (!b) return NULL; *n = PyBytes_GET_SIZE(b); return PyBytes_AS_STRING(b); }
-static int here_buffer(PyObject *o, Py_buffer *v, int flags) { if (flags != PyBUF_SIMPLE) abort(); PyObject *b = ASK("buffer", "(O)", o); return b ? PyBuffer_FillInfo(v, NULL, PyBytes_AS_STRING(b), PyBytes_GET_SIZE(b), 1, PyBUF_SIMPLE) : -1; }
+static int here_buffer(PyObject *o, Py_buffer *v, int flags) { if (flags != PyBUF_SIMPLE) abort(); PyObject *b = ASK("buffer", "(O)", o); return b ? PyBuffer_FillInfo(v, o, PyBytes_AS_STRING(b), PyBytes_GET_SIZE(b), 1, PyBUF_SIMPLE) : -1; }
+static void here_release(Py_buffer *v) { PyObject *o = v->obj; NUM("release", "(O)", o); v->obj = NULL; Py_DECREF(o); }
 static PyObject *here_newbytes(const char *p, Py_ssize_t n) { PyObject *b = PyBytes_FromStringAndSize(p, n), *r = ASK("newbytes", "(O)", b); Py_DECREF(b); return r; }
 static void here_seterror(PyObject *c, const char *t) { the_exc = PyObject_CallFunction(c, "s", t); }
 static void here_errformat(PyObject *c, const char *fmt, ...) { va_list v; va_start(v, fmt); PyObject *t = PyUnicode_FromFormatV(fmt, v); va_end(v); the_exc = PyObject_CallOneArg(c, t); }
@@ -160,7 +161,7 @@ static PyObject *tested_runfile(FILE *fp, PyObject *filename, int start, PyObjec
 #define PySys_GetOptionalAttr here_sys
 #define _PyFile_Flush here_flush
 #define PyObject_GetBuffer here_buffer
-#define PyBuffer_Release(v) ((void)0)
+#define PyBuffer_Release here_release
 #define PyBytes_FromStringAndSize here_newbytes
 #undef ftell
 #define ftell here_tell

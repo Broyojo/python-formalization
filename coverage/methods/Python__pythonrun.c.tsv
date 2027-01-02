@@ -47,7 +47,7 @@ Python/pythonrun.c	1550	1554	Py_CompileStringObject	Py_CompileStringObject(const
 Python/pythonrun.c	1557	1590	_Py_CompileString	_Py_CompileString(const char *str, PyObject *filename, int start, PyCompilerFlags *flags, int optimize, PyObject *module)	modelled	runsrc-compile	
 Python/pythonrun.c	1593	1603	Py_CompileStringExFlags	Py_CompileStringExFlags(const char *str, const char *filename_str, int start, PyCompilerFlags *flags, int optimize)	modelled	runsrc-compile	
 Python/pythonrun.c	1606	1623	_PyObject_SupportedAsScript	_PyObject_SupportedAsScript(PyObject *cmd)	modelled	runsrc-source	
-Python/pythonrun.c	1626	1672	_Py_SourceAsString	_Py_SourceAsString(PyObject *cmd, const char *funcname, const char *what, PyCompilerFlags *cf, PyObject **cmd_copy)	todo		withdrawn: PyBuffer_Release() after the copy is left out of the model, law and frame and is a no-op in the shim, so a function that never releases the buffer passes, though __release_buffer__ and a later array.append() show it; entries were runsrc-source
+Python/pythonrun.c	1626	1672	_Py_SourceAsString	_Py_SourceAsString(PyObject *cmd, const char *funcname, const char *what, PyCompilerFlags *cf, PyObject **cmd_copy)	todo	runsrc-source	awaiting re-review
 Python/pythonrun.c	1682	1686	PyOS_CheckStack	PyOS_CheckStack(void)	excluded		platform: it is compiled only where USE_STACKCHECK is defined, which Include/pythonrun.h:24-26 does for WIN32 only
 Python/pythonrun.c	1693	1697	PyRun_AnyFile	PyAPI_FUNC(int) PyRun_AnyFile(FILE *fp, const char *name)	todo		
 Python/pythonrun.c	1700	1704	PyRun_AnyFileEx	PyAPI_FUNC(int) PyRun_AnyFileEx(FILE *fp, const char *name, int closeit)	todo		

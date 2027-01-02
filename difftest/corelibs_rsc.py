@@ -115,7 +115,7 @@ def info(o):
 INFOS = {t: info(o) for t, o in NAMED.items() if o is not NULL}
 POINTERS = {"newarena", "fromc", "lit", "decode", "parse", "parsefile", "compile", "treeof", "import", "register", "eval", "sub", "format", "main", "reopen", "loadertype", "loader", "readlast", "newbytes", "utf8", "buffer"}
 NUMBERS = {"contains", "setitem", "pop", "preprocess", "audit", "flush"}
-SILENT = {"free", "fclose", "cstderr", "rewind"}
+SILENT = {"release", "free", "fclose", "cstderr", "rewind"}
 
 
 def usual(name, a):
@@ -240,7 +240,7 @@ def gen_case(rng):
     used = {"dict0"} | set(re.findall(r"[^\s()]+", " ".join(case["args"] + [y[0] for y in case["answers"]])))
     case["infos"] = [INFOS[w] for w in sorted(used) if w in INFOS]
     RESULT[id(case)] = {"ok": out}
-    way = fn, "%s %s" % (how, "NULL or -1" if r is NULL or r == -1 else "works"), ([y.split("(")[0] for y in LOG if not y.startswith(("free", "fclose", "rewind"))] or ["nothing"])[-1]
+    way = fn, "%s %s" % (how, "NULL or -1" if r is NULL or r == -1 else "works"), ([y.split("(")[0] for y in LOG if not y.startswith(("free", "fclose", "rewind", "release"))] or ["nothing"])[-1]
     COUNT[fn] = COUNT.get(fn, 0) + 1
     WAYS[way] = WAYS.get(way, 0) + 1
     return case

@@ -31,8 +31,8 @@ inductive Got (O : Type) | bad | missing | found (o : O)
 /-- sys k: PySys_GetOptionalAttr(k); item d k: PyDict_GetItemStringRef(d, k) -/
 inductive Get (O : Type) | sys (k : Str) | item (d : O) (k : Str)
   deriving DecidableEq
-/-- What cannot fail: _PyArena_Free(), fclose(), fprintf(stderr, t), rewind() -/
-inductive Eff (O : Type) | free (arena : O) | fclose (fp : O) | cstderr (t : Str) | rewind (fp : O)
+/-- What cannot fail: _PyArena_Free(), fclose(), fprintf(stderr, t), rewind(), and PyBuffer_Release() of the buffer that o gave -/
+inductive Eff (O : Type) | release (o : O) | free (arena : O) | fclose (fp : O) | cstderr (t : Str) | rewind (fp : O)
   deriving DecidableEq
 /-- What the source is given as: PyUnicode_Check(), PyBytes_Check(), PyByteArray_Check(), PyObject_CheckBuffer() for another object, none of them -/
 inductive Kind | str | bytes | bytearray | buffer | other
@@ -169,7 +169,7 @@ def supported_ (o : O) (s : St O S) : Int × St O S := (if W.kind o = .other the
 def source_ (o : O) (func what : Str) (s : St O S) : (Option (List Nat) × Option O) × St O S :=
   let checked (copy : Option O) (l : List Nat) (s : St O S) : (Option (List Nat) × Option O) × St O S := if 0 ∈ l then ((none, none), s.raise .syntaxError (u "source code string cannot contain null bytes")) else ((some l, copy), s)
   let fails (s : St O S) : (Option (List Nat) × Option O) × St O S := ((none, none), s)
-  let view : (Option (List Nat) × Option O) × St O S := ask (W.buffer o s) (fun s => fails (s.raise .typeError (func ++ u "() arg 1 must be a " ++ what ++ u " object"))) fun l s => ask (W.ptr (.newBytes l) s) fails fun c s => checked (some c) l s
+  let view : (Option (List Nat) × Option O) × St O S := ask (W.buffer o s) (fun s => fails (s.raise .typeError (func ++ u "() arg 1 must be a " ++ what ++ u " object"))) fun l s => ask (W.ptr (.newBytes l) s) (fun s => fails (does W (.release o) s)) fun c s => checked (some c) l (does W (.release o) s)
   match W.kind o with
   | .str => ask (W.utf8 o { s with flags := s.flags ||| ignoreCookie }) fails (checked none)
   | .bytes => checked none (W.bytesOf o s.out) s

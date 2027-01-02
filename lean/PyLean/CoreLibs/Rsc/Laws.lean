@@ -115,13 +115,13 @@ def CompileSays (str name : O) (start : Int) (fl : Bool) (optimize : Int) (modul
       Way (fl = true ∧ s.flags &&& onlyAst ≠ 0)
         (After (W.num (.preprocess mod name optimize a (s.flags &&& optimizedAst = onlyAst) module) s) (fun s => last (none, s)) fun _ s => last (W.ptr (.treeOf mod) s))
         (last (W.ptr (.compile mod name fl optimize a module) s))
-/-- _Py_SourceAsString(): each kind of source; a 0 among the bytes is refused, and then there is no copy -/
+/-- _Py_SourceAsString(): each kind of source; a buffer is released after the copy, also when there is none; a 0 among the bytes is refused, and then there is no copy -/
 def SourceSays (o : O) (func what : Str) (s : St O S) (r : (Option (List Nat) × Option O) × St O S) : Prop :=
   let checked := fun copy l s => Way (0 ∈ l) (r = ((none, none), s.raise .syntaxError (u "source code string cannot contain null bytes"))) (r = ((some l, copy), s))
   (W.kind o = .str → Then (W.utf8 o { s with flags := s.flags ||| ignoreCookie }) (fun s => r = ((none, none), s)) fun l s => checked none l s) ∧
   (W.kind o = .bytes ∨ W.kind o = .bytearray → checked none (W.bytesOf o s.out) s) ∧
   (W.kind o = .buffer ∨ W.kind o = .other → Then (W.buffer o s) (fun s => r = ((none, none), s.raise .typeError (func ++ u "() arg 1 must be a " ++ what ++ u " object"))) fun l s =>
-    Then (W.ptr (.newBytes l) s) (fun s => r = ((none, none), s)) fun c s => checked (some c) l s)
+    Then (W.ptr (.newBytes l) s) (fun s => r = ((none, none), does W (.release o) s)) fun c s => checked (some c) l (does W (.release o) s))
 /-- maybe_pyc_file(): the end of the name, or the first two bytes of a file at its start that may be closed -/
 def MaybeSays (fp name : O) (closeit : Int) (s : St O S) (r : Int × St O S) : Prop :=
   Then (W.ptr (.lit (u ".pyc")) s) (fun s => r = (-1, s)) fun e s =>

@@ -57,6 +57,7 @@ def isFree : Eff O → Bool | .free _ => true | _ => false
 def isClose : Eff O → Bool | .fclose _ => true | _ => false
 def isStderr : Eff O → Bool | .cstderr _ => true | _ => false
 def isRewind : Eff O → Bool | .rewind _ => true | _ => false
+def isRelease : Eff O → Bool | .release _ => true | _ => false
 def isAudit : Num O → Bool | .audit _ => true | _ => false
 def isPopped : Num O → Bool | .pop .. => true | _ => false
 def noModule : Ptr O → Ptr O | .compile m n f o a _ => .compile m n f o a none | .parse t n st f a _ => .parse t n st f a none | c => c
@@ -134,12 +135,15 @@ theorem compileEx_wrong3 : ¬Law { fns with compileEx := fun W t n i f o s => co
 theorem supported_wrong1 : ¬Law { fns with supported := fun _ _ s => (1, s) } := fun q => absurd (supported_det q (W0) 40 (st)) (by decide +kernel)
 theorem supported_wrong2 : ¬Law { fns with supported := fun W o s => (if W.kind o = .other ∨ W.kind o = .buffer then 0 else 1, s) } := fun q => absurd (supported_det q (W0) 32 (st)) (by decide +kernel)
 theorem supported_wrong3 : ¬Law { fns with supported := fun W o s => (if W.kind o = .other ∨ W.kind o = .str then 0 else 1, s) } := fun q => absurd (supported_det q (W0) 1 (st)) (by decide +kernel)
-/-! ### _Py_SourceAsString(): a 0 is taken; the coding line counts in a str; another text; the copy is given though the source is refused; the exception of the buffer stays -/
+/-! ### _Py_SourceAsString(): a 0 is taken; the coding line counts in a str; another text; the copy is given though the source is refused; the exception of the buffer stays; the buffer is not released, or only when there is a copy, or before the copy -/
 theorem source_wrong1 : ¬Law { fns with source := fun W o f w s => if W.kind o = .bytes then ((some (W.bytesOf o s.out), none), s) else source_ W o f w s } := fun q => absurd (source_det q (W0) 30 (u "f") (u "w") (st)) (by decide +kernel)
 theorem source_wrong2 : ¬Law { fns with source := fun W o f w s => ((source_ W o f w s).1, { (source_ W o f w s).2 with flags := s.flags }) } := fun q => absurd (source_det q (W0) 1 (u "f") (u "w") (st)) (by decide +kernel)
 theorem source_wrong3 : ¬Law { fns with source := fun W o f _ s => source_ W o f (u "string") s } := fun q => absurd (source_det q { W0 with buffer := fun _ s => (none, s) } 40 (u "f") (u "w") (st)) (by decide +kernel)
 theorem source_wrong4 : ¬Law { fns with source := fun W o f w s => let r := source_ W o f w s; if W.kind o = .buffer then ((r.1.1, some o), r.2) else r } := fun q => absurd (source_det q (W0) 32 (u "f") (u "w") (st)) (by decide +kernel)
 theorem source_wrong5 : ¬Law { fns with source := fun W o f w s => if (W.buffer o s).1 = none then ((none, none), (W.buffer o s).2) else source_ W o f w s } := fun q => absurd (source_det q { W0 with buffer := fun _ s => (none, { s with exc := some (.obj 50) }) } 40 (u "f") (u "w") (st)) (by decide +kernel)
+theorem source_wrong6 : ¬Law { fns with source := fun W o f w s => source_ (mute W isRelease) o f w s } := fun q => absurd (source_det q (W0) 32 (u "f") (u "w") (st)) (by decide +kernel)
+theorem source_wrong7 : ¬Law { fns with source := fun W o f w s => if (source_ W o f w s).1.2 = none then source_ (mute W isRelease) o f w s else source_ W o f w s } := fun q => absurd (source_det q (W0 anyPtr) 32 (u "f") (u "w") (st)) (by decide +kernel)
+theorem source_wrong8 : ¬Law { fns with source := fun W o f w s => source_ { mute W isRelease with ptr := fun c s => match c with | .newBytes _ => W.ptr c (does W (.release o) s) | _ => W.ptr c s } o f w s } := fun q => absurd (source_det q (W0) 32 (u "f") (u "w") (st)) (by decide +kernel)
 /-! ### maybe_pyc_file(): the bytes the other way round; the file is read though it may not be closed; it stays behind the two bytes; a file that is not at its start is read -/
 theorem maybePyc_wrong1 : ¬Law { fns with maybePyc := fun W p n c s => maybePyc_ { W with read2 := fun o s => ((W.read2 o s).1.reverse, (W.read2 o s).2) } p n c s } := fun q => absurd (maybePyc_det q (W0) 16 1 1 (st)) (by decide +kernel)
 theorem maybePyc_wrong2 : ¬Law { fns with maybePyc := fun W p n _ s => maybePyc_ W p n 1 s } := fun q => absurd (maybePyc_det q (W0) 16 1 0 (st)) (by decide +kernel)

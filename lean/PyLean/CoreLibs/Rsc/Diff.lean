@@ -82,7 +82,7 @@ def handler : Handler := fun fn j => some do
     utf8 := fun o s => let r := ask "utf8" [o] s; (nums 'b' r.1.obj, r.2)
     buffer := fun o s => let r := ask "buffer" [o] s; (nums 'b' r.1.obj, r.2)
     read2 := fun p s => let r := ask "fread" [p] s; ((nums 'b' r.1.obj).getD [], r.2)
-    eff := fun e s => match e with | .free a => tell "free" [a] s | .fclose p => tell "fclose" [p] s | .cstderr t => tell "cstderr" [hexed t] s | .rewind p => tell "rewind" [p] s
+    eff := fun e s => match e with | .free a => tell "free" [a] s | .fclose p => tell "fclose" [p] s | .cstderr t => tell "cstderr" [hexed t] s | .rewind p => tell "rewind" [p] s | .release o => tell "release" [o] s
     print := fun s => let r := ask "pyerrprint" [] s; (r.1.num ≠ 0, r.2)
     kind := fun o => match kind o with | "str" => .str | "bytes" => .bytes | "bytearray" => .bytearray | "buffer" => .buffer | _ => .other
     bytesOf := fun o _ => (nums 'b' (data o)).getD []
