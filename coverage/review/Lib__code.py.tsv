@@ -4,7 +4,7 @@ Lib/code.py	39	InteractiveInterpreter.runsource	FAITHFUL	yes	yes	yes	Three outco
 Lib/code.py	78	InteractiveInterpreter.runcode	FAITHFUL	yes	yes	yes	exec with self.locals in the try, SystemExit goes on, all else leads to showtraceback() while handled.
 Lib/code.py	97	InteractiveInterpreter.showsyntaxerror	FAITHFUL	yes	yes	yes	filename only for a true one and a SyntaxError class, None as traceback, source or the empty text.
 Lib/code.py	118	InteractiveInterpreter.showtraceback	FAITHFUL	yes	yes	yes	The three of exc_info with tb.tb_next and the empty source; an unstripped traceback fails.
-Lib/code.py	132	InteractiveInterpreter._showtraceback	HOLLOW	yes	no	yes	The body sets e.__context__ = None and strips its own frame from e before it shows an exception of sys.excepthook, and a function without these two lines passes the law though what it prints differs.
+Lib/code.py	132	InteractiveInterpreter._showtraceback	FAITHFUL	yes	yes	yes	Mended: e.__context__ = None and the traceback without its first frame stand in the argument of the hook, and a source that is no text is covered.
 Lib/code.py	161	InteractiveInterpreter._excepthook	FAITHFUL	yes	yes	yes	format_exception with the three, join with its TypeErrors, and one write().
 Lib/code.py	167	InteractiveInterpreter.write	FAITHFUL	yes	yes	yes	sys.stderr.write(data), answer dropped.
 Lib/code.py	185	InteractiveConsole.__init__	FAITHFUL	yes	yes	yes	Base constructor, filename, local_exit and resetbuffer() in order with the three defaults.

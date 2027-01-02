@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/encodings/cp950.py	30	39	getregentry	getregentry()	todo	charset-cp950	awaiting re-review
+Lib/encodings/cp950.py	30	39	getregentry	getregentry()	modelled	charset-cp950	

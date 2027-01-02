@@ -1,0 +1,6 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/iso8859_4.py	11	Codec.encode	FAITHFUL	yes	yes	yes	ErrorsD default, type checks, byte = last position in T, maximal runs, handler answer and (bytes, len(input)) are fixed by EncodeAt over this file's own table, which equals the source
+Lib/encodings/iso8859_4.py	14	Codec.decode	FAITHFUL	yes	yes	yes	DecodeAt fixes each byte by this file's own table (equal to the source in all 256), the error over p..p+1, handler answer, exchanged object and (text, len(data))
+Lib/encodings/iso8859_4.py	18	IncrementalEncoder.encode	FAITHFUL	yes	yes	yes	IncEncodeAt reads self.errors first (AttributeError if deleted), passes it on and gives the bytes alone; final is ignored; table equals the source
+Lib/encodings/iso8859_4.py	22	IncrementalDecoder.decode	FAITHFUL	yes	yes	yes	IncDecodeAt reads self.errors first (AttributeError if deleted), passes it on and gives the text alone; final is ignored; table equals the source
+Lib/encodings/iso8859_4.py	33	getregentry	FAITHFUL	yes	yes	yes	ChsPairOf fixes two calls of Codec(), the attribute of each, and all seven keywords of CodecInfo in order with the name of this file

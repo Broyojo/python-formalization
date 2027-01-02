@@ -1,6 +1,6 @@
 file	line	endline	name	signature	status	entry	note
-Lib/encodings/iso8859_5.py	11	12	Codec.encode	encode(self, input, errors='strict')	todo	charset-iso8859-5	awaiting re-review
-Lib/encodings/iso8859_5.py	14	15	Codec.decode	decode(self, input, errors='strict')	todo	charset-iso8859-5	awaiting re-review
-Lib/encodings/iso8859_5.py	18	19	IncrementalEncoder.encode	encode(self, input, final=False)	todo	charset-iso8859-5	awaiting re-review
-Lib/encodings/iso8859_5.py	22	23	IncrementalDecoder.decode	decode(self, input, final=False)	todo	charset-iso8859-5	awaiting re-review
-Lib/encodings/iso8859_5.py	33	42	getregentry	getregentry()	todo	charset-iso8859-5	awaiting re-review
+Lib/encodings/iso8859_5.py	11	12	Codec.encode	encode(self, input, errors='strict')	modelled	charset-iso8859-5	
+Lib/encodings/iso8859_5.py	14	15	Codec.decode	decode(self, input, errors='strict')	modelled	charset-iso8859-5	
+Lib/encodings/iso8859_5.py	18	19	IncrementalEncoder.encode	encode(self, input, final=False)	modelled	charset-iso8859-5	
+Lib/encodings/iso8859_5.py	22	23	IncrementalDecoder.decode	decode(self, input, final=False)	modelled	charset-iso8859-5	
+Lib/encodings/iso8859_5.py	33	42	getregentry	getregentry()	modelled	charset-iso8859-5	

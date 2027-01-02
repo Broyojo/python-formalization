@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/encodings/euc_jisx0213.py	30	39	getregentry	getregentry()	todo	charset-euc-jisx0213	awaiting re-review
+Lib/encodings/euc_jisx0213.py	30	39	getregentry	getregentry()	modelled	charset-euc-jisx0213	

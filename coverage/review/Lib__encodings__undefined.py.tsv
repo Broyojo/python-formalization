@@ -1,0 +1,6 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/undefined.py	18	Codec.encode	FAITHFUL	yes	yes	yes	Constant body: the exception with its text for all arguments, with the state unchanged.
+Lib/encodings/undefined.py	21	Codec.decode	FAITHFUL	yes	yes	yes	Constant body: the exception with its text for all arguments, with the state unchanged.
+Lib/encodings/undefined.py	25	IncrementalEncoder.encode	FAITHFUL	yes	yes	yes	Constant body: the exception with its text for all arguments, with the state unchanged.
+Lib/encodings/undefined.py	29	IncrementalDecoder.decode	FAITHFUL	yes	yes	yes	Constant body: the exception with its text for all arguments, with the state unchanged.
+Lib/encodings/undefined.py	40	getregentry	FAITHFUL	yes	yes	yes	Name, the two functions or methods, the classes, their order and _is_text_encoding agree with the source by my own script, and the law fixes this one call behind two calls of Codec().

@@ -1,0 +1,4 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/latin_1.py	21	IncrementalEncoder.encode	FAITHFUL	yes	yes	yes	The function of codecs, its arguments with the default errors and the value of final, and what is kept of the answer are fixed through the cited model of the codec.
+Lib/encodings/latin_1.py	25	IncrementalDecoder.decode	FAITHFUL	yes	yes	yes	The function of codecs, its arguments with the default errors and the value of final, and what is kept of the answer are fixed through the cited model of the codec.
+Lib/encodings/latin_1.py	41	getregentry	FAITHFUL	yes	yes	yes	Name, the two functions or methods, the classes, their order and _is_text_encoding agree with the source by my own script, and the law fixes this one call.

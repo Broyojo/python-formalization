@@ -1,0 +1,8 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/hex_codec.py	13	hex_encode	FAITHFUL	yes	yes	yes	The assert before all, the callee by name, its argument, and len() of what was given asked last are fixed; the entry says that the coding itself is outside.
+Lib/encodings/hex_codec.py	17	hex_decode	FAITHFUL	yes	yes	yes	The assert before all, the callee by name, its argument, and len() of what was given asked last are fixed; the entry says that the coding itself is outside.
+Lib/encodings/hex_codec.py	22	Codec.encode	FAITHFUL	yes	yes	yes	The assert before all, the callee by name, its argument, and len() of what was given asked last are fixed; the entry says that the coding itself is outside.
+Lib/encodings/hex_codec.py	24	Codec.decode	FAITHFUL	yes	yes	yes	The assert before all, the callee by name, its argument, and len() of what was given asked last are fixed; the entry says that the coding itself is outside.
+Lib/encodings/hex_codec.py	28	IncrementalEncoder.encode	FAITHFUL	yes	yes	yes	The assert before all, the callee by name, its argument, and len() of what was given asked last are fixed; the entry says that the coding itself is outside.
+Lib/encodings/hex_codec.py	33	IncrementalDecoder.decode	FAITHFUL	yes	yes	yes	The assert before all, the callee by name, its argument, and len() of what was given asked last are fixed; the entry says that the coding itself is outside.
+Lib/encodings/hex_codec.py	45	getregentry	FAITHFUL	yes	yes	yes	Name, the two functions or methods, the classes, their order and _is_text_encoding agree with the source by my own script, and the law fixes this one call.

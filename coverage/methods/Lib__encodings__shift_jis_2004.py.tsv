@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/encodings/shift_jis_2004.py	30	39	getregentry	getregentry()	todo	charset-shift-jis-2004	awaiting re-review
+Lib/encodings/shift_jis_2004.py	30	39	getregentry	getregentry()	modelled	charset-shift-jis-2004	

@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/iso2022_jp_2004.py	30	getregentry	FAITHFUL	yes	yes	yes	Name, the two functions or methods, the classes, their order and _is_text_encoding agree with the source by my own script, and the law fixes this one call behind two calls of Codec().

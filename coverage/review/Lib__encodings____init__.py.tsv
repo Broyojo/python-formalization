@@ -1,0 +1,2 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/__init__.py	45	normalize_encoding	FAITHFUL	yes	yes	yes	ASCII names are fixed as words joined by "_", bytes, bytearray, other types and the warning too; for other names the entry says that the answer is that of the callee, and claims no more.

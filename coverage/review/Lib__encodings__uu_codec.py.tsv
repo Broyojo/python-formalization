@@ -1,0 +1,8 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/uu_codec.py	16	uu_encode	FAITHFUL	yes	yes	yes	Whole behaviour on bytes is fixed: assert, header, name, mode, lines of 45 bytes, begin and end lines, the second try for a bad line, both ValueErrors and len() last.
+Lib/encodings/uu_codec.py	37	uu_decode	FAITHFUL	yes	yes	yes	Whole behaviour on bytes is fixed: assert, header, name, mode, lines of 45 bytes, begin and end lines, the second try for a bad line, both ValueErrors and len() last.
+Lib/encodings/uu_codec.py	71	Codec.encode	FAITHFUL	yes	yes	yes	Whole behaviour on bytes is fixed: assert, header, name, mode, lines of 45 bytes, begin and end lines, the second try for a bad line, both ValueErrors and len() last.
+Lib/encodings/uu_codec.py	74	Codec.decode	FAITHFUL	yes	yes	yes	Whole behaviour on bytes is fixed: assert, header, name, mode, lines of 45 bytes, begin and end lines, the second try for a bad line, both ValueErrors and len() last.
+Lib/encodings/uu_codec.py	78	IncrementalEncoder.encode	FAITHFUL	yes	yes	yes	Whole behaviour on bytes is fixed: assert, header, name, mode, lines of 45 bytes, begin and end lines, the second try for a bad line, both ValueErrors and len() last.
+Lib/encodings/uu_codec.py	82	IncrementalDecoder.decode	FAITHFUL	yes	yes	yes	Whole behaviour on bytes is fixed: assert, header, name, mode, lines of 45 bytes, begin and end lines, the second try for a bad line, both ValueErrors and len() last.
+Lib/encodings/uu_codec.py	93	getregentry	FAITHFUL	yes	yes	yes	Name, the two functions or methods, the classes, their order and _is_text_encoding agree with the source by my own script, and the law fixes this one call.

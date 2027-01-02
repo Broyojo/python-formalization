@@ -1,2 +1,2 @@
 file	line	endline	name	signature	status	entry	note
-Lib/encodings/iso2022_jp_2004.py	30	39	getregentry	getregentry()	todo	charset-iso2022-jp-2004	awaiting re-review
+Lib/encodings/iso2022_jp_2004.py	30	39	getregentry	getregentry()	modelled	charset-iso2022-jp-2004	
