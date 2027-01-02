@@ -1,0 +1,58 @@
+id: textlibs-ctypes-cdll-bytes-name
+title: "ctypes: CDLL() of a bytes path is a TypeError since 3.13"
+priority: P3
+kind: wrong-exception
+status: new
+module: textlibs
+files: [Lib/ctypes/__init__.py]
+functions: [CDLL.__init__, CDLL._load_library]
+summary: |
+  CDLL(b"libm.so.6") loaded the library up to 3.12. Since the test for .fwork files of iOS came in, _load_library() asks
+  `name and name.endswith(".fwork")` on each system other than Windows, which is a TypeError for a bytes name. A path-like
+  object whose __fspath__() gives bytes, and os.fsencode() of a name, are hit too, because __init__() calls
+  os.fspath(name), which keeps bytes. _ctypes.dlopen() itself still takes bytes.
+likelihood: |
+  Low to middle. Names are texts nearly always; code that gets the path of a library as bytes from the system, as
+  os.fsencode() and os.listdir(b"...") give it, has to decode it now.
+maybe_intended: |
+  Hardly: the test was added for iOS only, and no note says that bytes are no longer taken. But the documentation never
+  said that they are.
+reproducer: |
+  import ctypes, ctypes.util, os
+
+  name = ctypes.util.find_library("m")
+  library = ctypes.CDLL(name)
+  try:
+      ctypes.CDLL(os.fsencode(name))
+      print("loaded")
+  except TypeError as e:
+      print("TypeError:", e)
+      print("REPRODUCED textlibs-ctypes-cdll-bytes-name")
+expected: |
+  The library is loaded, as by CDLL(name) and as in 3.12.
+observed: |
+  TypeError "endswith first arg must be bytes or a tuple of bytes, not str".
+  python3 3.15.2, main (vendor/cpython-main/python.exe on the build machine, 3.16.0a2+dev), python3.14 3.14.4, twice
+  each, and 3.13.13, once: REPRODUCED. 3.12.13 and 3.10.22, once each: the library is loaded. A regression of 3.13.
+promised_by: |
+  Misc/NEWS.d/3.12.0a5.rst:478-480 says that the class accepts path-like objects, and those may give bytes
+  (Doc/glossary.rst, "path-like object"). Modules/_ctypes/callproc.c, py_dl_open(), converts the name with
+  PyUnicode_FSConverter(), which takes texts, bytes and path-like objects, and __init__() calls os.fspath(), which gives
+  bytes for a path-like object of bytes.
+cause: |
+  Lib/ctypes/__init__.py:447: `if name and name.endswith(".fwork")`; the test for AIX at :459 has the same form.
+possible_fix: |
+  `name = _os.fsdecode(name)` in the place of `_os.fspath(name)` at :420, or the test for .fwork files only where
+  sys.platform is "ios", "tvos" or "watchos".
+duplicates:
+  issues:
+    - "python/cpython#116454 (merged): the pull request with the test for .fwork files; nothing on bytes."
+  queries:
+    - "gh search issues --include-prs ctypes CDLL bytes: 12 results, none on this"
+    - "gh search issues --include-prs ctypes fwork: 134082, 116454"
+    - "gh search issues --include-prs CDLL fwork endswith TypeError: nothing"
+    - "gh search issues --include-prs ctypes CDLL bytes path 3.13: 5 results, none on this"
+    - "gh search issues --include-prs ctypes CDLL PathLike bytes: 79361, 703, 552, none on this"
+    - "gh search issues --include-prs CDLL path-like object, and CDLL os.fsencode: none on this"
+  main: |
+    Lib/ctypes/__init__.py of main, read on 2027-01-02, has the same test at :453.
