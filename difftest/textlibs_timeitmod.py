@@ -23,7 +23,7 @@ from textlibs_lzbfiles import C, F, NS, P, Patch, T, U, V, X, Y, boolish, flt, k
 
 for t in (U.OPS, U.WEIGHTS, F.OPS, F.WEIGHTS):
     t.clear()
-C.World.aims = {"compile": .1, "exec": .1, "gc.enable": .2, "timeit": .1}
+C.World.aims = {"compile": .1, "exec": .1, "gc.enable": .2, "timeit": .1, "parse_args": .1, ".parse_args": .1, ".add_argument": .003, ".autorange": .1, ".repeat": .1}
 RUN = [ValueError, ZeroDivisionError, KeyboardInterrupt, OSError]
 TIMER = M.default_timer
 TIMED = M.Timer
