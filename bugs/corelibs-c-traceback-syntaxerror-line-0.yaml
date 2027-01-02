@@ -1,0 +1,62 @@
+id: corelibs-c-traceback-syntaxerror-line-0
+title: "The C fallback for printing a SyntaxError always says line 0"
+priority: P3
+kind: wrong-result
+status: new
+module: corelibs
+files: [Python/pythonrun.c]
+functions: ["print_exception_file_and_line"]
+summary: |
+  When the module traceback cannot be imported or fails, _PyErr_Display() prints the exception in C. For a SyntaxError,
+  print_exception_file_and_line() writes `  File "f.py", line 0`, whatever lineno the exception has: the local variable
+  lineno is set to 0 and nothing reads the attribute.
+likelihood: |
+  Low. It needs a program without a working module traceback: an embedded or frozen Python without the standard library, an
+  error early at the start or late at the end of Python, or a broken installation. The str() of the exception, in the next
+  line, often has the right number.
+maybe_intended: |
+  Unlikely. A number that is never known would not be printed; the variable is what is left of a larger function.
+reproducer: |
+  import subprocess, sys
+
+  program = """import sys
+  sys.modules["traceback"] = None
+  compile("\\n\\n(", "f.py", "exec")
+  """
+  r = subprocess.run([sys.executable, "-I", "-c", program], capture_output=True, text=True)
+  print(r.stderr, end="")
+  if 'File "f.py", line 0\n' in r.stderr:
+      print("REPRODUCED corelibs-c-traceback-syntaxerror-line-0")
+expected: |
+    File "f.py", line 3
+observed: |
+    File "f.py", line 0
+  SyntaxError: '(' was never closed (f.py, line 3)
+  REPRODUCED corelibs-c-traceback-syntaxerror-line-0
+  (the same on 3.15.2, main and 3.14.4, twice each, and on 3.13.13; 3.12.13 and 3.10.22 print the right line with the
+  text and the caret, so this is a regression of 3.13)
+promised_by: |
+  The module traceback, which prints the same exception with line 3.
+cause: |
+  Python/pythonrun.c:844, `Py_ssize_t lineno = 0;`, is used at :861-862 and not written in between.
+  The change python/cpython#110702 (October 2023) took away the reading of lineno, offset and text and left this variable.
+possible_fix: |
+  Read the attribute lineno with PyObject_GetOptionalAttr() and, when it is an int, convert it; for None or an error leave the number out.
+duplicates:
+  issues:
+    - "python/cpython#109197 (merged pull request): notes of a SyntaxError in the same function; not this"
+    - "python/cpython#110702 (merged pull request): the change that the defect comes from; it does not speak of it"
+    - "python/cpython#102056 (closed): an assertion for exception groups; not this"
+  queries:
+    - "gh search issues --repo python/cpython --include-prs print_exception_file_and_line: 109197, 102056"
+    - "gh search issues --repo python/cpython --include-prs print_exception_file_and_line lineno: nothing"
+    - "gh search issues --repo python/cpython --include-prs SyntaxError line 0 fallback traceback module: nothing"
+    - "gh search issues --repo python/cpython --include-prs pythonrun.c print SyntaxError lineno always 0: nothing"
+    - "gh search issues --repo python/cpython --include-prs syntax error line 0 pythonrun: nothing"
+    - "gh search issues --repo python/cpython --include-prs _PyErr_Display fallback SyntaxError: nothing"
+    - "gh search issues --repo python/cpython --include-prs traceback module missing SyntaxError line number: nothing"
+  main: |
+    Python/pythonrun.c of main, read on 2027-01-01, has the same lines.
+lean:
+  property: PyLean.CoreLibs.Pex.LineTold
+  theorem: PyLean.CoreLibs.Pex.lineTold_refuted
