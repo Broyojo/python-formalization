@@ -12,7 +12,7 @@ Python/hashtable.c	162	_Py_hashtable_get_entry_ptr	FAITHFUL	yes	yes	yes	the firs
 Python/hashtable.c	182	_Py_hashtable_steal	FAITHFUL	yes	yes	yes	search, unlinking, nentries, free of the entry, the float test against 0.10, the ignored failure and the value are fixed in this order
 Python/hashtable.c	217	_Py_hashtable_set	FAITHFUL	yes	yes	yes	malloc before hash, the float test against 0.50 with the new nentries, undoing after a refused rehash, and the head of the bucket in the grown table are fixed
 Python/hashtable.c	255	_Py_hashtable_get	FAITHFUL	yes	yes	yes	the law takes the search that get_entry_func names and gives its value or NULL
-Python/hashtable.c	268	_Py_hashtable_foreach	HOLLOW	yes	no	yes	func is called in C with (ht, key, value, user_data), but the model and the law know only key and value and no limit says so, so a body that passes NULL for user_data (or for ht) has the same model and passes
+Python/hashtable.c	268	_Py_hashtable_foreach	FAITHFUL	yes	yes	yes	Mended: func gets the table, key, value and user_data, NULL too, and the law fixes all four; the same calls were seen on 3.15.2.
 Python/hashtable.c	287	hashtable_rehash	FAITHFUL	yes	yes	yes	the new size in double arithmetic, the equal size, refused memory, the reversed order of the walk in each new bucket and the free of the old array are fixed, and stored hashes are used
 Python/hashtable.c	323	_Py_hashtable_new_full	FAITHFUL	yes	yes	yes	both allocators, both refusals with the free of the table, the empty table and the choice of get_entry_func are fixed
 Python/hashtable.c	370	_Py_hashtable_new	FAITHFUL	yes	yes	yes	it is new_full with NULL three times, and the law of new_full fixes that result

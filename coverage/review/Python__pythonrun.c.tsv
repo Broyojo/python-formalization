@@ -1,0 +1,51 @@
+file	line	name	verdict	mirror	property	settled	reason
+Python/pythonrun.c	601	parse_exit_code	FAITHFUL	yes	yes	yes	Mirror has the int conversion with wrap to 32 bits, -1 for an overflow, the clearing of a set exception at -1, None and the rest; the law leaves one answer.
+Python/pythonrun.c	625	_Py_HandleSystemExitAndKeyboardInterrupt	FAITHFUL	yes	yes	yes	Order KeyboardInterrupt, inspect, SystemExit, the code that raises, three places for the text, every failure cleared, the newline and the code 1 are as in C; the law leaves one answer.
+Python/pythonrun.c	687	handle_system_exit	FAITHFUL	yes	yes	yes	Py_Exit() with the exit code exactly when the answer is not 0.
+Python/pythonrun.c	697	_PyErr_PrintEx	FAITHFUL	yes	yes	yes	Order of the two exits, four sys names, hook look, audit, hook call and the texts is as in C, each failure path included; the law leaves one answer.
+Python/pythonrun.c	771	_PyErr_Print	FAITHFUL	yes	yes	yes	Easy body: _PyErr_PrintEx() with 1, stated for all states.
+Python/pythonrun.c	777	PyErr_PrintEx	FAITHFUL	yes	yes	yes	Easy body: hands its number on, stated for all numbers and states.
+Python/pythonrun.c	784	PyErr_Print	FAITHFUL	yes	yes	yes	Easy body: PyErr_PrintEx(1), stated for all states.
+Python/pythonrun.c	796	print_exception_invalid_type	FAITHFUL	yes	yes	yes	Three writes with exact texts, the tp_name read after the first, -1 at the first failure.
+Python/pythonrun.c	815	print_exception_traceback	FAITHFUL	yes	yes	yes	Nothing without a traceback, else the header and the file go to _PyTraceBack_Print() and its failure is told.
+Python/pythonrun.c	830	print_exception_file_and_line	FAITHFUL	yes	yes	yes	The number is 0 in C for every exception (lineno is never written, run on 3.15.2), and the look, None, str() and the write with their failures are mirrored.
+Python/pythonrun.c	881	print_exception_message	FAITHFUL	yes	yes	yes	MemoryError, module, qualified name, str() that fails, an empty text and each write with its failure are as in C.
+Python/pythonrun.c	968	print_exception	FAITHFUL	yes	yes	yes	Order of flush, traceback, class read after it, file line, message and newline is as in C, and the first failure ends it.
+Python/pythonrun.c	1015	print_chained	FAITHFUL	yes	yes	yes	The recursive call is left before its result is looked at, then three writes; tag is not used, as in C.
+Python/pythonrun.c	1047	print_exception_seen_lookup	FAITHFUL	yes	yes	yes	Both failures are cleared and count as seen, else membership by address.
+Python/pythonrun.c	1071	print_exception_cause_and_context	FAITHFUL	yes	yes	yes	Add, cause before context, suppress_context and the lookup are as in C, with the two exact messages.
+Python/pythonrun.c	1111	print_exception_recursive	FAITHFUL	yes	yes	yes	Enter, chain only with a set, then the exception, leave on each way; stated for any callee and for any depth.
+Python/pythonrun.c	1135	_PyErr_Display	FAITHFUL	yes	yes	yes	The traceback set on the value, the module traceback with its three ways to fail, the new set, the dump, the lost text and the flush are as in C.
+Python/pythonrun.c	1201	PyErr_Display	FAITHFUL	yes	yes	yes	Failure, missing, None and a file are told apart, and the exception of the failed look is dumped as in C.
+Python/pythonrun.c	1225	_PyErr_DisplayException	FAITHFUL	yes	yes	yes	Easy body: _PyErr_Display(file, NULL, exc, NULL).
+Python/pythonrun.c	1230	PyErr_DisplayException	FAITHFUL	yes	yes	yes	Easy body: PyErr_Display(NULL, exc, NULL).
+Python/pythonrun.c	409	maybe_pyc_file	FAITHFUL	yes	yes	yes	extension with -1 counted as yes, closeit, ftell, the two bytes low first and rewind match the body
+Python/pythonrun.c	455	set_main_loader	FAITHFUL	yes	yes	yes	class, call and dict setting with -1 at the first failure match the body
+Python/pythonrun.c	481	_PyRun_SimpleFile	FAITHFUL	yes	yes	yes	order of __file__, loader, close, reopen, run, flush and removal, and the four stderr texts match each goto
+Python/pythonrun.c	554	PyRun_SimpleFileExFlags	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	573	_PyRun_SimpleString	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	589	PyRun_SimpleStringFlags	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1236	check_start	FAITHFUL	yes	yes	yes	the four start numbers, the ValueError with its text and -1 are fixed by value
+Python/pythonrun.c	1248	_PyRun_String	FAITHFUL	yes	yes	yes	name and source, cleared decoding failure, __name__ look, parser, run_mod and free match each path
+Python/pythonrun.c	1302	_PyRun_File	FAITHFUL	yes	yes	yes	start and arena failures leave the file open, the close comes after the parser and before the run, as in the body
+Python/pythonrun.c	1336	PyRun_FileExFlags	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1353	flush_io_stream	FAITHFUL	yes	yes	yes	look and flush failures are cleared and a missing stream is passed over, as in the body
+Python/pythonrun.c	1368	flush_io	FAITHFUL	yes	yes	yes	exception kept aside, stderr then stdout, exception set again, as in the body
+Python/pythonrun.c	1378	run_eval_code_obj	FAITHFUL	yes	yes	yes	dict check with its SystemError, __builtins__ look and setting, and the evaluation arguments match; the body has no recursion or interrupt step in 3.15.2
+Python/pythonrun.c	1402	get_interactive_filename	FAITHFUL	yes	yes	yes	the test of both ends and the two formats are fixed on the text of the name
+Python/pythonrun.c	1425	run_mod	FAITHFUL	yes	yes	yes	name and count, __name__, compile with -1, linecache registration with its failures, audit and run match in order
+Python/pythonrun.c	1507	run_pyc_file	FAITHFUL	yes	yes	yes	magic number, three longs, marshal failure replaced by the RuntimeError, close before the run and the masked flags match
+Python/pythonrun.c	1550	Py_CompileStringObject	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1557	_Py_CompileString	FAITHFUL	yes	yes	yes	start, arena, parser, flags read after the parser, syntax-only bit, tree or code, and the free on each path match the body
+Python/pythonrun.c	1593	Py_CompileStringExFlags	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1606	_PyObject_SupportedAsScript	FAITHFUL	yes	yes	yes	1 for str, bytes, bytearray and any buffer object, else 0, state unchanged, as in the body
+Python/pythonrun.c	1626	_Py_SourceAsString	HOLLOW	yes	no	yes	PyBuffer_Release() after the copy is left out of the model, law and frame and is a no-op in the shim, so a function that never releases the buffer passes, though __release_buffer__ and a later array.append() show it
+Python/pythonrun.c	1714	PyRun_File	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1721	PyRun_FileEx	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1728	PyRun_FileFlags	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1736	PyRun_SimpleFile	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1743	PyRun_SimpleFileEx	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1751	PyRun_String	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1758	PyRun_SimpleString	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1765	Py_CompileString	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body
+Python/pythonrun.c	1773	Py_CompileStringFlags	FAITHFUL	yes	yes	yes	the decoding, the constants or arguments handed on, and the answer match the body

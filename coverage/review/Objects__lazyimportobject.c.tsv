@@ -1,5 +1,5 @@
 file	line	name	verdict	mirror	property	settled	reason
-Objects/lazyimportobject.c	38	_PyLazyImport_New	HOLLOW	yes	no	yes	PyUnicode_Check() takes a plain subclass of str as name (P('pq') through __lazy_import__ gives a lazy import on 3.15.2), but NewSays gives the TypeError for every name `.other o`, and `.other` with textOf is how World and the difftest write an object of a subclass of str; no text leaves this out.
+Objects/lazyimportobject.c	38	_PyLazyImport_New	FAITHFUL	yes	yes	yes	Mended: a str of a subclass as name or fromlist is taken by its text and only other objects are refused, in mirror, law and difftest, as 3.15.2 does.
 Objects/lazyimportobject.c	91	lazy_import_get_loaded_attr	FAITHFUL	yes	yes	yes	Both looks in sys.modules, the spec, the identity of sys.modules, the dict, a lazy value and the clearing of an Exception only are in the order of C, with each failure.
 Objects/lazyimportobject.c	133	_PyEval_LazyImportFrom	FAITHFUL	yes	yes	yes	The look is made only for a root with a tuple that is not empty, an exception that stays gives NULL, and else the projection has the frame's place.
 Objects/lazyimportobject.c	184	lazy_import_getattro	FAITHFUL	yes	yes	yes	Generic look, exception that stays, name, repr and text are as in C; a name of the lazy import with a __repr__ of its own is a limit to be named.

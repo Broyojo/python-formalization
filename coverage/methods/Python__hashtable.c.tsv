@@ -12,7 +12,7 @@ Python/hashtable.c	162	178	_Py_hashtable_get_entry_ptr	_Py_hashtable_get_entry_p
 Python/hashtable.c	182	213	_Py_hashtable_steal	_Py_hashtable_steal(_Py_hashtable_t *ht, const void *key)	modelled	ctable-change	
 Python/hashtable.c	217	251	_Py_hashtable_set	_Py_hashtable_set(_Py_hashtable_t *ht, const void *key, void *value)	modelled	ctable-change	
 Python/hashtable.c	255	264	_Py_hashtable_get	_Py_hashtable_get(_Py_hashtable_t *ht, const void *key)	modelled	ctable-get	
-Python/hashtable.c	268	283	_Py_hashtable_foreach	_Py_hashtable_foreach(_Py_hashtable_t *ht, _Py_hashtable_foreach_func func, void *user_data)	todo	ctable-get	awaiting re-review: func gets the table, the key, the value and user_data in model, law and difftest
+Python/hashtable.c	268	283	_Py_hashtable_foreach	_Py_hashtable_foreach(_Py_hashtable_t *ht, _Py_hashtable_foreach_func func, void *user_data)	modelled	ctable-get	
 Python/hashtable.c	287	319	hashtable_rehash	hashtable_rehash(_Py_hashtable_t *ht)	modelled	ctable-change	
 Python/hashtable.c	323	366	_Py_hashtable_new_full	_Py_hashtable_new_full(_Py_hashtable_hash_func hash_func, _Py_hashtable_compare_func compare_func, _Py_hashtable_destroy_func key_destroy_func, _Py_hashtable_destroy_func value_destroy_func, _Py_hashtable_allocator_t *allocator)	modelled	ctable-life	
 Python/hashtable.c	370	375	_Py_hashtable_new	_Py_hashtable_new(_Py_hashtable_hash_func hash_func, _Py_hashtable_compare_func compare_func)	modelled	ctable-life	
