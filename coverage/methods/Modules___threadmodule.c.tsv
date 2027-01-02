@@ -57,18 +57,18 @@ Modules/_threadmodule.c	1263	1268	_thread_RLock__is_owned_impl	_thread_RLock__is
 Modules/_threadmodule.c	1276	1285	rlock_new_impl	rlock_new_impl(PyTypeObject *type) /*[clinic end generated code: output=bb4fb1edf6818df5 input=013591361bf1ac6e]*/	todo	thread-rlock-object	awaiting re-review
 Modules/_threadmodule.c	1288	1305	rlock_repr	rlock_repr(PyObject *op)	todo	thread-rlock-object	awaiting re-review
 Modules/_threadmodule.c	1314	1319	_thread_RLock__at_fork_reinit_impl	_thread_RLock__at_fork_reinit_impl(rlockobject *self) /*[clinic end generated code: output=d77a4ce40351817c input=a3b625b026a8df4f]*/	todo	thread-rlock-object	awaiting re-review
-Modules/_threadmodule.c	1419	1426	localdummy_dealloc	localdummy_dealloc(PyObject *op)	todo		
-Modules/_threadmodule.c	1469	1500	create_sentinel_wr	create_sentinel_wr(localobject *self)	todo		changed-in-3.15:
-Modules/_threadmodule.c	1503	1564	local_new	local_new(PyTypeObject *type, PyObject *args, PyObject *kw)	todo		changed-in-3.15:
-Modules/_threadmodule.c	1567	1576	local_traverse	local_traverse(PyObject *op, visitproc visit, void *arg)	todo		
-Modules/_threadmodule.c	1579	1587	local_clear	local_clear(PyObject *op)	todo		
-Modules/_threadmodule.c	1590	1603	local_dealloc	local_dealloc(PyObject *op)	todo		
-Modules/_threadmodule.c	1607	1628	create_localdummies	create_localdummies(thread_module_state *state)	todo		
-Modules/_threadmodule.c	1634	1690	create_localsdict	create_localsdict(localobject *self, thread_module_state *state, PyObject **localsdict, PyObject **sentinel_wr)	todo		
-Modules/_threadmodule.c	1696	1745	_ldict	_ldict(localobject *self, thread_module_state *state)	todo		
-Modules/_threadmodule.c	1748	1778	local_setattro	local_setattro(PyObject *op, PyObject *name, PyObject *v)	todo		
-Modules/_threadmodule.c	1808	1847	local_getattro	local_getattro(PyObject *op, PyObject *name)	todo		
-Modules/_threadmodule.c	1852	1878	clear_locals	clear_locals(PyObject *locals_and_key, PyObject *dummyweakref)	todo		
+Modules/_threadmodule.c	1419	1426	localdummy_dealloc	localdummy_dealloc(PyObject *op)	todo	thread-local-object	awaiting re-review
+Modules/_threadmodule.c	1469	1500	create_sentinel_wr	create_sentinel_wr(localobject *self)	todo	thread-local-dict	awaiting re-review
+Modules/_threadmodule.c	1503	1564	local_new	local_new(PyTypeObject *type, PyObject *args, PyObject *kw)	todo	thread-local-object	awaiting re-review
+Modules/_threadmodule.c	1567	1576	local_traverse	local_traverse(PyObject *op, visitproc visit, void *arg)	excluded		no-behaviour: visits the type, args, kw, localdicts and thread_watchdogs for the garbage collector and returns 0 (Modules/_threadmodule.c:1567-1576); there is no heap model
+Modules/_threadmodule.c	1579	1587	local_clear	local_clear(PyObject *op)	todo	thread-local-object	awaiting re-review
+Modules/_threadmodule.c	1590	1603	local_dealloc	local_dealloc(PyObject *op)	todo	thread-local-object	awaiting re-review
+Modules/_threadmodule.c	1607	1628	create_localdummies	create_localdummies(thread_module_state *state)	todo	thread-local-dict	awaiting re-review
+Modules/_threadmodule.c	1634	1690	create_localsdict	create_localsdict(localobject *self, thread_module_state *state, PyObject **localsdict, PyObject **sentinel_wr)	todo	thread-local-dict	awaiting re-review
+Modules/_threadmodule.c	1696	1745	_ldict	_ldict(localobject *self, thread_module_state *state)	todo	thread-local-dict	awaiting re-review
+Modules/_threadmodule.c	1748	1778	local_setattro	local_setattro(PyObject *op, PyObject *name, PyObject *v)	todo	thread-local-attribute	awaiting re-review
+Modules/_threadmodule.c	1808	1847	local_getattro	local_getattro(PyObject *op, PyObject *name)	todo	thread-local-attribute	awaiting re-review
+Modules/_threadmodule.c	1852	1878	clear_locals	clear_locals(PyObject *locals_and_key, PyObject *dummyweakref)	todo	thread-local-object	awaiting re-review
 Modules/_threadmodule.c	1883	1892	thread_daemon_threads_allowed	thread_daemon_threads_allowed(PyObject *module, PyObject *Py_UNUSED(ignored))	todo		
 Modules/_threadmodule.c	1902	1932	do_start_new_thread	do_start_new_thread(thread_module_state *state, PyObject *func, PyObject *args, PyObject *kwargs, ThreadHandle *handle, int daemon)	todo		changed-in-3.15:
 Modules/_threadmodule.c	1935	1978	thread_PyThread_start_new_thread	thread_PyThread_start_new_thread(PyObject *module, PyObject *fargs)	todo		
