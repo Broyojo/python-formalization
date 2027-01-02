@@ -1,18 +1,18 @@
 file	line	endline	name	signature	status	entry	note
-Lib/hmac.py	29	36	_is_shake_constructor	_is_shake_constructor(digest_like)	todo	hmac-constructor	awaiting re-review: new mirror
-Lib/hmac.py	39	49	_get_digest_constructor	_get_digest_constructor(digest_like)	todo	hmac-constructor	awaiting re-review: new mirror
-Lib/hmac.py	52	69	_select_blocksize	_select_blocksize(obj, default, stacklevel=3)	todo	hmac-blocksize	awaiting re-review: new mirror
-Lib/hmac.py	87	108	HMAC.__init__	__init__(self, key, msg=None, digestmod='')	todo	hmac-init	awaiting re-review: new mirror
-Lib/hmac.py	110	123	HMAC.__init	__init(self, key, msg, digestmod)	todo	hmac-init	awaiting re-review: new mirror
-Lib/hmac.py	125	129	HMAC._init_openssl_hmac	_init_openssl_hmac(self, key, msg, digestmod)	todo	hmac-inner	awaiting re-review: new mirror
-Lib/hmac.py	133	137	HMAC._init_builtin_hmac	_init_builtin_hmac(self, key, msg, digestmod)	todo	hmac-inner	awaiting re-review: new mirror
-Lib/hmac.py	139	159	HMAC._init_old	_init_old(self, key, msg, digestmod)	todo	hmac-old	awaiting re-review: new mirror
-Lib/hmac.py	162	166	HMAC.name	name(self)	todo	hmac-methods	awaiting re-review: new mirror
-Lib/hmac.py	168	171	HMAC.update	update(self, msg)	todo	hmac-methods	awaiting re-review: new mirror
-Lib/hmac.py	173	189	HMAC.copy	copy(self)	todo	hmac-methods	awaiting re-review: new mirror
-Lib/hmac.py	191	201	HMAC._current	_current(self)	todo	hmac-methods	awaiting re-review: new mirror
-Lib/hmac.py	203	211	HMAC.digest	digest(self)	todo	hmac-methods	awaiting re-review: new mirror
-Lib/hmac.py	213	217	HMAC.hexdigest	hexdigest(self)	todo	hmac-methods	awaiting re-review: new mirror
-Lib/hmac.py	220	237	new	new(key, msg=None, digestmod='')	todo	hmac-init	awaiting re-review: new mirror
-Lib/hmac.py	240	273	digest	digest(key, msg, digest)	todo	hmac-digest	awaiting re-review: new mirror
-Lib/hmac.py	276	293	_compute_digest_fallback	_compute_digest_fallback(key, msg, digest)	todo	hmac-digest	awaiting re-review: new mirror
+Lib/hmac.py	29	36	_is_shake_constructor	_is_shake_constructor(digest_like)	modelled	hmac-constructor	
+Lib/hmac.py	39	49	_get_digest_constructor	_get_digest_constructor(digest_like)	modelled	hmac-constructor	
+Lib/hmac.py	52	69	_select_blocksize	_select_blocksize(obj, default, stacklevel=3)	modelled	hmac-blocksize	
+Lib/hmac.py	87	108	HMAC.__init__	__init__(self, key, msg=None, digestmod='')	modelled	hmac-init	
+Lib/hmac.py	110	123	HMAC.__init	__init(self, key, msg, digestmod)	modelled	hmac-init	
+Lib/hmac.py	125	129	HMAC._init_openssl_hmac	_init_openssl_hmac(self, key, msg, digestmod)	modelled	hmac-inner	
+Lib/hmac.py	133	137	HMAC._init_builtin_hmac	_init_builtin_hmac(self, key, msg, digestmod)	modelled	hmac-inner	
+Lib/hmac.py	139	159	HMAC._init_old	_init_old(self, key, msg, digestmod)	modelled	hmac-old	
+Lib/hmac.py	162	166	HMAC.name	name(self)	modelled	hmac-methods	
+Lib/hmac.py	168	171	HMAC.update	update(self, msg)	modelled	hmac-methods	
+Lib/hmac.py	173	189	HMAC.copy	copy(self)	modelled	hmac-methods	
+Lib/hmac.py	191	201	HMAC._current	_current(self)	modelled	hmac-methods	
+Lib/hmac.py	203	211	HMAC.digest	digest(self)	modelled	hmac-methods	
+Lib/hmac.py	213	217	HMAC.hexdigest	hexdigest(self)	modelled	hmac-methods	
+Lib/hmac.py	220	237	new	new(key, msg=None, digestmod='')	modelled	hmac-init	
+Lib/hmac.py	240	273	digest	digest(key, msg, digest)	modelled	hmac-digest	
+Lib/hmac.py	276	293	_compute_digest_fallback	_compute_digest_fallback(key, msg, digest)	modelled	hmac-digest	

@@ -1,0 +1,12 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/zlib_codec.py	13	zlib_encode	FAITHFUL	yes	yes	yes	Assert first, one call with input, then len(input), pair in order; self unused; three wrong orders fail.
+Lib/encodings/zlib_codec.py	17	zlib_decode	FAITHFUL	yes	yes	yes	Assert first, one call with input, then len(input), pair in order; self unused; three wrong orders fail.
+Lib/encodings/zlib_codec.py	22	Codec.encode	FAITHFUL	yes	yes	yes	Assert first, one call with input, then len(input), pair in order; self unused; three wrong orders fail.
+Lib/encodings/zlib_codec.py	24	Codec.decode	FAITHFUL	yes	yes	yes	Assert first, one call with input, then len(input), pair in order; self unused; three wrong orders fail.
+Lib/encodings/zlib_codec.py	28	IncrementalEncoder.__init__	FAITHFUL	yes	yes	yes	Assert, attributes, new compressor, compress before flush, sum and short calls are fixed.
+Lib/encodings/zlib_codec.py	33	IncrementalEncoder.encode	FAITHFUL	yes	yes	yes	Assert, attributes, new compressor, compress before flush, sum and short calls are fixed.
+Lib/encodings/zlib_codec.py	40	IncrementalEncoder.reset	FAITHFUL	yes	yes	yes	Assert, attributes, new compressor, compress before flush, sum and short calls are fixed.
+Lib/encodings/zlib_codec.py	44	IncrementalDecoder.__init__	FAITHFUL	yes	yes	yes	Assert, attributes, new decompressor, decompress before flush and short calls are fixed.
+Lib/encodings/zlib_codec.py	49	IncrementalDecoder.decode	FAITHFUL	yes	yes	yes	Assert, attributes, new decompressor, decompress before flush and short calls are fixed.
+Lib/encodings/zlib_codec.py	56	IncrementalDecoder.reset	FAITHFUL	yes	yes	yes	Assert, attributes, new decompressor, decompress before flush and short calls are fixed.
+Lib/encodings/zlib_codec.py	67	getregentry	FAITHFUL	yes	yes	yes	Name, functions, classes and _is_text_encoding=False are fixed in their order.

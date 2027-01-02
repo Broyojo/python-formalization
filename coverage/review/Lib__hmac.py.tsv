@@ -1,0 +1,18 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/hmac.py	29	_is_shake_constructor	FAITHFUL	yes	yes	yes	Text first, then the call or new(), then the name that may be missing or no text, and both prefixes, agree with :29-36.
+Lib/hmac.py	39	_get_digest_constructor	FAITHFUL	yes	yes	yes	callable before str, the object itself back, and both wrappers with their default b'' and the late lookup of new() agree.
+Lib/hmac.py	52	_select_blocksize	FAITHFUL	yes	yes	yes	hasattr, second read, < 16, both warnings with category, stacklevel and default, and the answers are fixed.
+Lib/hmac.py	87	HMAC.__init__	FAITHFUL	yes	yes	yes	Key test before digestmod, both texts, the defaults and the three arguments handed on are fixed.
+Lib/hmac.py	110	HMAC.__init	FAITHFUL	yes	yes	yes	The order OpenSSL, HACL, old, the kinds each takes and the one exception that leads on agree for all four sets of modules.
+Lib/hmac.py	125	HMAC._init_openssl_hmac	FAITHFUL	yes	yes	yes	The call with digestmod by name, the three slots and the two sizes read from _hmac agree in order.
+Lib/hmac.py	133	HMAC._init_builtin_hmac	FAITHFUL	yes	yes	yes	The same steps with _hmac.new are fixed by a conjunct of their own.
+Lib/hmac.py	139	HMAC._init_old	FAITHFUL	yes	yes	yes	Shake refusal, outer before inner, sizes, long key, padding on actual bytes, both xor tables and msg None are fixed.
+Lib/hmac.py	162	HMAC.name	FAITHFUL	yes	yes	yes	Truth of _hmac, its name as it is, and else hmac- with the formatted inner name.
+Lib/hmac.py	168	HMAC.update	FAITHFUL	yes	yes	yes	_hmac or _inner gets msg, and the answer is None.
+Lib/hmac.py	173	HMAC.copy	FAITHFUL	yes	yes	yes	__new__ of the class without __init__, both sizes and the fields of each branch with copies in order are fixed.
+Lib/hmac.py	191	HMAC._current	FAITHFUL	yes	yes	yes	_hmac itself, or a copy of _outer that gets the inner digest; changing _outer fails.
+Lib/hmac.py	203	HMAC.digest	FAITHFUL	yes	yes	yes	_current() and then digest() of its answer.
+Lib/hmac.py	213	HMAC.hexdigest	FAITHFUL	yes	yes	yes	_current() and then hexdigest() of its answer, by a conjunct of its own.
+Lib/hmac.py	220	new	FAITHFUL	yes	yes	yes	HMAC(key, msg, digestmod) with the defaults None and '' for the short call.
+Lib/hmac.py	240	digest	FAITHFUL	yes	yes	yes	Each of the three ways, OverflowError straight to the fallback with the handled exception, and the other exceptions agree.
+Lib/hmac.py	276	_compute_digest_fallback	FAITHFUL	yes	yes	yes	Key test, shake, inner before outer, block size with 64, long key, padding, xor and the order of the updates are fixed.

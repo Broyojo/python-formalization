@@ -6,7 +6,7 @@ Lib/encodings/utf_16.py	33	IncrementalEncoder.reset	FAITHFUL	yes	yes	yes	base re
 Lib/encodings/utf_16.py	37	IncrementalEncoder.getstate	FAITHFUL	yes	yes	yes	the state read from self is mapped as in the source
 Lib/encodings/utf_16.py	44	IncrementalEncoder.setstate	FAITHFUL	yes	yes	yes	the value set is fixed for every state
 Lib/encodings/utf_16.py	54	IncrementalDecoder.__init__	FAITHFUL	yes	yes	yes	base call with errors or its default, then the first value of the attribute
-Lib/encodings/utf_16.py	58	IncrementalDecoder._buffer_decode	FAITHFUL	yes	yes	yes	all branches, the consumed number and what is set match the source for the bytes that its caller hands on
+Lib/encodings/utf_16.py	58	IncrementalDecoder._buffer_decode	FAITHFUL	yes	yes	yes	A memoryview or an mmap without a mark now gives the UnicodeDecodeError, what taking the buffer raises comes out, and the type name is cut at 100 bytes; agrees with 3.15.2.
 Lib/encodings/utf_16.py	71	IncrementalDecoder.reset	FAITHFUL	yes	yes	yes	base reset and then the first value, None
 Lib/encodings/utf_16.py	75	IncrementalDecoder.getstate	FAITHFUL	yes	yes	yes	first member of the base state and the flag, in the order of the source
 Lib/encodings/utf_16.py	89	IncrementalDecoder.setstate	FAITHFUL	yes	yes	yes	base setstate with the whole state, then the attribute by state[1]
@@ -14,5 +14,5 @@ Lib/encodings/utf_16.py	105	StreamWriter.__init__	FAITHFUL	yes	yes	yes	order of 
 Lib/encodings/utf_16.py	109	StreamWriter.reset	FAITHFUL	yes	yes	yes	base reset, then the attribute is set or deleted as in the source
 Lib/encodings/utf_16.py	113	StreamWriter.encode	FAITHFUL	yes	yes	yes	the full pair is the answer and the attribute is set at the right moment
 Lib/encodings/utf_16.py	126	StreamReader.reset	FAITHFUL	yes	yes	yes	base reset, then decode is deleted with only AttributeError passed over
-Lib/encodings/utf_16.py	133	StreamReader.decode	HOLLOW	yes	no	yes	false for a memoryview or mmap without a mark, which the documentation of Codec.decode() names as input: the law gives TypeError "a bytes-like object is required", CPython the UnicodeDecodeError
+Lib/encodings/utf_16.py	133	StreamReader.decode	FAITHFUL	yes	yes	yes	A memoryview or an mmap without a mark now gives the UnicodeDecodeError, what taking the buffer raises comes out, and the type name is cut at 100 bytes; agrees with 3.15.2.
 Lib/encodings/utf_16.py	146	getregentry	FAITHFUL	yes	yes	yes	all seven fields and the name are fixed

@@ -1,0 +1,12 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/bz2_codec.py	15	bz2_encode	FAITHFUL	yes	yes	yes	Assert first, one call with input, then len(input), pair in order; self unused; three wrong orders fail.
+Lib/encodings/bz2_codec.py	19	bz2_decode	FAITHFUL	yes	yes	yes	Assert first, one call with input, then len(input), pair in order; self unused; three wrong orders fail.
+Lib/encodings/bz2_codec.py	24	Codec.encode	FAITHFUL	yes	yes	yes	Assert first, one call with input, then len(input), pair in order; self unused; three wrong orders fail.
+Lib/encodings/bz2_codec.py	26	Codec.decode	FAITHFUL	yes	yes	yes	Assert first, one call with input, then len(input), pair in order; self unused; three wrong orders fail.
+Lib/encodings/bz2_codec.py	30	IncrementalEncoder.__init__	FAITHFUL	yes	yes	yes	Assert, attributes, new compressor, compress before flush, sum and short calls are fixed.
+Lib/encodings/bz2_codec.py	35	IncrementalEncoder.encode	FAITHFUL	yes	yes	yes	Assert, attributes, new compressor, compress before flush, sum and short calls are fixed.
+Lib/encodings/bz2_codec.py	42	IncrementalEncoder.reset	FAITHFUL	yes	yes	yes	Assert, attributes, new compressor, compress before flush, sum and short calls are fixed.
+Lib/encodings/bz2_codec.py	46	IncrementalDecoder.__init__	FAITHFUL	yes	yes	yes	Assert, attributes, new decompressor, EOFError alone gives the text '', final unused.
+Lib/encodings/bz2_codec.py	51	IncrementalDecoder.decode	FAITHFUL	yes	yes	yes	Assert, attributes, new decompressor, EOFError alone gives the text '', final unused.
+Lib/encodings/bz2_codec.py	57	IncrementalDecoder.reset	FAITHFUL	yes	yes	yes	Assert, attributes, new decompressor, EOFError alone gives the text '', final unused.
+Lib/encodings/bz2_codec.py	68	getregentry	FAITHFUL	yes	yes	yes	Name, functions, classes and _is_text_encoding=False are fixed in their order.

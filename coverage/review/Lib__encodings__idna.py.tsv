@@ -1,0 +1,9 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/encodings/idna.py	14	nameprep	FAITHFUL	yes	yes	yes	Mapping, prohibited tables, first bad place and the three bidi failures are fixed with all five fields.
+Lib/encodings/idna.py	66	ToASCII	FAITHFUL	yes	yes	yes	Lengths 0, 1, 63 and 64, ASCII path, ACE prefix and Punycode are fixed for both the given and the prepared label.
+Lib/encodings/idna.py	117	ToUnicode	FAITHFUL	yes	yes	yes	All failure paths with object and positions, the 1024 limit and the round trip are fixed.
+Lib/encodings/idna.py	179	Codec.encode	FAITHFUL	yes	yes	yes	Fast path, four full stops, trailing dot, places and wrong kinds are fixed.
+Lib/encodings/idna.py	232	Codec.decode	HOLLOW	yes	no	yes	The frame leaves out every iterable object but the named ones, so an array and an mmap, which Doc/library/codecs.rst:579-581 names as input: decode(mmap of b'xn--tda.a') gives ('ü.a', 9) like a memoryview, and the entry does not say so.
+Lib/encodings/idna.py	274	IncrementalEncoder._buffer_encode	FAITHFUL	yes	yes	yes	Labels, final, kept label, both sizes and the places of 3.15.2, its oddities included, are fixed.
+Lib/encodings/idna.py	318	IncrementalDecoder._buffer_decode	FAITHFUL	yes	yes	yes	Labels, final, kept label, both sizes and the places of 3.15.2, its oddities included, are fixed.
+Lib/encodings/idna.py	379	getregentry	FAITHFUL	yes	yes	yes	Two Codec() objects and the exact keywords in order.

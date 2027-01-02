@@ -9,7 +9,7 @@ Lib/multiprocessing/resource_tracker.py	144	ResourceTracker._stop_locked	FAITHFU
 Lib/multiprocessing/resource_tracker.py	206	ResourceTracker.getfd	FAITHFUL	yes	yes	yes	ensure_running first, _fd read behind it.
 Lib/multiprocessing/resource_tracker.py	210	ResourceTracker.ensure_running	FAITHFUL	yes	yes	yes	One call of _ensure_running_and_write without a message; its answer is given.
 Lib/multiprocessing/resource_tracker.py	217	ResourceTracker._teardown_dead_process	FAITHFUL	yes	yes	yes	close is outside the try, only ChildProcessError is dropped, then resets and warning.
-Lib/multiprocessing/resource_tracker.py	236	ResourceTracker._launch	FAITHFUL	yes	yes	yes	Descriptors, signal mask, spawn arguments and the closing on both paths match.
+Lib/multiprocessing/resource_tracker.py	236	ResourceTracker._launch	FAITHFUL	yes	yes	yes	[exe, *flags, ...] asks iter(), then the length, inside the try block that closes w and r; a real list is not asked.
 Lib/multiprocessing/resource_tracker.py	276	ResourceTracker._make_probe_message	FAITHFUL	yes	yes	yes	Both formats of the probe have the exact bytes.
 Lib/multiprocessing/resource_tracker.py	289	ResourceTracker._ensure_running_and_write	FAITHFUL	yes	yes	yes	Re-entrant queueing, probe, relaunch with the handled exception, and the popleft loop match.
 Lib/multiprocessing/resource_tracker.py	322	ResourceTracker._check_alive	FAITHFUL	yes	yes	yes	The write of the probe and only OSError caught.

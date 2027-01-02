@@ -1,0 +1,10 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/signal.py	24	_int_to_enum	FAITHFUL	yes	yes	yes	The body is mirrored with exactly the exceptions that it handles, the value itself as the fallback, and everything else going on; the runs agree.
+Lib/signal.py	36	_enum_to_int	FAITHFUL	yes	yes	yes	The body is mirrored with exactly the exceptions that it handles, the value itself as the fallback, and everything else going on; the runs agree.
+Lib/signal.py	50	_wraps	FAITHFUL	yes	yes	yes	The body is mirrored with exactly the exceptions that it handles, the value itself as the fallback, and everything else going on; the runs agree.
+Lib/signal.py	57	signal	FAITHFUL	yes	yes	yes	The conversion of the arguments, their order, the one call of _signal and the class in which the answer is looked up are fixed.
+Lib/signal.py	63	getsignal	FAITHFUL	yes	yes	yes	The conversion of the arguments, their order, the one call of _signal and the class in which the answer is looked up are fixed.
+Lib/signal.py	70	pthread_sigmask	FAITHFUL	yes	yes	yes	The call of _signal with its arguments, the look-up of each member, the new set and the fate of a StopIteration in generator and comprehension are fixed.
+Lib/signal.py	77	sigpending	FAITHFUL	yes	yes	yes	The call of _signal with its arguments, the look-up of each member, the new set and the fate of a StopIteration in generator and comprehension are fixed.
+Lib/signal.py	83	sigwait	FAITHFUL	yes	yes	yes	The conversion of the arguments, their order, the one call of _signal and the class in which the answer is looked up are fixed.
+Lib/signal.py	90	valid_signals	FAITHFUL	yes	yes	yes	The call of _signal with its arguments, the look-up of each member, the new set and the fate of a StopIteration in generator and comprehension are fixed.

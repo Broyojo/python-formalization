@@ -1,0 +1,14 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/copyreg.py	12	pickle	FAITHFUL	yes	yes	yes	Callable test before the table, table before the constructor test, which leaves it written.
+Lib/copyreg.py	22	constructor	FAITHFUL	yes	yes	yes	callable() and the text, and None.
+Lib/copyreg.py	28	pickle_complex	FAITHFUL	yes	yes	yes	The class and both parts in order.
+Lib/copyreg.py	33	pickle_union	FAITHFUL	yes	yes	yes	operator.getitem, typing.Union and __args__.
+Lib/copyreg.py	39	pickle_super	FAITHFUL	yes	yes	yes	super with __thisclass__ and __self__.
+Lib/copyreg.py	46	_reconstructor	FAITHFUL	yes	yes	yes	object.__new__(cls) alone for object, else base.__new__ with state and base.__init__ only when it differs.
+Lib/copyreg.py	60	_reduce_ex	FAITHFUL	yes	yes	yes	Proto test, search for the base, state, both __slots__ errors, __getstate__ or __dict__, and the two shapes of the answer agree; `from None` is not said (note).
+Lib/copyreg.py	103	__newobj__	FAITHFUL	yes	yes	yes	cls.__new__(cls, *args) and its answer.
+Lib/copyreg.py	106	__newobj_ex__	FAITHFUL	yes	yes	yes	Lookup, args, kwargs in this order with the three TypeErrors, and the call.
+Lib/copyreg.py	112	_slotnames	FAITHFUL	yes	yes	yes	Cache, mro order, a str, the two left out, mangling with its empty case, the swallowed write and the same list back are fixed.
+Lib/copyreg.py	178	add_extension	FAITHFUL	yes	yes	yes	int(), range, benign repeat, both errors with their texts, and both writes in order.
+Lib/copyreg.py	196	remove_extension	FAITHFUL	yes	yes	yes	Both comparisons in order, the text, both deletions and the cache only when there; code without int().
+Lib/copyreg.py	208	clear_extension_cache	FAITHFUL	yes	yes	yes	clear() of the cache table, and None.

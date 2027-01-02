@@ -1,0 +1,20 @@
+file	line	name	verdict	mirror	property	settled	reason
+Lib/stringprep.py	18	in_table_a1	FAITHFUL	yes	yes	yes	Exact condition on category or direction for every database, and the TypeErrors of its methods.
+Lib/stringprep.py	26	in_table_b1	FAITHFUL	yes	yes	yes	Exact ranges, checked against the source, and the TypeErrors of ord().
+Lib/stringprep.py	380	map_table_b3	FAITHFUL	yes	yes	yes	The table equals the source in all 1388 keys, and lower(), both NFKC steps and the bytes cases are fixed.
+Lib/stringprep.py	386	map_table_b2	FAITHFUL	yes	yes	yes	The table equals the source in all 1388 keys, and lower(), both NFKC steps and the bytes cases are fixed.
+Lib/stringprep.py	397	in_table_c11	FAITHFUL	yes	yes	yes	Order of ord() and category() shows for bytes and is fixed; ranges match.
+Lib/stringprep.py	401	in_table_c12	FAITHFUL	yes	yes	yes	Exact condition on category or direction for every database, and the TypeErrors of its methods.
+Lib/stringprep.py	404	in_table_c11_c12	FAITHFUL	yes	yes	yes	Exact condition on category or direction for every database, and the TypeErrors of its methods.
+Lib/stringprep.py	408	in_table_c21	FAITHFUL	yes	yes	yes	Order of ord() and category() shows for bytes and is fixed; ranges match.
+Lib/stringprep.py	412	in_table_c22	FAITHFUL	yes	yes	yes	Order of ord() and category() shows for bytes and is fixed; ranges match.
+Lib/stringprep.py	418	in_table_c21_c22	FAITHFUL	yes	yes	yes	Exact condition on category or direction for every database, and the TypeErrors of its methods.
+Lib/stringprep.py	423	in_table_c3	FAITHFUL	yes	yes	yes	Exact condition on category or direction for every database, and the TypeErrors of its methods.
+Lib/stringprep.py	427	in_table_c4	FAITHFUL	yes	yes	yes	Exact ranges, checked against the source, and the TypeErrors of ord().
+Lib/stringprep.py	434	in_table_c5	FAITHFUL	yes	yes	yes	Exact condition on category or direction for every database, and the TypeErrors of its methods.
+Lib/stringprep.py	439	in_table_c6	FAITHFUL	yes	yes	yes	Exact ranges, checked against the source, and the TypeErrors of ord().
+Lib/stringprep.py	444	in_table_c7	FAITHFUL	yes	yes	yes	Exact ranges, checked against the source, and the TypeErrors of ord().
+Lib/stringprep.py	449	in_table_c8	FAITHFUL	yes	yes	yes	Exact ranges, checked against the source, and the TypeErrors of ord().
+Lib/stringprep.py	454	in_table_c9	FAITHFUL	yes	yes	yes	Exact ranges, checked against the source, and the TypeErrors of ord().
+Lib/stringprep.py	458	in_table_d1	FAITHFUL	yes	yes	yes	Exact condition on category or direction for every database, and the TypeErrors of its methods.
+Lib/stringprep.py	462	in_table_d2	FAITHFUL	yes	yes	yes	Exact condition on category or direction for every database, and the TypeErrors of its methods.

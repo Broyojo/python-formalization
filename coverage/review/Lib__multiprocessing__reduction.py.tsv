@@ -12,7 +12,7 @@ Lib/multiprocessing/reduction.py	206	_reduce_method	FAITHFUL	yes	yes	yes	Second 
 Lib/multiprocessing/reduction.py	212	_C.f	FAITHFUL	yes	yes	yes	None without a look at self; constant body.
 Lib/multiprocessing/reduction.py	217	_reduce_method_descriptor	FAITHFUL	yes	yes	yes	getattr with __objclass__ and __name__ in order.
 Lib/multiprocessing/reduction.py	223	_reduce_partial	FAITHFUL	yes	yes	yes	Reads in order, truth of keywords, the same object when true and else a dict made in this call; one shared {} is refuted.
-Lib/multiprocessing/reduction.py	225	_rebuild_partial	FAITHFUL	yes	yes	yes	functools.partial with star arguments and their TypeErrors; another mapping is a named limit.
+Lib/multiprocessing/reduction.py	225	_rebuild_partial	FAITHFUL	yes	yes	yes	partial(func, *args, **keywords) asks iter(args), len(args), the members and then the mapping, as a run on 3.15.2 shows.
 Lib/multiprocessing/reduction.py	242	_reduce_socket	FAITHFUL	yes	yes	yes	DupFd of fileno, then family, type and proto in order.
 Lib/multiprocessing/reduction.py	245	_rebuild_socket	FAITHFUL	yes	yes	yes	detach, then socket.socket with fileno as keyword.
 Lib/multiprocessing/reduction.py	276	AbstractReducer.__init__	FAITHFUL	yes	yes	yes	Five register calls with types and reducers in order; args are not looked at.
